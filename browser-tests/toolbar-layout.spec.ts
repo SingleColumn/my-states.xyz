@@ -33,7 +33,14 @@ test('toolbar layout, controls and keyboard order', async ({ page }) => {
     }
   }
 
+  // A long board name gives way (ellipsis) so the bar stays on one row, even when narrow.
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Canvas' }).click()
+  await page.locator('.board-picker-name').evaluate((name) => { name.textContent = 'A very long board name that would otherwise push the controls onto a second row' })
+  for (const width of [1400, 1000, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(200)
+    expect((await page.locator('.app-chrome').boundingBox())!.height).toBeLessThanOrEqual(46)
+  }
   await page.setViewportSize({ width: 999, height: 900 })
   for (const name of ['Open board', 'Theme for this board']) {
     await expect(page.getByRole('combobox', { name })).toBeVisible()

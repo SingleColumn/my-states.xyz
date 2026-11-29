@@ -85,11 +85,12 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
 }
 
 .app-chrome {
-  /* Groups keep their natural width and wrap to a new row when they don't fit.
-     Window-width breakpoints can't know how wide a theme's font makes the
-     labels, so a grid here squeezed the groups into each other. */
+  /* One row, always. Groups keep their natural width except the board picker,
+     which gives way first: a long board name is cut short with an ellipsis
+     rather than pushing the right-hand controls (and later a log-in button)
+     onto a second row. */
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   column-gap: var(--space-app-chrome-group-gap);
   row-gap: var(--space-top-toolbar-gap);
@@ -167,11 +168,11 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   align-items: center;
   justify-content: space-between;
   gap: var(--space-detail-2);
-  /* Sized to the board's name, so a short name leaves room for the controls
-     beside it; a long one stops at the cap and ends in an ellipsis. */
+  /* Sized to the board's name; a long one stops at the cap, or sooner if the
+     bar needs the room, and ends in an ellipsis. */
   width: auto;
-  min-width: 140px;
-  max-width: min(var(--size-board-selector-width), 22vw);
+  min-width: 0;
+  max-width: min(100%, var(--size-board-selector-width));
   height: var(--size-top-toolbar-control);
   min-height: var(--size-top-toolbar-control);
   padding: 0 var(--space-detail-3);
@@ -180,7 +181,8 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   cursor: pointer;
 }
 
-.board-picker { position: relative; flex: 0 0 auto; min-width: 0; }
+.board-picker { position: relative; flex: 0 1 auto; min-width: 48px; }
+.board-toolbar > :not(.board-picker) { flex-shrink: 0; }
 .board-picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-picker-trigger svg { flex: 0 0 auto; }
 .board-picker-menu {
@@ -495,8 +497,8 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
 }
 
 .app-chrome-identity,
-.app-chrome-boards,
 .app-chrome-canvas { flex: 0 0 auto; }
+.app-chrome-boards { flex: 0 1 auto; min-width: 0; }
 
 /* Stays on the right, also when it wraps onto a row of its own. */
 .app-chrome-tldraw { flex: 0 0 auto; margin-left: auto; }
