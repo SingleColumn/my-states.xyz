@@ -40,6 +40,13 @@ declare global {
   interface Window {
     /** The canvas as data and its verbs as commands; see canvasApi.ts. Present while the canvas is mounted. */
     myStates?: import('./canvasApi').CanvasApi
+    /** Development builds only: the grouped presentation helper, for browser tests. See App.tsx. */
+    __presentation?: {
+      prepare(changes: import('./presentationPublication').PresentationChange[], meta?: import('tldraw').JsonValue | null): import('./presentationPublication').PreparedPresentation
+      publishPrepared(prepared: import('./presentationPublication').PreparedPresentation, name: string): import('./presentationPublication').PresentationResult
+      publish(changes: import('./presentationPublication').PresentationChange[], meta?: import('tldraw').JsonValue | null, name?: string, overrides?: Partial<import('./presentationPublication').PresentationRuntime>): import('./presentationPublication').PresentationResult
+      safety(): import('./canvasSafety').CanvasSafety
+    }
     showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>
     onSpotifyIframeApiReady?: (api: import('./spotifyEmbed').SpotifyIFrameApi) => void
     instgrm?: {

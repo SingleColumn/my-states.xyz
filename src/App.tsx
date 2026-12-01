@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { usePostHog } from '@posthog/react'
 import { createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, Tldraw, TLShape, getSnapshot, loadSnapshot, type TLUiOverrides } from 'tldraw'
 import { CanvasContextMenu } from './CanvasContextMenu'
@@ -19,7 +19,9 @@ import { isTextInputTarget } from './panelSurface'
 import { forgetFullScreen, readFullScreen, rememberFullScreen } from './fullScreenMemory'
 import { debounce } from './utils'
 import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
-import { diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
+import { createUnsavedCanvasTracker, diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
+import { CANVAS_PAUSED_MESSAGE, canChangeCanvas, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
+import { preparePresentation, publishPresentation, type PresentationRuntime } from './presentationPublication'
 import { buildPanelArchitectureReport, type PanelArchitectureReport, type PanelRuntimeSnapshot } from './panelArchitectureReport'
 import { PanelArchitectureReportView } from './PanelArchitectureReportView'
 import { HelpAbout } from './HelpAbout'
@@ -37,6 +39,10 @@ import { ThemeCredit } from './ThemeCredit'
 import type { Board, PanelLayout, PanelType } from './types'
 
 const shapeUtils = [PanelShapeUtil]
+
+// Shown when a grouped panel change failed and was taken back. Canvas undo
+// is named as such: the writing editor keeps its own undo.
+const PRESENTATION_CONTAINED_MESSAGE = 'That change could not be applied, so your panels were left as they were. Canvas undo history has been cleared. Your writing, and undo while you write, are not affected.'
 
 const TLDRAW_LICENSE_KEY = import.meta.env.VITE_TLDRAW_LICENSE_KEY
 
@@ -101,6 +107,10 @@ function AppContent() {
   // tldraw drops every shape change made while it is read-only, so the
   // request waits for the pause to end instead of being lost.
   const pendingExpansionsRef = useRef(new Set<string>())
+  // Whether the canvas has a change not yet handed to storage; see
+  // createUnsavedCanvasTracker.
+  const unsavedCanvasRef = useRef<ReturnType<typeof createUnsavedCanvasTracker> | null>(null)
+  const canvasSafety = useSyncExternalStore(subscribeCanvasSafety, getCanvasSafety)
   const slideshowRef = useRef(appState.slideshow)
   slideshowRef.current = appState.slideshow
   const momentView = useMomentViewMode(editorRef, slideshowRef)
@@ -159,6 +169,8 @@ function AppContent() {
       }, { history: 'ignore', ignoreShapeLock: true }))
       editor.clearHistory()
       canvasBoardIdRef.current = board.id
+      // What was just loaded is what is stored.
+      unsavedCanvasRef.current?.markSaved()
     } finally {
       restoringCanvasRef.current = false
     }
@@ -203,9 +215,16 @@ function AppContent() {
     const saveNow = () => {
       const boardId = canvasBoardIdRef.current
       if (restoringCanvasRef.current || !boardId) return
+      // After a failed presentation change whose rollback could not be
+      // confirmed, the records on the canvas are not trusted, so they are
+      // not written over the last good save. See canvasSafety.ts.
+      if (!canSaveCanvas()) return
       saveActivity.writes += 1
       boardsRef.current.updateDocument(boardId, getSnapshot(editor.store).document, boardCamera() ?? editor.getCamera())
+      unsavedCanvas.markSaved()
     }
+    const unsavedCanvas = createUnsavedCanvasTracker(editor.store)
+    unsavedCanvasRef.current = unsavedCanvas
     const persist = debounce(saveNow, 300)
     persistCanvasRef.current = persist
     // A flush takes a fresh snapshot rather than only firing a pending save:
@@ -221,7 +240,9 @@ function AppContent() {
       editor.updateInstanceState({ isReadonly: paused })
       if (appRootRef.current) appRootRef.current.inert = paused
       if (!paused) {
-        for (const panelId of pendingExpansionsRef.current) expandPanelFromStartingHeight(editor, panelId)
+        if (canChangeCanvas()) {
+          for (const panelId of pendingExpansionsRef.current) expandPanelFromStartingHeight(editor, panelId)
+        }
         pendingExpansionsRef.current.clear()
       }
     })
@@ -308,7 +329,42 @@ function AppContent() {
     // The agent surface: everything on the canvas as data, and every verb the
     // UI has as a command that takes data.
     window.myStates = createCanvasApi(editor, () => appStateRef.current)
+
+    // Keeps the canvas read-only once it has been judged unsafe.
+    const removeCanvasSafetyGuard = installCanvasSafetyGuard(editor)
+    const presentationRuntime: PresentationRuntime = {
+      currentBoardId: () => canvasBoardIdRef.current,
+      captureUnsavedBoard: () => {
+        const boardId = canvasBoardIdRef.current
+        if (!unsavedCanvas.hasUnsavedChanges() || !boardId || restoringCanvasRef.current) return null
+        // Taken now, while the board is known to be good; written only if
+        // the change that follows fails and board saving has to stop.
+        const document = getSnapshot(editor.store).document
+        const camera = boardCamera() ?? editor.getCamera()
+        return () => {
+          persist.cancel()
+          saveActivity.writes += 1
+          boardsRef.current.updateDocument(boardId, document, camera)
+        }
+      },
+      reconcileDerivedState: () => syncSelectedPanel(),
+      onContained: () => setCallbackStatus(PRESENTATION_CONTAINED_MESSAGE),
+    }
+    // Development builds only: lets the browser tests drive the
+    // presentation helper before any menu command uses it.
+    if (import.meta.env.DEV) {
+      window.__presentation = {
+        prepare: (changes, meta) => preparePresentation(editor, canvasBoardIdRef.current, changes, meta),
+        publishPrepared: (prepared, name) => publishPresentation(editor, prepared, name, presentationRuntime),
+        publish: (changes, meta, name = 'presentation', overrides = {}) => publishPresentation(editor, preparePresentation(editor, canvasBoardIdRef.current, changes, meta), name, { ...presentationRuntime, ...overrides }),
+        safety: getCanvasSafety,
+      }
+    }
     return () => {
+      removeCanvasSafetyGuard()
+      unsavedCanvas.dispose()
+      unsavedCanvasRef.current = null
+      if (import.meta.env.DEV) delete window.__presentation
       unregisterCanvasFlush()
       unregisterCanvasPause()
       unregisterCanvasRestore()
@@ -333,6 +389,7 @@ function AppContent() {
   }, [restoreCanvas, boards.activeBoard?.id, boards.registerCanvasFlush])
 
   const hidePanel = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     if (!editor) return
     setPanelVisible(editor, panelId, false)
@@ -346,6 +403,7 @@ function AppContent() {
   }, [hidePanel])
 
   const deletePanel = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -372,6 +430,7 @@ function AppContent() {
   }, [])
 
   const togglePanelFullScreen = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -424,6 +483,7 @@ function AppContent() {
   }, [fullScreenPanelId, chromeBottom, fullScreenBoundsFor])
 
   const togglePanelFocusView = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -460,7 +520,9 @@ function AppContent() {
 
   const expandPanelFromStartingHeightForId = useCallback((panelId: string) => {
     const editor = editorRef.current
-    if (!editor) return
+    // A canvas stopped after a failed change makes no automatic changes, and
+    // queues none for later either.
+    if (!editor || !canChangeCanvas()) return
     if (editor.getIsReadonly()) pendingExpansionsRef.current.add(panelId)
     else expandPanelFromStartingHeight(editor, panelId)
   }, [])
@@ -468,7 +530,7 @@ function AppContent() {
   const setPanelHeight = useCallback((panelId: string, height: (current: number) => number) => {
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape || shape.isLocked || editor.getIsReadonly()) return undefined
+    if (!editor || !shape || shape.isLocked || editor.getIsReadonly() || !canChangeCanvas()) return undefined
     const current = shape.props.h
     const next = Math.round(height(current))
     if (Number.isFinite(next) && next > 0 && next !== current) {
@@ -478,6 +540,7 @@ function AppContent() {
   }, [])
 
   const restorePanelDefaultSizeForId = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -491,6 +554,7 @@ function AppContent() {
   }, [])
 
   const addPanel = useCallback((panelType: PanelType) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     if (!editorRef.current) {
       setCallbackStatus('The canvas is not ready yet.')
       return
@@ -510,6 +574,7 @@ function AppContent() {
   }, [hideSelectedPanel])
 
   const restorePanel = useCallback((panelId: string) => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -541,6 +606,7 @@ function AppContent() {
   }, [])
 
   const resetSelectedPanel = useCallback(() => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const selected = editor?.getSelectedShapes() ?? []
     if (!editor || selected.length !== 1 || !isPanelShape(selected[0])) {
@@ -560,6 +626,7 @@ function AppContent() {
   }, [])
 
   const resetPanelLayout = useCallback(() => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     if (!editor) {
       setCallbackStatus('The canvas is not ready yet.')
@@ -725,9 +792,15 @@ function AppContent() {
       // shape, and panels are live HTML; locking one leaves it stuck with no
       // way back now that the Edit submenu is gone. Removing the actions also
       // unbinds their keyboard shortcuts, which a hidden menu item would not.
-      const { 'flatten-to-image': _flattenToImage, 'toggle-lock': _toggleLock, duplicate, ...remaining } = actions
+      const { 'flatten-to-image': _flattenToImage, 'toggle-lock': _toggleLock, duplicate, undo, redo, ...remaining } = actions
       return {
         ...remaining,
+        // Read-only mode already switches off the undo and redo shortcuts,
+        // but the toolbar buttons and menus call these directly. A canvas
+        // stopped after a failed change may hold that change in its undo
+        // history, so neither may run. See canvasSafety.ts.
+        undo: { ...undo, onSelect: (source) => { if (canChangeCanvas()) undo.onSelect(source) } },
+        redo: { ...redo, onSelect: (source) => { if (canChangeCanvas()) redo.onSelect(source) } },
         duplicate: {
           ...duplicate,
           onSelect: (source) => {
@@ -811,6 +884,18 @@ function AppContent() {
       <BoardShareReceiver />
       {boards.error ? <div className="callback-toast" role="alert">{boards.error} <button type="button" onClick={() => { void boards.flush().catch(() => {}) }}>Retry save</button></div> : null}
       {callbackStatus ? <div className="callback-toast">{callbackStatus}</div> : null}
+      {canvasSafety.status === 'unsafe' ? (
+        <div className="callback-toast canvas-paused-notice" role="alert">
+          {canvasSafety.persistenceSuspended
+            ? 'Something went wrong while arranging your panels. To protect your board, the canvas is paused and changes to it are not being saved. Your writing is still saved as you type. Reload the page to continue; your board will reopen as it was last saved.'
+            : 'Something went wrong while arranging your panels, so the canvas is paused and canvas undo is switched off. Your board and your writing are still being saved. Reload the page to continue.'}
+          {' '}
+          <button type="button" onClick={() => {
+            // Notes are saved first; the reload happens only when asked for.
+            void boards.flush().catch(() => {}).finally(() => window.location.reload())
+          }}>Reload page</button>
+        </div>
+      ) : null}
     </main>
   )
 }

@@ -14,6 +14,7 @@ import {
   setActiveBoardId,
 } from './storage'
 import { SaveQueue } from './saveQueue'
+import { assertBoardsCanChange } from './canvasSafety'
 import { createSaveStatusStore } from './saveStatus'
 import { deleteSavedWordGraph } from './wordGraph/wordGraphStorage'
 import { BoardOperation } from './boardOperation'
@@ -123,6 +124,7 @@ export function useBoardState() {
   }, [saveQueue])
 
   const loadBoard = useCallback(async (boardId: string, flushCurrent = true) => {
+    assertBoardsCanChange()
     const board = await getBoard(boardId)
     if (!board) throw new Error('The requested board no longer exists.')
     const restore = canvasRestoreRef.current?.(board)
@@ -139,11 +141,13 @@ export function useBoardState() {
   }, [flush])
 
   const open = useCallback(async (boardId: string) => {
+    assertBoardsCanChange()
     await flush()
     await loadBoard(boardId)
   }, [flush, loadBoard])
 
   const create = useCallback(async (name: string) => {
+    assertBoardsCanChange()
     const board = await createStoredBoard(name)
     await refreshSummaries()
     await open(board.id)
@@ -182,6 +186,7 @@ export function useBoardState() {
   }, [refreshSummaries, saveQueue])
 
   const remove = useCallback(async (boardId: string) => {
+    assertBoardsCanChange()
     const removingActive = activeBoardRef.current?.id === boardId
     await deleteStoredBoard(boardId)
     // A board's Word Graph is kept in its own database, so it is not removed with the board unless asked.

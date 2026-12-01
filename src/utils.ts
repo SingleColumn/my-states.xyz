@@ -35,6 +35,22 @@ export function debounce<T extends (...args: never[]) => void>(fn: T, delayMs: n
   return debounced
 }
 
+/**
+ * Structural equality for plain data: records, arrays, numbers and strings.
+ * tldraw records are plain JSON-shaped objects, so this is enough to tell
+ * whether a prepared record would change anything.
+ */
+export function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false
+  if (Array.isArray(left) !== Array.isArray(right)) return false
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key)
+    && deepEqual((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]))
+}
+
 export function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
 }

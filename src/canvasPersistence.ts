@@ -23,6 +23,35 @@ export function diffChangesBoard(store: TLStore, diff: RecordsDiff<TLRecord>): b
     || Object.values(diff.updated).some(([, next]) => isBoardRecordType(store, next.typeName))
 }
 
+/**
+ * Whether the board has changed since it was last saved, known at once.
+ *
+ * The saver hears about changes a frame late (see below), so it cannot say
+ * whether a change made a moment ago is still unsaved. Before a grouped
+ * presentation change, the app saves any such change first: if the grouped
+ * change then fails in a way that stops board saving, the earlier valid
+ * work has already been handed to storage.
+ *
+ * A change rolled back by a failed transaction may still leave the flag
+ * set; that costs one extra save, never a missed one.
+ */
+export function createUnsavedCanvasTracker(store: TLStore) {
+  let unsaved = false
+  const markUnsaved = () => { unsaved = true }
+  const unregister = (Object.keys(store.schema.types) as TLRecord['typeName'][])
+    .filter((typeName) => isBoardRecordType(store, typeName))
+    .flatMap((typeName) => [
+      store.sideEffects.registerAfterCreateHandler(typeName, markUnsaved),
+      store.sideEffects.registerAfterChangeHandler(typeName, markUnsaved),
+      store.sideEffects.registerAfterDeleteHandler(typeName, markUnsaved),
+    ])
+  return {
+    hasUnsavedChanges: () => unsaved,
+    markSaved: () => { unsaved = false },
+    dispose: () => unregister.forEach((dispose) => dispose()),
+  }
+}
+
 /** Store.listen waits for an animation frame. Hidden tabs may never deliver
  * one, including when commands or lookups change a document already hidden.
  * Observe completed atomic operations and snapshot after the transaction,

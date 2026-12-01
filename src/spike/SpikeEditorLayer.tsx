@@ -7,6 +7,7 @@ import { PanelCommandsProvider, usePanelCommands, type PanelCommands, type Panel
 import { panelComponents } from '../PanelShape'
 import { isTextInputTarget } from '../panelSurface'
 import { getPanelFocusViewSize } from '../panelLayout'
+import { canChangeCanvas } from '../canvasSafety'
 import type { PanelType } from '../types'
 import { getSpikeSnapshot, spikeState } from './spikeFlag'
 
@@ -580,6 +581,12 @@ function useHiddenCanvasGuards(editor: Editor, active: boolean) {
 
     function undoRedo(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || isTextInputTarget(event.target)) return
+      // A canvas stopped after a failed change may hold it in its undo
+      // history; see canvasSafety.ts.
+      if (!canChangeCanvas()) {
+        event.preventDefault()
+        return
+      }
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) {
         event.preventDefault()

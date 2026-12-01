@@ -5,6 +5,7 @@ import { createId } from './utils'
 import { SaveQueue } from './saveQueue'
 import type { SaveStatusStore } from './saveStatus'
 import { persistNoteSnapshot } from './notePersistence'
+import { CANVAS_PAUSED_MESSAGE, canChangeCanvas } from './canvasSafety'
 import { BoardOperation } from './boardOperation'
 import type { NotesEditorHandle } from './panels/NotesEditor'
 import { markdownHeadingForText, noteTitleFromMarkdown } from './noteTitle'
@@ -91,10 +92,19 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   // `notes` with real data for `boardId` - never for the board a switch
   // is merely heading towards.
   const notesLoadedForRef = useRef('')
-  const runNoteOperation = useCallback((work: () => Promise<void>) => operation.run(work).catch((caught) => {
-    setError(caught instanceof Error ? caught.message : 'Could not finish the note operation. Your unsaved draft has been kept.')
-    throw caught
-  }), [operation])
+  const runNoteOperation = useCallback((work: () => Promise<void>) => {
+    // Creating, opening or deleting a note records which note a panel shows,
+    // and a stopped canvas (see canvasSafety.ts) cannot record it: the note
+    // would be made but never shown. Writing in the open note carries on.
+    if (!canChangeCanvas()) {
+      setError(CANVAS_PAUSED_MESSAGE)
+      return Promise.reject(new Error(CANVAS_PAUSED_MESSAGE))
+    }
+    return operation.run(work).catch((caught) => {
+      setError(caught instanceof Error ? caught.message : 'Could not finish the note operation. Your unsaved draft has been kept.')
+      throw caught
+    })
+  }, [operation])
 
   /**
    * Brings the note's Markdown up to date with its document, if an editor

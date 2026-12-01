@@ -18,6 +18,25 @@ export function getPanelMinimumSize(panelType: PanelType, focusView = false) {
   return { w: Math.min(minimumSize.w, focusViewSize.w), h: Math.min(minimumSize.h, focusViewSize.h) }
 }
 
+export type PanelGeometryProblem = 'non-finite' | 'not-positive' | 'below-minimum'
+
+/**
+ * Whether a rectangle is one this kind of panel can have. tldraw's schema
+ * accepts any number for a width, including a negative one, so the app's
+ * own floor is checked here. Null means the rectangle is fine.
+ */
+export function checkPanelGeometry(
+  panelType: PanelType,
+  focusView: boolean,
+  rect: { x: number; y: number; w: number; h: number },
+): PanelGeometryProblem | null {
+  if (![rect.x, rect.y, rect.w, rect.h].every((value) => typeof value === 'number' && Number.isFinite(value))) return 'non-finite'
+  if (rect.w <= 0 || rect.h <= 0) return 'not-positive'
+  const minimum = getPanelMinimumSize(panelType, focusView)
+  if (rect.w < minimum.w || rect.h < minimum.h) return 'below-minimum'
+  return null
+}
+
 /** Null when this kind of panel keeps its size in focus view. */
 export function getPanelFocusViewSize(panelType: PanelType) {
   return getPanelDefinition(panelType).focusViewSize

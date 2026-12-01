@@ -13,6 +13,7 @@ import { getSharedBoardId } from './storage'
 import { useAppearanceState, type AppearanceState } from './appearanceState'
 import { nextDuplicateName } from './utils'
 import { withRestoreWriteAccess } from './canvasRestore'
+import { assertBoardsCanChange } from './canvasSafety'
 import { getPanelDefinition } from './panelRegistry'
 import {
   createPanelShape,
@@ -144,6 +145,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await boardCore.remove(boardId)
       }),
       duplicate: () => boardCore.operation.run(async () => {
+        assertBoardsCanChange()
         const current = boardCore.activeBoard
         if (!current) throw new Error('No board is open.')
         await notes.flush()
@@ -173,6 +175,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         })
       }),
       importShared: (file, shareId) => boardCore.operation.run(async () => {
+        assertBoardsCanChange()
         await notes.flush()
         await boardCore.flush()
         let boardId = await getSharedBoardId(shareId)
@@ -191,6 +194,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await boardCore.open(boardId)
       }),
       importFile: (file, name) => boardCore.operation.run(async () => {
+        assertBoardsCanChange()
         await notes.flush()
         await boardCore.flush()
         const imported = await importBoardArchive(file)

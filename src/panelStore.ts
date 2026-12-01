@@ -140,7 +140,16 @@ export function updatePanelConfig<Type extends PanelType>(
  * nothing on the canvas can select, move or delete what it cannot see.
  */
 export function setPanelVisible(editor: Editor, panelId: string, visible: boolean, options: PanelWriteOptions = {}) {
-  return withPanelEdit(editor, visible ? 'show panel' : 'hide panel', () => writePanelShape(editor, panelId, { isLocked: !visible, props: { visible } }, options), { ...options, ignoreShapeLock: true })
+  return withPanelEdit(editor, visible ? 'show panel' : 'hide panel', () => writePanelShape(editor, panelId, visibilityPatch(visible), options), { ...options, ignoreShapeLock: true })
+}
+
+/**
+ * The two fields that say whether a panel is shown. They always change
+ * together: a hidden panel is locked, a shown one is not. Shared by the
+ * single-panel hide and show and by grouped presentation changes.
+ */
+export function visibilityPatch(visible: boolean): { isLocked: boolean; props: { visible: boolean } } {
+  return { isLocked: !visible, props: { visible } }
 }
 
 export function setPanelFocusView(editor: Editor, panelId: string, focusView: boolean, options: PanelWriteOptions = {}) {
