@@ -1,4 +1,4 @@
-import type { Editor, JsonValue, TLInstancePageState, TLPageId, TLRecord, TLShapeId } from 'tldraw'
+import type { Editor, IndexKey, JsonValue, TLInstancePageState, TLPageId, TLRecord, TLShapeId } from 'tldraw'
 import { canChangeCanvas, enterUnsafeCanvasMode } from './canvasSafety'
 import { checkPanelGeometry } from './panelLayout'
 import type { PanelShape } from './panelShapeSchema'
@@ -42,6 +42,32 @@ export interface PresentationChange {
   visible?: boolean
   /** Focus view on or off. Its remembered rectangle, if any, goes in the restoration facts of the same change. */
   focusView?: boolean
+  /** Rotation to write. Only a presentation command giving back a remembered rectangle, or a reset, changes it. */
+  rotation?: number
+  /** Stacking order: an index from editor.getHighestIndexForParent to bring the panel to the front. */
+  index?: IndexKey
+}
+
+/**
+ * What kind of change this is, which decides the rules for panels that are
+ * rotated, grouped or locked.
+ *
+ * - arrangement (the default; layout presets): upright, page-level panels
+ *   only, because their rectangles are worked out in page coordinates.
+ * - presentation (full screen, focus view, hide and show, restoring a size):
+ *   rotated panels are allowed, since these commands keep or give back the
+ *   rotation exactly; grouped panels are still refused, since a full-screen
+ *   rectangle is in page coordinates and a grouped panel's are not.
+ * - reset (reset panel layout): anything goes for the panels it resets --
+ *   rotation, an intentional lock, grouping -- because putting every panel
+ *   back as it started is the point; the geometry and record checks still apply.
+ */
+export type PresentationMode = 'arrangement' | 'presentation' | 'reset'
+
+export interface PrepareOptions {
+  mode?: PresentationMode
+  /** The selection after the change. Without it, only panels being hidden leave the selection. */
+  selectedShapeIds?: readonly TLShapeId[]
 }
 
 export type PresentationRejection =
@@ -80,6 +106,7 @@ export interface PreparedPresentation {
   readonly shapes: readonly PanelShape[]
   readonly pageState: TLInstancePageState
   readonly problem: PresentationRejection | null
+  readonly mode: PresentationMode
 }
 
 /** What the app provides that this module cannot know itself. */
@@ -117,6 +144,7 @@ export function preparePresentation(
    * removes them.
    */
   presentationMeta?: JsonValue | null,
+  options: PrepareOptions = {},
 ): PreparedPresentation {
   const originalPageState = editor.getCurrentPageState()
   const originals = new Map<TLShapeId, PanelShape>()
@@ -140,6 +168,8 @@ export function preparePresentation(
     shapes.push({
       ...shape,
       x: change.x ?? shape.x,
+      rotation: change.rotation ?? shape.rotation,
+      index: change.index ?? shape.index,
       y: change.y ?? shape.y,
       isLocked: visibility.isLocked,
       props: { ...shape.props, w: change.w ?? shape.props.w, h: change.h ?? shape.props.h, focusView: change.focusView ?? shape.props.focusView, ...visibility.props },
@@ -149,11 +179,11 @@ export function preparePresentation(
   const pageState: TLInstancePageState = {
     ...originalPageState,
     // A panel that is about to be hidden cannot stay selected.
-    selectedShapeIds: originalPageState.selectedShapeIds.filter((id) => !hidden.has(id)),
+    selectedShapeIds: options.selectedShapeIds ? [...options.selectedShapeIds] : originalPageState.selectedShapeIds.filter((id) => !hidden.has(id)),
     meta: metaWith(originalPageState.meta, presentationMeta),
   }
 
-  return { editor, boardId, pageId: editor.getCurrentPageId(), originals, originalPageState, shapes, pageState, problem }
+  return { editor, boardId, pageId: editor.getCurrentPageId(), originals, originalPageState, shapes, pageState, problem, mode: options.mode ?? 'arrangement' }
 }
 
 /** The page meta with this app's presentation facts replaced or removed; every other key kept. */
@@ -183,14 +213,16 @@ export function validatePresentation(editor: Editor, prepared: PreparedPresentat
     if (editor.getShape(shape.id) !== original) return 'stale'
     if (!isPanelShape(shape)) return 'invalid-record'
     // Coordinates of a grouped or rotated panel are not page coordinates.
-    if (shape.parentId !== prepared.pageId) return 'nested'
-    if (shape.rotation !== 0 || original.rotation !== 0) return 'rotated'
+    if (shape.parentId !== prepared.pageId && prepared.mode !== 'reset') return 'nested'
+    if (prepared.mode === 'arrangement' && (shape.rotation !== 0 || original.rotation !== 0)) return 'rotated'
     if (checkPanelGeometry(shape.props.panel.type, shape.props.focusView, { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h })) return 'invalid-geometry'
     // The app locks a panel only to hide it. A shown panel that is locked
     // was locked on purpose and is left alone; a hidden one that is not
     // locked is inconsistent and is reported rather than quietly repaired.
-    if (original.isLocked && original.props.visible) return 'locked'
-    if (!original.isLocked && !original.props.visible) return 'hidden-unlocked'
+    if (prepared.mode !== 'reset') {
+      if (original.isLocked && original.props.visible) return 'locked'
+      if (!original.isLocked && !original.props.visible) return 'hidden-unlocked'
+    }
   }
 
   // Restoration facts must fit the panels as they will be after this change.

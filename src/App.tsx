@@ -10,19 +10,21 @@ import { createCanvasApi } from './canvasApi'
 import { PanelShape, PanelShapeUtil } from './PanelShape'
 import { documentSchemaMatchesEditor } from './panelShapeSchema'
 import { MomentViewProvider, useMomentViewMode } from './momentView'
-import { getCanonicalPanelLayout, getPanelFocusViewSize, isPanelInFocusView } from './panelLayout'
-import { applyPanelFocusViewSize, getFullScreenPanelLayout, restorePanelDefaultLayout, restorePanelDefaultSize } from './panelGeometry'
+import { getFullScreenPanelLayout } from './panelGeometry'
 import { getPanelDefinition } from './panelRegistry'
-import { expandPanelFromStartingHeight, getPanelShape, isPanelShape, listPanels, listPanelShapes, panelFromShape, setPanelFocusView, setPanelVisible, withPanelEdit, writePanelShape } from './panelStore'
+import { expandPanelFromStartingHeight, getPanelShape, isPanelShape, listPanels, listPanelShapes, withPanelEdit, writePanelShape } from './panelStore'
 import { PanelCommandsProvider } from './PanelHeader'
 import { isTextInputTarget } from './panelSurface'
-import { forgetFullScreen, readFullScreen, rememberFullScreen } from './fullScreenMemory'
 import { debounce } from './utils'
 import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
 import { createUnsavedCanvasTracker, diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
 import { CANVAS_PAUSED_MESSAGE, canChangeCanvas, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
 import { preparePresentation, publishPresentation, type PresentationRuntime } from './presentationPublication'
 import * as restoration from './presentationRestoration'
+import { useActiveFullScreenPanelId } from './presentationRestoration'
+import { planFocusToggle, planFullScreenToggle, planHide, planResetLayout, planRestoreDefault, planShow, readCommandInputs, type CommandInputs, type CommandPlan, type CommandRefusal } from './presentationCommands'
+import type { ApiPresentationCommands, PresentationCommandOutcome } from './canvasApi'
+import type { PresentationRejection } from './presentationPublication'
 import { buildPanelArchitectureReport, type PanelArchitectureReport, type PanelRuntimeSnapshot } from './panelArchitectureReport'
 import { PanelArchitectureReportView } from './PanelArchitectureReportView'
 import { HelpAbout } from './HelpAbout'
@@ -37,13 +39,45 @@ import './spike/spike.css'
 // SPIKE: hides the canvas layer while Editor mode is on at load; spikeState.set keeps it in step afterwards.
 if (isSpikeS1On) document.documentElement.setAttribute('data-spike-s1', '')
 import { ThemeCredit } from './ThemeCredit'
-import type { Board, PanelLayout, PanelType } from './types'
+import type { Board, PanelType } from './types'
 
 const shapeUtils = [PanelShapeUtil]
 
 // Shown when a grouped panel change failed and was taken back. Canvas undo
 // is named as such: the writing editor keeps its own undo.
 const PRESENTATION_CONTAINED_MESSAGE = 'That change could not be applied, so your panels were left as they were. Canvas undo history has been cleared. Your writing, and undo while you write, are not affected.'
+
+// Shown when this browser would not keep which panel is full screen. The
+// panel stays as it is now; only a reload may not bring the full screen back.
+const FULL_SCREEN_MEMORY_FAILED_MESSAGE = 'This browser did not keep the full-screen setting, so after a reload the panel may not open full screen. Your board is not affected.'
+// A removal that failed leaves the old setting behind, so the risk is the other way round.
+const FULL_SCREEN_MEMORY_NOT_CLEARED_MESSAGE = 'This browser did not clear the full-screen setting, so after a reload the panel may open full screen again. Your board is not affected; use "Restore previous panel size" if it does.'
+
+/**
+ * What a person is told when a panel command is not carried out, for the
+ * cases they can do something about. A drag still in progress, a read-only
+ * moment or a panel that is not there are not worth a message.
+ */
+function presentationRefusalMessage(reason: CommandRefusal | PresentationRejection): string | null {
+  switch (reason) {
+    case 'nested':
+      return 'This panel is inside a group, so it cannot be resized this way. Ungroup it first.'
+    case 'invalid-restoration-state':
+      return 'This board\'s full-screen and focus view settings could not be read, so the panel was left as it is. Use "Reset panel layout" to put every panel back and clear them.'
+    case 'invalid-restoration':
+    case 'restore-unavailable':
+      return 'The size this panel should go back to could not be found. Use "Restore panel to default size" from its menu, or "Reset panel layout".'
+    case 'locked':
+      return 'This panel is locked, so it was left as it is.'
+    case 'invalid-geometry':
+      return 'That size does not fit this panel, so it was left as it is.'
+    case 'capture-failed':
+    case 'invalid-record':
+      return 'That change could not be made. Your board was left as it is.'
+    default:
+      return null
+  }
+}
 
 const TLDRAW_LICENSE_KEY = import.meta.env.VITE_TLDRAW_LICENSE_KEY
 
@@ -85,10 +119,6 @@ function AppContent() {
   // without the tick hides it for this visit only.
   const [isWelcomeVisible, setIsWelcomeVisible] = useState(() => !isWelcomeHidden())
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  // previousPanelGeometryRef stays the source of truth for restoring geometry;
-  // this mirrors it purely so the root element re-renders when a panel enters
-  // or leaves full screen.
-  const [fullScreenPanelId, setFullScreenPanelId] = useState<string | null>(null)
   const helpAboutReturnFocusRef = useRef<HTMLElement | null>(null)
   const settingsReturnFocusRef = useRef<HTMLElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
@@ -101,8 +131,18 @@ function AppContent() {
   const panelsRef = useRef(panels)
   const appStateRef = useRef(appState)
   const appearanceRef = useRef(appearance)
-  const previousPanelGeometryRef = useRef(new Map<string, PanelLayout>())
-  const preFocusPanelGeometryRef = useRef(new Map<string, PanelLayout>())
+  // Stops this board's browser full-screen memory projection (see
+  // presentationRestoration.ts). Stopped before another board is loaded.
+  const stopFullScreenProjectionRef = useRef<(() => void) | null>(null)
+  // The presentation commands as myStates.dispatch reaches them; set below.
+  const apiPresentationRef = useRef<ApiPresentationCommands | null>(null)
+  // The panel commands themselves, for the development-only test hook: a
+  // full-screen panel covers the others' menus, so some sequences cannot be
+  // clicked. Set below.
+  const panelCommandsForTestsRef = useRef<Record<string, (...args: never[]) => unknown> | null>(null)
+  // What a grouped presentation change needs from the app (board id, capture
+  // of unsaved work, reconciliation, the message). Set while mounted.
+  const presentationRuntimeRef = useRef<PresentationRuntime | null>(null)
   // Panels that asked to grow while the canvas was paused for a board
   // operation. A newly opened board's panels mount during that pause, and
   // tldraw drops every shape change made while it is read-only, so the
@@ -112,6 +152,10 @@ function AppContent() {
   // createUnsavedCanvasTracker.
   const unsavedCanvasRef = useRef<ReturnType<typeof createUnsavedCanvasTracker> | null>(null)
   const canvasSafety = useSyncExternalStore(subscribeCanvasSafety, getCanvasSafety)
+  // Which panel is full screen, as the board's records say: it follows every
+  // change, undo and redo, and a rolled-back failure, with nothing to keep in
+  // step (presentationRestoration.ts).
+  const fullScreenPanelId = useActiveFullScreenPanelId(isCanvasReady ? editorRef.current : null)
   const slideshowRef = useRef(appState.slideshow)
   slideshowRef.current = appState.slideshow
   const momentView = useMomentViewMode(editorRef, slideshowRef)
@@ -159,10 +203,22 @@ function AppContent() {
       setCallbackStatus(error instanceof Error ? error.message : 'Could not open this board. Its original data has been kept.')
       return
     }
+    // The outgoing board's projection stops before anything is loaded:
+    // loading wipes the page state before canvasBoardIdRef moves on, and a
+    // projection still running then would erase that board's memory.
+    stopFullScreenProjectionRef.current?.()
+    stopFullScreenProjectionRef.current = null
     restoringCanvasRef.current = true
     try {
       withRestoreWriteAccess(editor, () => editor.run(() => {
         loadSnapshot(editor.store, board.document)
+        // A board left with a panel expanded opens with it expanded. The
+        // geometry came back with the document; what did not is that it is
+        // a full-screen one and where it goes back to, which this browser
+        // remembers. Written as part of opening the board, before the
+        // history starts, so it is never an undo step. Memory that does not
+        // fit the board (a deleted panel, an unfit rectangle) is not used.
+        restoration.initialiseRestorationState(editor, restoration.readHydratedRestorationState(board.id, restoration.readRestorablePanels(editor)).state)
         editor.selectNone()
         setSelectedPanelId(null)
         if (board.camera) editor.setCamera(board.camera)
@@ -175,23 +231,16 @@ function AppContent() {
     } finally {
       restoringCanvasRef.current = false
     }
-    previousPanelGeometryRef.current.clear()
-    preFocusPanelGeometryRef.current.clear()
-    // A board left with a panel expanded opens with it expanded. The
-    // geometry came back with the document; what did not is that the
-    // geometry is a full-screen one, and every part of the treatment -- the
-    // flush toolbar, the squared corners, the note's title as a line of
-    // writing rather than a form field -- follows from the app knowing it.
-    // The panel is then laid out again for this window, which may not be
-    // the size of the one it was expanded in.
-    const remembered = readFullScreen(board.id)
-    if (remembered && getPanelShape(editor, remembered.panelId)) {
-      previousPanelGeometryRef.current.set(remembered.panelId, remembered.restore)
-      setFullScreenPanelId(remembered.panelId)
-    } else {
-      if (remembered) forgetFullScreen(board.id)
-      setFullScreenPanelId(null)
-    }
+    // From here on this browser's memory follows the board's facts. It
+    // starts by writing what it finds: the same memory, or none if what was
+    // remembered could not be used.
+    stopFullScreenProjectionRef.current = restoration.startFullScreenMemoryProjection(editor, board.id, {
+      currentBoardId: () => canvasBoardIdRef.current,
+      isBoardLoading: () => restoringCanvasRef.current,
+      onWriteFailed: (failure) => setCallbackStatus(failure.kind === 'forget' ? FULL_SCREEN_MEMORY_NOT_CLEARED_MESSAGE : FULL_SCREEN_MEMORY_FAILED_MESSAGE),
+    })
+    // The panel is laid out again for this window, which may not be the
+    // size of the one it was expanded in: the refit effect below does that.
     // Through the ref, not the value: the panels state is rebuilt whenever a
     // shape changes, and a restore changes every shape. Depending on it here
     // would make the restore re-run itself.
@@ -329,7 +378,7 @@ function AppContent() {
     window.addEventListener('keydown', handleKeyDown)
     // The agent surface: everything on the canvas as data, and every verb the
     // UI has as a command that takes data.
-    window.myStates = createCanvasApi(editor, () => appStateRef.current)
+    window.myStates = createCanvasApi(editor, () => appStateRef.current, () => apiPresentationRef.current)
 
     // Keeps the canvas read-only once it has been judged unsafe.
     const removeCanvasSafetyGuard = installCanvasSafetyGuard(editor)
@@ -351,14 +400,16 @@ function AppContent() {
       reconcileDerivedState: () => syncSelectedPanel(),
       onContained: () => setCallbackStatus(PRESENTATION_CONTAINED_MESSAGE),
     }
+    presentationRuntimeRef.current = presentationRuntime
     // Development builds only: lets the browser tests drive the
-    // presentation helper before any menu command uses it.
+    // presentation helper directly, beside the panel commands that use it.
     if (import.meta.env.DEV) {
       window.__presentation = {
         prepare: (changes, meta) => preparePresentation(editor, canvasBoardIdRef.current, changes, meta),
         publishPrepared: (prepared, name) => publishPresentation(editor, prepared, name, presentationRuntime),
         publish: (changes, meta, name = 'presentation', overrides = {}) => publishPresentation(editor, preparePresentation(editor, canvasBoardIdRef.current, changes, meta), name, { ...presentationRuntime, ...overrides }),
         safety: getCanvasSafety,
+        commands: () => panelCommandsForTestsRef.current,
         // The restoration foundation (presentationRestoration.ts), not yet
         // used by any panel command: exposed so tests can exercise it on the
         // live editor.
@@ -375,6 +426,9 @@ function AppContent() {
     }
     return () => {
       removeCanvasSafetyGuard()
+      stopFullScreenProjectionRef.current?.()
+      stopFullScreenProjectionRef.current = null
+      presentationRuntimeRef.current = null
       unsavedCanvas.dispose()
       unsavedCanvasRef.current = null
       if (import.meta.env.DEV) delete window.__presentation
@@ -401,29 +455,49 @@ function AppContent() {
     }
   }, [restoreCanvas, boards.activeBoard?.id, boards.registerCanvasFlush])
 
-  const hidePanel = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
+  // One presentation command: worked out from the board's records as they
+  // are now (presentationCommands.ts), then published as one undo step with
+  // its restoration facts (presentationPublication.ts). A refused command
+  // changes nothing; the reason is shown when the person can act on it.
+  const runPresentationCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan): PresentationCommandOutcome => {
+    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return { ok: false, reason: 'canvas-unsafe' } }
     const editor = editorRef.current
-    if (!editor) return
-    setPanelVisible(editor, panelId, false)
-    editor.selectNone()
-    setSelectedPanelId(null)
+    const runtime = presentationRuntimeRef.current
+    if (!editor || !runtime) return { ok: false, reason: 'not-ready' }
+    const plan = makePlan(readCommandInputs(editor), editor)
+    if (plan.status === 'refused') {
+      const message = presentationRefusalMessage(plan.reason)
+      if (message) setCallbackStatus(message)
+      return { ok: false, reason: plan.reason }
+    }
+    const result = publishPresentation(editor, preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options), plan.name, runtime)
+    if (result.status === 'rejected') {
+      const message = presentationRefusalMessage(result.reason)
+      if (message) setCallbackStatus(message)
+      return { ok: false, reason: result.reason }
+    }
+    return { ok: result.status === 'published' || result.status === 'unchanged', reason: result.status }
   }, [])
+
+  const hidePanel = useCallback((panelId: string) => {
+    const outcome = runPresentationCommand((inputs) => planHide(inputs, panelId))
+    if (outcome.ok) setSelectedPanelId(null)
+    return outcome
+  }, [runPresentationCommand])
 
   const hideSelectedPanel = useCallback(() => {
     const selected = editorRef.current?.getSelectedShapes() ?? []
     if (selected.length === 1 && isPanelShape(selected[0])) hidePanel(selected[0].props.panelId)
   }, [hidePanel])
 
+  // Deleting is tldraw's own deletion, an undo step of its own. The panel's
+  // restoration facts stay as they are: while the panel is gone nothing reads
+  // them, and undoing the deletion brings panel and facts back together.
   const deletePanel = useCallback((panelId: string) => {
     if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
-
-    previousPanelGeometryRef.current.delete(panelId)
-    preFocusPanelGeometryRef.current.delete(panelId)
-    setFullScreenPanelId((current) => current === panelId ? null : current)
     editor.markHistoryStoppingPoint('delete panel')
     editor.deleteShapes([shape.id])
   }, [])
@@ -442,94 +516,41 @@ function AppContent() {
     )
   }, [])
 
-  const togglePanelFullScreen = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
-    const editor = editorRef.current
-    const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape) return
-    const previous = previousPanelGeometryRef.current.get(panelId)
-    if (previous) {
-      writePanelShape(editor, panelId, { x: previous.x, y: previous.y, rotation: previous.rotation ?? 0, props: { w: previous.w, h: previous.h } })
-      previousPanelGeometryRef.current.delete(panelId)
-      setFullScreenPanelId(null)
-      return
-    }
-    previousPanelGeometryRef.current.set(panelId, panelShapeToLayout(shape))
-    setFullScreenPanelId(panelId)
-    const bounds = fullScreenBoundsFor(editor)
-    withPanelEdit(editor, 'expand panel', () => {
-      writePanelShape(editor, panelId, { x: bounds.x, y: bounds.y, props: { w: bounds.w, h: bounds.h } })
-      // A full-screen panel may overlap existing panels. Keep it above them
-      // so the action is immediately useful without a second arrange command.
-      editor.bringToFront([shape.id])
-    })
-  }, [fullScreenBoundsFor])
-
-  // What this window remembers about the board, kept in step with the one
-  // piece of state that says whether a panel is expanded. Written here
-  // rather than at each of the several places that leave full screen --
-  // restoring the size, entering focus view, resetting one panel, resetting
-  // the layout -- so none of them can forget to.
-  useEffect(() => {
-    const boardId = canvasBoardIdRef.current
-    if (!boardId) return
-    if (!fullScreenPanelId) {
-      forgetFullScreen(boardId)
-      return
-    }
-    const restore = previousPanelGeometryRef.current.get(fullScreenPanelId)
-    if (restore) rememberFullScreen(boardId, { panelId: fullScreenPanelId, restore })
-  }, [fullScreenPanelId])
+  // Full screen on or off. If another panel is full screen, it goes back to
+  // its own size in the same step. The expanded panel comes to the front, as
+  // part of that step.
+  const togglePanelFullScreen = useCallback((panelId: string) => (
+    runPresentationCommand((inputs, editor) => planFullScreenToggle(inputs, panelId, fullScreenBoundsFor(editor)))
+  ), [runPresentationCommand, fullScreenBoundsFor])
 
   // The toolbar changes shape as a panel expands, and it is measured after
   // the fact, so the page is laid out again once its new lower edge is
   // known. Not a history step of its own: this settles the expansion the
-  // writer already asked for, and undo should still take back that one
-  // action rather than a correction they never saw.
+  // writer already asked for. Which panel, and whether it is still on the
+  // board, comes from the records; nothing is written when the panel already
+  // fills the window (after an undo or redo at the same window size, say).
+  // How viewport refits should sit in the undo history is for Step 4.
   useEffect(() => {
     const editor = editorRef.current
-    if (!editor || !fullScreenPanelId || !getPanelShape(editor, fullScreenPanelId)) return
+    if (!editor || !fullScreenPanelId || !canChangeCanvas()) return
+    const shape = getPanelShape(editor, fullScreenPanelId)
+    if (!shape || !shape.props.visible) return
     const bounds = fullScreenBoundsFor(editor)
+    if (shape.x === bounds.x && shape.y === bounds.y && shape.props.w === bounds.w && shape.props.h === bounds.h) return
     withPanelEdit(editor, 'expand panel', () => {
       writePanelShape(editor, fullScreenPanelId, { x: bounds.x, y: bounds.y, props: { w: bounds.w, h: bounds.h } })
     }, { history: 'ignore' })
   }, [fullScreenPanelId, chromeBottom, fullScreenBoundsFor])
 
-  const togglePanelFocusView = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
-    const editor = editorRef.current
-    const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape) return
-    const panel = panelFromShape(shape)
-    const focused = isPanelInFocusView(panel)
-    const beforeFocus = preFocusPanelGeometryRef.current.get(panelId)
-    withPanelEdit(editor, focused ? 'leave focus view' : 'enter focus view', () => {
-      setPanelFocusView(editor, panelId, !focused)
-      // A panel whose focus view has no size of its own keeps the one it has,
-      // so there is no geometry to swap: the Images panel hands the room its
-      // controls used to take to the picture rather than shrinking away from it.
-      if (!getPanelFocusViewSize(panel.type)) return
-      if (focused) {
-        const restored = beforeFocus ?? restorePanelDefaultSize(panelShapeToLayout(shape), panel.type)
-        preFocusPanelGeometryRef.current.delete(panelId)
-        writePanelShape(editor, panelId, { x: restored.x, y: restored.y, props: { w: restored.w, h: restored.h } })
-        return
-      }
-      // A panel shrunk from full screen is no longer full screen, so the size
-      // it had before being expanded becomes the size focus view gives back.
-      preFocusPanelGeometryRef.current.set(panelId, previousPanelGeometryRef.current.get(panelId) ?? panelShapeToLayout(shape))
-      previousPanelGeometryRef.current.delete(panelId)
-      setFullScreenPanelId(null)
-      const layout = applyPanelFocusViewSize(panelShapeToLayout(shape), panel.type)
-      // The panel changes width in place, so one that sat near the window's
-      // right edge would run off it: slide it back until it is in view.
+  // Focus view on or off. Music's resizes the panel and remembers where it
+  // was; the others only switch the view. Leaving Music's focus view while
+  // the panel is also full screen leaves both, in one step.
+  const togglePanelFocusView = useCallback((panelId: string) => (
+    runPresentationCommand((inputs, editor) => {
       const view = editor.getViewportPageBounds()
-      const inset = 12 / editor.getZoomLevel()
-      const x = Math.max(view.minX + inset, Math.min(layout.x, view.maxX - inset - layout.w))
-      writePanelShape(editor, panelId, { x, y: layout.y, props: { w: layout.w, h: layout.h } })
-      editor.bringToFront([shape.id])
+      return planFocusToggle(inputs, panelId, { minX: view.minX, maxX: view.maxX, inset: 12 / editor.getZoomLevel() })
     })
-  }, [])
+  ), [runPresentationCommand])
 
   const expandPanelFromStartingHeightForId = useCallback((panelId: string) => {
     const editor = editorRef.current
@@ -552,19 +573,11 @@ function AppContent() {
     return current
   }, [])
 
-  const restorePanelDefaultSizeForId = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
-    const editor = editorRef.current
-    const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape) return
-    const panel = panelFromShape(shape)
-    previousPanelGeometryRef.current.delete(panelId)
-    preFocusPanelGeometryRef.current.delete(panelId)
-    setFullScreenPanelId(null)
-    const layout = restorePanelDefaultLayout(panelShapeToLayout(shape), panel.type)
-    // The default size is the whole panel, so it also leaves the focus view.
-    writePanelShape(editor, panelId, { x: layout.x, y: layout.y, props: { w: layout.w, h: layout.h, focusView: false } })
-  }, [])
+  // The panel's canonical place and size, out of full screen and focus view,
+  // in one step.
+  const restorePanelDefaultSizeForId = useCallback((panelId: string) => (
+    runPresentationCommand((inputs) => planRestoreDefault(inputs, panelId, 'canonical'))
+  ), [runPresentationCommand])
 
   const addPanel = useCallback((panelType: PanelType) => {
     if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
@@ -586,16 +599,10 @@ function AppContent() {
     hideSelectedPanelRef.current = hideSelectedPanel
   }, [hideSelectedPanel])
 
-  const restorePanel = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
-    const editor = editorRef.current
-    const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape) return
-    withPanelEdit(editor, 'show panel', () => {
-      setPanelVisible(editor, panelId, true)
-      editor.bringToFront([shape.id])
-    }, { ignoreShapeLock: true })
-  }, [])
+  // Showing a hidden panel: shown, unlocked and in front, in one step.
+  const restorePanel = useCallback((panelId: string) => (
+    runPresentationCommand((inputs) => planShow(inputs, panelId))
+  ), [runPresentationCommand])
 
   const fitAllPanels = useCallback(() => {
     const editor = editorRef.current
@@ -618,6 +625,8 @@ function AppContent() {
     fitBoundsInUsableViewport(editor, bounds, chromeRectRef.current)
   }, [])
 
+  // Same rule as the panel header's restore, but in place: the default size
+  // where the panel stands, out of full screen and focus view, in one step.
   const resetSelectedPanel = useCallback(() => {
     if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
     const editor = editorRef.current
@@ -627,16 +636,9 @@ function AppContent() {
       return
     }
     setCallbackStatus(null)
-    const shape = selected[0]
-    const panel = panelFromShape(shape)
-    previousPanelGeometryRef.current.delete(panel.id)
-    preFocusPanelGeometryRef.current.delete(panel.id)
-    setFullScreenPanelId(null)
-    const reset = restorePanelDefaultSize(panelShapeToLayout(shape), panel.type)
-    // Same rule as the panel header's restore button: a default-sized panel
-    // shows its whole contents rather than the focus view.
-    writePanelShape(editor, panel.id, { x: reset.x, y: reset.y, props: { w: reset.w, h: reset.h, focusView: false } })
-  }, [])
+    const panelId = (selected[0] as PanelShape).props.panelId
+    return runPresentationCommand((inputs) => planRestoreDefault(inputs, panelId, 'in-place'))
+  }, [runPresentationCommand])
 
   const resetPanelLayout = useCallback(() => {
     if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
@@ -649,27 +651,28 @@ function AppContent() {
     if (!confirmed) return
 
     setCallbackStatus(null)
-    withPanelEdit(editor, 'reset panel layout', () => {
-      for (const shape of listPanelShapes(editor)) {
-        const layout = getCanonicalPanelLayout(shape.props.panel.type)
-        // Every panel is back at its original size and place, shown, and out
-        // of the reduced focus view.
-        writePanelShape(editor, shape.props.panelId, {
-          x: layout.x,
-          y: layout.y,
-          rotation: 0,
-          isLocked: false,
-          props: { w: layout.w, h: layout.h, visible: true, focusView: false },
-        })
-      }
-      editor.selectNone()
-      setSelectedPanelId(null)
-      fitBoundsInUsableViewport(editor, getPanelBounds(editor), chromeRectRef.current)
-    }, { ignoreShapeLock: true })
-    previousPanelGeometryRef.current.clear()
-    preFocusPanelGeometryRef.current.clear()
-    setFullScreenPanelId(null)
-  }, [])
+    // Every panel back at its original size and place, upright, shown, out
+    // of the focus view, nothing selected, every remembered size forgotten:
+    // one step. The view then frames the panels (not an undo step).
+    const outcome = runPresentationCommand((inputs) => planResetLayout(inputs))
+    if (!outcome.ok) return
+    setSelectedPanelId(null)
+    fitBoundsInUsableViewport(editor, getPanelBounds(editor), chromeRectRef.current)
+  }, [runPresentationCommand])
+
+  // The same commands for myStates.dispatch (canvasApi.ts), so an agent's
+  // focus view or hide goes through exactly what the menus do.
+  apiPresentationRef.current = {
+    setFocusView: (panelId, focusView) => {
+      const shape = editorRef.current ? getPanelShape(editorRef.current, panelId) : undefined
+      if (!shape || shape.props.focusView === focusView) return { ok: true, reason: 'unchanged' }
+      return togglePanelFocusView(panelId)
+    },
+    setVisible: (panelId, visible) => (visible ? restorePanel(panelId) : hidePanel(panelId)),
+  }
+  if (import.meta.env.DEV) {
+    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout }
+  }
 
   const togglePanMode = useCallback(() => {
     const editor = editorRef.current
@@ -867,7 +870,7 @@ function AppContent() {
       data-panel-full-screen={fullScreenPanelId ? 'true' : undefined}
       style={{ '--app-chrome-height': `${chromeHeight}px` } as CSSProperties}
     >
-      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => previousPanelGeometryRef.current.has(panelId), togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, setPanelHeight, menuLayer: canvasMenuLayer }}>
+      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => panelId === fullScreenPanelId, togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, setPanelHeight, menuLayer: canvasMenuLayer }}>
         <AppChromePropsProvider value={appChromeProps}>
           <MomentViewProvider value={momentView.isOn}>
             <WordGraphProvider boardId={boards.activeBoard.id}>
@@ -911,17 +914,6 @@ function AppContent() {
       ) : null}
     </main>
   )
-}
-
-function panelShapeToLayout(shape: PanelShape): PanelLayout {
-  return {
-    panelId: shape.props.panelId,
-    x: shape.x,
-    y: shape.y,
-    w: shape.props.w,
-    h: shape.props.h,
-    rotation: shape.rotation,
-  }
 }
 
 function fitBoundsInUsableViewport(editor: Editor, bounds: ReturnType<typeof getPanelBounds>, chromeRect: AppChromeRect | null) {

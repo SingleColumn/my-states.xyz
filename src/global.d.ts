@@ -46,13 +46,15 @@ declare global {
       publishPrepared(prepared: import('./presentationPublication').PreparedPresentation, name: string): import('./presentationPublication').PresentationResult
       publish(changes: import('./presentationPublication').PresentationChange[], meta?: import('tldraw').JsonValue | null, name?: string, overrides?: Partial<import('./presentationPublication').PresentationRuntime>): import('./presentationPublication').PresentationResult
       safety(): import('./canvasSafety').CanvasSafety
+      /** The app's own panel commands (development builds only). */
+      commands(): Record<string, (...args: never[]) => unknown> | null
       restoration: typeof import('./presentationRestoration') & {
         readHere(): import('./presentationRestoration').RestorationRead
         panelsHere(): import('./presentationRestoration').RestorablePanel[]
         activeFullScreenHere(): string | null
         initialiseHere(state: import('./presentationRestoration').PresentationRestorationState): void
         observeHere(listener: (read: import('./presentationRestoration').RestorationRead) => void): () => void
-        startProjectionHere(boardId: string, onWriteFailed?: (error: unknown) => void): () => void
+        startProjectionHere(boardId: string, onWriteFailed?: (failure: import('./presentationRestoration').ProjectionFailure) => void): () => void
       }
     }
     showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>

@@ -43,7 +43,7 @@ export function forgetFullScreen(boardId: string): boolean {
     window.localStorage.removeItem(storageKey(boardId))
     return true
   } catch {
-    // Nothing was remembered, so nothing is left behind.
+    // Whatever was remembered may still be there; the caller says so.
     return false
   }
 }

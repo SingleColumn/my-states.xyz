@@ -68,6 +68,8 @@ export interface RestorablePanel {
   w: number
   h: number
   rotation: number
+  /** A hidden panel is never the visible full-screen panel. */
+  visible: boolean
 }
 
 export function restorablePanelFromShape(shape: PanelShape): RestorablePanel {
@@ -80,6 +82,7 @@ export function restorablePanelFromShape(shape: PanelShape): RestorablePanel {
     w: shape.props.w,
     h: shape.props.h,
     rotation: shape.rotation,
+    visible: shape.props.visible,
   }
 }
 
@@ -193,12 +196,14 @@ export function checkRestorationState(state: PresentationRestorationState, panel
 }
 
 /**
- * Whether a remembered rectangle can be given back: upright (the grouped
- * helper refuses rotated panels, so a rotated rectangle could never be
- * restored), and at least the minimum of the presentation it returns to.
+ * Whether a remembered rectangle can be given back: at least the minimum of
+ * the presentation it returns to. Any finite rotation is accepted (the parser
+ * has already refused one that is not a number): full screen and focus view
+ * keep a rotated panel's rotation and give it back exactly, as they always
+ * have. Layout changes are what refuse rotated panels, and they do that on
+ * the panel itself (presentationPublication.ts, arrangement mode).
  */
 function checkRestoreRect(type: PanelType, focusView: boolean, rect: RestoreRect): string | null {
-  if (rect.rotation !== 0) return 'rotated'
   return checkPanelGeometry(type, focusView, rect)
 }
 
@@ -360,7 +365,7 @@ export function getActiveFullScreenPanelId(editor: Editor): string | null {
   const read = readPresentationRestoration(editor)
   if (read.status !== 'valid' || !read.state.fullScreen) return null
   const panelId = read.state.fullScreen.panelId
-  return readRestorablePanels(editor).some((panel) => panel.panelId === panelId) ? panelId : null
+  return readRestorablePanels(editor).some((panel) => panel.panelId === panelId && panel.visible) ? panelId : null
 }
 
 /** React: the full-screen panel, following the records through edits, undo and redo. */
@@ -388,7 +393,7 @@ export function observePresentationRestoration(editor: Editor, listener: (read: 
 export type HydrationResult =
   | { status: 'none'; state: PresentationRestorationState }
   | { status: 'hydrated'; state: PresentationRestorationState }
-  | { status: 'discarded'; state: PresentationRestorationState; reason: 'panel-missing' | 'invalid-rect' }
+  | { status: 'discarded'; state: PresentationRestorationState; reason: 'panel-missing' | 'panel-hidden' | 'invalid-rect' }
 
 /**
  * Restoration facts for a board just opened, from what this browser
@@ -400,6 +405,9 @@ export function hydrateRestorationState(memory: FullScreenMemory | null, panels:
   if (!memory) return { status: 'none', state: {} }
   const panel = panels.find((candidate) => candidate.panelId === memory.panelId)
   if (!panel) return { status: 'discarded', state: {}, reason: 'panel-missing' }
+  // A hidden panel is never the full-screen panel (hiding ends full screen),
+  // so memory naming one is left over from a removal the browser refused.
+  if (!panel.visible) return { status: 'discarded', state: {}, reason: 'panel-hidden' }
   // The memory reader checks x, y, w and h only. The rectangle goes through
   // the same check as stored facts, so a rotation that is not a number is
   // refused here rather than accepted now and rejected later. Memory written
@@ -448,7 +456,8 @@ export interface ProjectionOptions {
    */
   isBoardLoading?(): boolean
   /** Told when the browser refused the write (storage full, say). The canvas change stands. */
-  onWriteFailed?(error: unknown): void
+  /** A write ('remember') or removal ('forget') the browser refused. */
+  onWriteFailed?(failure: ProjectionFailure): void
 }
 
 /**
@@ -462,6 +471,8 @@ export interface ProjectionOptions {
  * was rolled back cannot be written. It writes nothing while board saving is
  * suspended (the records are not trusted then) or once another board is open.
  */
+export interface ProjectionFailure { kind: 'remember' | 'forget' }
+
 export function startFullScreenMemoryProjection(editor: Editor, boardId: string, options: ProjectionOptions): () => void {
   let lastWritten: string | undefined
   let stopped = false
@@ -470,12 +481,19 @@ export function startFullScreenMemoryProjection(editor: Editor, boardId: string,
     const panels = readRestorablePanels(editor)
     if (stopped || options.isBoardLoading?.() || options.currentBoardId() !== boardId || !canSaveCanvas()) return
     if (read.status !== 'valid') return
-    const memory = fullScreenMemoryFor(withoutStaleEntries(read.state, panels))
+    // Only facts that hold for the panels as they are: a deleted panel's
+    // dormant entry, a hidden panel, or a rectangle that no longer fits is
+    // never written as something a reload would bring back.
+    const live = withoutStaleEntries(read.state, panels)
+    const usable = checkRestorationState(live, panels).length === 0 && panels.some((panel) => panel.panelId === live.fullScreen?.panelId && panel.visible)
+    const memory = usable ? fullScreenMemoryFor(live) : null
     const key = JSON.stringify(memory)
     if (key === lastWritten) return
     const ok = memory ? rememberFullScreen(boardId, memory) : forgetFullScreen(boardId)
     if (ok) lastWritten = key
-    else options.onWriteFailed?.(new Error('The browser did not keep the full-screen memory.'))
+    // Not recorded as written, so the next time the facts or panels change
+    // the same value is tried again.
+    else options.onWriteFailed?.({ kind: memory ? 'remember' : 'forget' })
   })
   return () => { stopped = true; stop() }
 }

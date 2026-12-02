@@ -3,7 +3,7 @@ import type { AppStateValue } from './AppState'
 import type { PanelConfigs, PanelType } from './types'
 import { PANEL_TYPES, getPanelDefinition, isPanelType } from './panelRegistry'
 import { getPanelMinimumSize } from './panelLayout'
-import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, setPanelFocusView, setPanelVisible, updatePanelConfig, writePanelShape } from './panelStore'
+import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, updatePanelConfig, writePanelShape } from './panelStore'
 import { isSelectableVideoId } from './videoCatalog'
 import { CANVAS_PAUSED_MESSAGE, canChangeCanvas } from './canvasSafety'
 
@@ -74,6 +74,19 @@ export type CanvasCommand =
   | { kind: 'appearance.importTheme'; definition: unknown }
   | { kind: 'appearance.deleteTheme'; themeId: string }
 
+/** What a panel command reports back: done (or nothing to do), or why not. */
+export interface PresentationCommandOutcome { ok: boolean; reason: string }
+
+/**
+ * The app's own presentation commands (App.tsx), so a command sent here
+ * shows, hides or switches focus view exactly as the panel menus do,
+ * restoration facts and all.
+ */
+export interface ApiPresentationCommands {
+  setFocusView(panelId: string, focusView: boolean): PresentationCommandOutcome
+  setVisible(panelId: string, visible: boolean): PresentationCommandOutcome
+}
+
 export interface CanvasApi {
   describe(): CanvasDescription
   dispatch(command: CanvasCommand): Promise<void>
@@ -92,7 +105,15 @@ const commandsAllowedWhileCanvasStopped = new Set<CanvasCommand['kind']>([
   'appearance.deleteTheme',
 ])
 
-export function createCanvasApi(editor: Editor, getState: () => AppStateValue): CanvasApi {
+export function createCanvasApi(editor: Editor, getState: () => AppStateValue, getPresentation: () => ApiPresentationCommands | null = () => null): CanvasApi {
+  const presentation = () => {
+    const commands = getPresentation()
+    if (!commands) throw new Error('The canvas is not ready yet.')
+    return commands
+  }
+  const requireDone = (outcome: PresentationCommandOutcome) => {
+    if (!outcome.ok) throw new Error(`The panel was left as it is (${outcome.reason}).`)
+  }
   const requirePanel = (panelId: string) => {
     const shape = getPanelShape(editor, panelId)
     if (!shape) throw new Error(`No panel has the id "${panelId}".`)
@@ -178,12 +199,12 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue): 
         }
         case 'panel.setVisible': {
           requirePanel(command.panelId)
-          setPanelVisible(editor, command.panelId, command.visible)
+          requireDone(presentation().setVisible(command.panelId, command.visible))
           return
         }
         case 'panel.setFocusView': {
           requirePanel(command.panelId)
-          setPanelFocusView(editor, command.panelId, command.focusView)
+          requireDone(presentation().setFocusView(command.panelId, command.focusView))
           return
         }
         case 'panel.bringToFront': {

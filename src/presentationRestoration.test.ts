@@ -19,9 +19,9 @@ import {
 } from './presentationRestoration'
 
 // Shapes in the app's units: Music focus view is 520x210; ordinary minimum 320x260.
-const notes: RestorablePanel = { panelId: 'notes-1', type: 'notes', focusView: false, x: -220, y: -300, w: 460, h: 720, rotation: 0 }
-const music: RestorablePanel = { panelId: 'music-1', type: 'spotify', focusView: false, x: 280, y: -300, w: 460, h: 720, rotation: 0 }
-const images: RestorablePanel = { panelId: 'images-1', type: 'slideshow', focusView: false, x: -720, y: -300, w: 460, h: 720, rotation: 0 }
+const notes: RestorablePanel = { panelId: 'notes-1', type: 'notes', focusView: false, x: -220, y: -300, w: 460, h: 720, rotation: 0, visible: true }
+const music: RestorablePanel = { panelId: 'music-1', type: 'spotify', focusView: false, x: 280, y: -300, w: 460, h: 720, rotation: 0, visible: true }
+const images: RestorablePanel = { panelId: 'images-1', type: 'slideshow', focusView: false, x: -720, y: -300, w: 460, h: 720, rotation: 0, visible: true }
 const fullScreenRect = { x: -737, y: -397, w: 1493, h: 897, rotation: 0 }
 const focusRect = { x: 280, y: -300, w: 520, h: 210, rotation: 0 }
 const R = (panel: RestorablePanel) => ({ x: panel.x, y: panel.y, w: panel.w, h: panel.h, rotation: panel.rotation })
@@ -192,6 +192,8 @@ describe('browser memory', () => {
     expect(hydrateRestorationState(memory, [music])).toEqual({ status: 'discarded', state: {}, reason: 'panel-missing' })
     expect(hydrateRestorationState({ ...memory, restore: { ...memory.restore, w: 50 } }, [at(notes, fullScreenRect)])).toEqual({ status: 'discarded', state: {}, reason: 'invalid-rect' })
     expect(hydrateRestorationState(null, [notes])).toEqual({ status: 'none', state: {} })
+    // A hidden panel is never full screen: memory naming one is left over from a refused removal.
+    expect(hydrateRestorationState(memory, [{ ...at(notes, R(notes)), visible: false }])).toEqual({ status: 'discarded', state: {}, reason: 'panel-hidden' })
   })
 
   it('projects only full screen, in the existing memory format', () => {
@@ -212,17 +214,21 @@ describe('values that must not slip through', () => {
     expect(read.status === 'valid' && Object.keys(read.state.focus ?? {})).toEqual(['music-1'])
   })
 
-  it('treats a rotated rectangle as one that cannot be given back', () => {
-    expect(checkRestorationState({ fullScreen: { panelId: 'notes-1', restore: { ...R(notes), rotation: 0.3 } } }, [at(notes, fullScreenRect)]))
-      .toEqual([{ kind: 'invalid-rect', panelId: 'notes-1', detail: 'rotated' }])
+  // Full screen and focus view keep a rotated panel's rotation and give it back
+  // exactly (the unmodified app does, verified before Step 3), so a rotated
+  // rectangle is one that can be given back. Layout changes refuse rotated
+  // panels separately, in arrangement mode.
+  it('accepts a rotated rectangle, which full screen gives back exactly', () => {
+    const rotated = { ...at(notes, fullScreenRect), rotation: 0.3 }
+    expect(checkRestorationState({ fullScreen: { panelId: 'notes-1', restore: { ...R(notes), rotation: 0.3 } } }, [rotated])).toEqual([])
   })
 
-  it('discards browser memory whose rotation is not a number, or is not upright', () => {
+  it('discards browser memory whose rotation is not a number, and keeps a rotated one', () => {
     const base = { panelId: 'notes-1', restore: { panelId: 'notes-1', x: -220, y: -300, w: 460, h: 720 } }
     const asString = { ...base, restore: { ...base.restore, rotation: '0' as unknown as number } }
     const tilted = { ...base, restore: { ...base.restore, rotation: 0.3 } }
     expect(hydrateRestorationState(asString, [at(notes, fullScreenRect)])).toEqual({ status: 'discarded', state: {}, reason: 'invalid-rect' })
-    expect(hydrateRestorationState(tilted, [at(notes, fullScreenRect)])).toEqual({ status: 'discarded', state: {}, reason: 'invalid-rect' })
+    expect(hydrateRestorationState(tilted, [{ ...at(notes, fullScreenRect), rotation: 0.3 }])).toEqual({ status: 'hydrated', state: { fullScreen: { panelId: 'notes-1', restore: { ...R(notes), rotation: 0.3 } } } })
     expect(hydrateRestorationState(base, [at(notes, fullScreenRect)]).status).toBe('hydrated')
   })
 })

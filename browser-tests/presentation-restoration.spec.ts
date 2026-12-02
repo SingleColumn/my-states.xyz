@@ -91,8 +91,14 @@ test('full screen, replaced, undone, then restored to where it started', async (
 
   // 1-2. Full screen: geometry and the remembered rectangle in one step.
   expect(await run(page, 'enterFullScreen', ids.notes, FULL)).toEqual({ status: 'published' })
+  // Since Step 3 the app fits a full-screen panel to the real window once it
+  // sees it (the refit effect), so the settled rectangle is the window's, not
+  // FULL. What matters here is that the facts went with it.
+  await page.waitForTimeout(300)
   const inFullScreen = await snap(page, ids.notes)
-  expect(JSON.parse(inFullScreen)).toEqual({ rect: FULL, focusView: false, facts: { fullScreen: { panelId: ids.notes, restore: { ...ordinary, rotation: 0 } } } })
+  const settled = JSON.parse(inFullScreen)
+  expect(settled.rect.w).toBeGreaterThan(1000)
+  expect(settled).toMatchObject({ focusView: false, facts: { fullScreen: { panelId: ids.notes, restore: { ...ordinary, rotation: 0 } } } })
 
   // 3. A later grouped change puts it somewhere else and ends full screen.
   const T = { x: 40, y: 50, w: 500, h: 600 }
@@ -408,12 +414,13 @@ test('facts stay with their board: opening another board starts clean and nothin
   expect(onB.facts).toEqual({ status: 'valid', state: {} })
   expect(onB.active).toBeNull()
   expect(onB.afterUndoingAll).toEqual({ facts: { status: 'valid', state: {} }, board: 'Board B' })
-  // A change on Board B does not reach Board A's memory through A's projection, and is not written for B by it either.
+  // A change on Board B does not reach Board A's memory. Since Step 3, Board B has its own
+  // projection, which writes B's memory for B's own panel.
   // (The page-side shorthands read whatever board is open, so they work on Board B too.)
   const bIds = await page.evaluate(() => window.myStates!.describe().panels.find((p) => p.type === 'notes')!.panelId)
   await run(page, 'enterFullScreen', bIds, FULL)
   expect(await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), ids.boardId)).toBe(memoryA)
-  expect(await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), onB.boardId)).toBeNull()
+  expect(JSON.parse((await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), onB.boardId))!).panelId).toBe(bIds)
 
   // Back to Board A, following the lifecycle contract the next step wires in: the
   // projection stops before another board opens, and the board's facts are
@@ -425,7 +432,8 @@ test('facts stay with their board: opening another board starts clean and nothin
     const R = window.__presentation!.restoration
     return { facts: R.readHere(), hydrated: R.readHydratedRestorationState(boardId, R.panelsHere()), history: (window as unknown as { __spike: { editor: TestEditor } }).__spike.editor.getCanUndo() }
   }, ids.boardId)
-  expect(backOnA.facts).toEqual({ status: 'valid', state: {} })
+  // Since Step 3 the board-open step hydrates Board A's facts from its own memory.
+  expect(backOnA.facts).toMatchObject({ status: 'valid', state: { fullScreen: { panelId: ids.notes } } })
   expect(backOnA.hydrated).toMatchObject({ status: 'hydrated', state: { fullScreen: { panelId: ids.notes } } })
   expect(backOnA.history).toBe(false)
 })

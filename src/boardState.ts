@@ -15,6 +15,7 @@ import {
 } from './storage'
 import { SaveQueue } from './saveQueue'
 import { assertBoardsCanChange } from './canvasSafety'
+import { forgetFullScreen } from './fullScreenMemory'
 import { createSaveStatusStore } from './saveStatus'
 import { deleteSavedWordGraph } from './wordGraph/wordGraphStorage'
 import { BoardOperation } from './boardOperation'
@@ -189,6 +190,8 @@ export function useBoardState() {
     assertBoardsCanChange()
     const removingActive = activeBoardRef.current?.id === boardId
     await deleteStoredBoard(boardId)
+    // What this browser remembered about the board's full screen goes with it.
+    forgetFullScreen(boardId)
     // A board's Word Graph is kept in its own database, so it is not removed with the board unless asked.
     // Failing to remove it must not leave the board half-deleted.
     await deleteSavedWordGraph(boardId).catch(() => undefined)
