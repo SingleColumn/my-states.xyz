@@ -97,7 +97,7 @@ async function failNextPresentationWrite(page: Page) {
 test('a grouped change is written as one undo step', async ({ page }) => {
   const ids = await setUp(page)
   const before = await canvasState(page)
-  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, { restore: null }, 'arrange'), groupedChange(ids))
+  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, {}, 'arrange'), groupedChange(ids))
   expect(result.status).toBe('published')
   const after = await canvasState(page)
   const music = after.panels.find((panel) => panel.panelId === ids.music)!
@@ -125,7 +125,7 @@ test('rejected and unchanged requests leave the board and its history alone', as
     const editor = window.__spike!.editor
     const presentation = window.__presentation!
     const out: Record<string, unknown> = {}
-    const attempt = (name: string, list: typeof changes) => { out[name] = presentation.publish(list, { restore: null }, name) }
+    const attempt = (name: string, list: typeof changes) => { out[name] = presentation.publish(list, {}, name) }
     attempt('belowMinimum', [{ panelId: ids.notes, w: 100 }])
     attempt('notFinite', [{ panelId: ids.notes, x: Number.NaN }])
     attempt('negative', [{ panelId: ids.notes, w: -5 }])
@@ -135,7 +135,7 @@ test('rejected and unchanged requests leave the board and its history alone', as
     attempt('readOnly', changes)
     editor.updateInstanceState({ isReadonly: false })
     // Prepared, then the board changes, then published.
-    const prepared = presentation.prepare(changes, { restore: null })
+    const prepared = presentation.prepare(changes, {})
     editor.selectNone()
     out.stale = presentation.publishPrepared(prepared, 'stale')
     editor.select(ids.imgShape)
@@ -164,8 +164,8 @@ test('rejected and unchanged requests leave the board and its history alone', as
   expect(duringDrag).toEqual({ status: 'rejected', reason: 'busy' })
 
   // Unchanged: the same change twice writes once.
-  const first = await page.evaluate((changes) => window.__presentation!.publish(changes, { restore: null }, 'arrange'), groupedChange(ids))
-  const second = await page.evaluate((changes) => window.__presentation!.publish(changes.map(({ panelId }) => ({ panelId })), { restore: null }, 'again'), groupedChange(ids))
+  const first = await page.evaluate((changes) => window.__presentation!.publish(changes, {}, 'arrange'), groupedChange(ids))
+  const second = await page.evaluate((changes) => window.__presentation!.publish(changes.map(({ panelId }) => ({ panelId })), {}, 'again'), groupedChange(ids))
   expect(first.status).toBe('published')
   expect(second).toEqual({ status: 'unchanged' })
   // One undo takes back the change, so no empty or extra step was added by the second request.
@@ -212,7 +212,7 @@ test('a failed change is taken back, canvas undo is cleared, and work carries on
   const before = await canvasState(page)
 
   await failNextPresentationWrite(page)
-  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, { restore: null }, 'arrange'), groupedChange(ids))
+  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, {}, 'arrange'), groupedChange(ids))
   expect(result.status).toBe('contained')
   await expect(page.getByText(/Canvas undo history has been cleared/)).toBeVisible()
   expect(await canvasState(page)).toEqual(before)
@@ -271,7 +271,7 @@ test('a successful grouped change adds no board write of its own', async ({ page
   await page.evaluate(() => { (window as unknown as { __boardWrites: number }).__boardWrites = 0 })
   // An ordinary change whose save is still waiting, then a grouped change straight after.
   await page.evaluate((ids) => window.myStates!.dispatch({ kind: 'panel.move', panelId: ids.notes, x: ids.notesX, y: ids.notesY + 17 }), ids)
-  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, { restore: null }, 'arrange'), groupedChange(ids))
+  const result = await page.evaluate((changes) => window.__presentation!.publish(changes, {}, 'arrange'), groupedChange(ids))
   expect(result.status).toBe('published')
   await page.waitForTimeout(1200)
   // One debounced save carries both changes.
@@ -284,7 +284,7 @@ test('a failure after the write keeps the change and its undo step', async ({ pa
   const ids = await setUp(page)
   const before = await canvasState(page)
   const result = await page.evaluate((changes) => {
-    const outcome = window.__presentation!.publish(changes, { restore: null }, 'arrange', { afterPublish: () => { throw new Error('injected follow-up failure') } })
+    const outcome = window.__presentation!.publish(changes, {}, 'arrange', { afterPublish: () => { throw new Error('injected follow-up failure') } })
     return { status: outcome.status, hasFollowUpError: 'followUpError' in outcome && Boolean(outcome.followUpError) }
   }, groupedChange(ids))
   expect(result).toEqual({ status: 'published', hasFollowUpError: true })
@@ -303,7 +303,7 @@ test('when canvas undo cannot be cleared, the canvas stops and writing carries o
   await page.evaluate(() => { window.__spike!.editor.clearHistory = () => { throw new Error('injected: history could not be cleared') } })
   await failNextPresentationWrite(page)
   const before = await canvasState(page)
-  const result = await page.evaluate((ids) => window.__presentation!.publish([{ panelId: ids.notes, x: ids.notesX + 60 }, { panelId: ids.music, h: 400 }], { restore: null }, 'arrange'), ids)
+  const result = await page.evaluate((ids) => window.__presentation!.publish([{ panelId: ids.notes, x: ids.notesX + 60 }, { panelId: ids.music, h: 400 }], {}, 'arrange'), ids)
   expect(result).toMatchObject({ status: 'unsafe', reason: 'history-not-cleared' })
   expect(await page.evaluate(() => window.__presentation!.safety())).toMatchObject({ status: 'unsafe', persistenceSuspended: false })
   const notice = page.getByRole('alert').filter({ hasText: 'the canvas is paused' })
@@ -385,7 +385,7 @@ test('when the rollback cannot be confirmed, board saving stops but earlier work
     // rollback cannot be confirmed.
     const boardId = window.myStates!.describe().board!.id
     let calls = 0
-    return window.__presentation!.publish(changes, { restore: null }, 'arrange', { currentBoardId: () => (calls++ === 0 ? boardId : null) })
+    return window.__presentation!.publish(changes, {}, 'arrange', { currentBoardId: () => (calls++ === 0 ? boardId : null) })
   }, groupedChange(ids))
   expect(result).toMatchObject({ status: 'unsafe', reason: 'records-not-restored' })
   expect(await page.evaluate(() => window.__presentation!.safety())).toMatchObject({ status: 'unsafe', persistenceSuspended: true })

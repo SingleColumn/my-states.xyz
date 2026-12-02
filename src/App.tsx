@@ -22,6 +22,7 @@ import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
 import { createUnsavedCanvasTracker, diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
 import { CANVAS_PAUSED_MESSAGE, canChangeCanvas, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
 import { preparePresentation, publishPresentation, type PresentationRuntime } from './presentationPublication'
+import * as restoration from './presentationRestoration'
 import { buildPanelArchitectureReport, type PanelArchitectureReport, type PanelRuntimeSnapshot } from './panelArchitectureReport'
 import { PanelArchitectureReportView } from './PanelArchitectureReportView'
 import { HelpAbout } from './HelpAbout'
@@ -358,6 +359,18 @@ function AppContent() {
         publishPrepared: (prepared, name) => publishPresentation(editor, prepared, name, presentationRuntime),
         publish: (changes, meta, name = 'presentation', overrides = {}) => publishPresentation(editor, preparePresentation(editor, canvasBoardIdRef.current, changes, meta), name, { ...presentationRuntime, ...overrides }),
         safety: getCanvasSafety,
+        // The restoration foundation (presentationRestoration.ts), not yet
+        // used by any panel command: exposed so tests can exercise it on the
+        // live editor.
+        restoration: {
+          ...restoration,
+          readHere: () => restoration.readPresentationRestoration(editor),
+          panelsHere: () => restoration.readRestorablePanels(editor),
+          activeFullScreenHere: () => restoration.getActiveFullScreenPanelId(editor),
+          initialiseHere: (state) => restoration.initialiseRestorationState(editor, state),
+          observeHere: (listener) => restoration.observePresentationRestoration(editor, listener),
+          startProjectionHere: (boardId, onWriteFailed) => restoration.startFullScreenMemoryProjection(editor, boardId, { currentBoardId: () => canvasBoardIdRef.current, isBoardLoading: () => restoringCanvasRef.current, onWriteFailed }),
+        },
       }
     }
     return () => {

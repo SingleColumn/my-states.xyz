@@ -46,6 +46,14 @@ declare global {
       publishPrepared(prepared: import('./presentationPublication').PreparedPresentation, name: string): import('./presentationPublication').PresentationResult
       publish(changes: import('./presentationPublication').PresentationChange[], meta?: import('tldraw').JsonValue | null, name?: string, overrides?: Partial<import('./presentationPublication').PresentationRuntime>): import('./presentationPublication').PresentationResult
       safety(): import('./canvasSafety').CanvasSafety
+      restoration: typeof import('./presentationRestoration') & {
+        readHere(): import('./presentationRestoration').RestorationRead
+        panelsHere(): import('./presentationRestoration').RestorablePanel[]
+        activeFullScreenHere(): string | null
+        initialiseHere(state: import('./presentationRestoration').PresentationRestorationState): void
+        observeHere(listener: (read: import('./presentationRestoration').RestorationRead) => void): () => void
+        startProjectionHere(boardId: string, onWriteFailed?: (error: unknown) => void): () => void
+      }
     }
     showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>
     onSpotifyIframeApiReady?: (api: import('./spotifyEmbed').SpotifyIFrameApi) => void

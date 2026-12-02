@@ -4,6 +4,7 @@ import { checkPanelGeometry } from './panelLayout'
 import type { PanelShape } from './panelShapeSchema'
 import { getPanelShape, isPanelShape, visibilityPatch } from './panelStore'
 import { deepEqual } from './utils'
+import { PRESENTATION_META_KEY, checkRestorationState, parseRestorationState, restorablePanelFromShape } from './presentationRestoration'
 
 /**
  * One grouped change to how a board's panels are presented -- several
@@ -30,8 +31,7 @@ import { deepEqual } from './utils'
  * it cannot show that everything is consistent again (see canvasSafety.ts).
  */
 
-/** The key under the page state's `meta` that this app's presentation facts live in. */
-export const PRESENTATION_META_KEY = 'myStatesPresentation'
+export { PRESENTATION_META_KEY }
 
 export interface PresentationChange {
   panelId: string
@@ -40,6 +40,8 @@ export interface PresentationChange {
   w?: number
   h?: number
   visible?: boolean
+  /** Focus view on or off. Its remembered rectangle, if any, goes in the restoration facts of the same change. */
+  focusView?: boolean
 }
 
 export type PresentationRejection =
@@ -59,6 +61,7 @@ export type PresentationRejection =
   | 'hidden-unlocked'
   | 'invalid-record'
   | 'capture-failed'
+  | 'invalid-restoration'
 
 export type PresentationResult =
   | { status: 'published'; followUpError?: unknown }
@@ -108,6 +111,11 @@ export function preparePresentation(
   editor: Editor,
   boardId: string | null,
   changes: readonly PresentationChange[],
+  /**
+   * The page's presentation restoration facts after this change (see
+   * presentationRestoration.ts): undefined leaves them as they are, null
+   * removes them.
+   */
   presentationMeta?: JsonValue | null,
 ): PreparedPresentation {
   const originalPageState = editor.getCurrentPageState()
@@ -134,7 +142,7 @@ export function preparePresentation(
       x: change.x ?? shape.x,
       y: change.y ?? shape.y,
       isLocked: visibility.isLocked,
-      props: { ...shape.props, w: change.w ?? shape.props.w, h: change.h ?? shape.props.h, ...visibility.props },
+      props: { ...shape.props, w: change.w ?? shape.props.w, h: change.h ?? shape.props.h, focusView: change.focusView ?? shape.props.focusView, ...visibility.props },
     })
   }
 
@@ -142,10 +150,19 @@ export function preparePresentation(
     ...originalPageState,
     // A panel that is about to be hidden cannot stay selected.
     selectedShapeIds: originalPageState.selectedShapeIds.filter((id) => !hidden.has(id)),
-    meta: presentationMeta === undefined ? originalPageState.meta : { ...originalPageState.meta, [PRESENTATION_META_KEY]: presentationMeta },
+    meta: metaWith(originalPageState.meta, presentationMeta),
   }
 
   return { editor, boardId, pageId: editor.getCurrentPageId(), originals, originalPageState, shapes, pageState, problem }
+}
+
+/** The page meta with this app's presentation facts replaced or removed; every other key kept. */
+function metaWith(meta: TLInstancePageState['meta'], presentationMeta: JsonValue | null | undefined): TLInstancePageState['meta'] {
+  if (presentationMeta === undefined) return meta
+  const next = { ...meta }
+  if (presentationMeta === null) delete next[PRESENTATION_META_KEY]
+  else next[PRESENTATION_META_KEY] = presentationMeta
+  return next
 }
 
 /** Null when the change may be written; otherwise why not. Reads only. */
@@ -174,6 +191,26 @@ export function validatePresentation(editor: Editor, prepared: PreparedPresentat
     // locked is inconsistent and is reported rather than quietly repaired.
     if (original.isLocked && original.props.visible) return 'locked'
     if (!original.isLocked && !original.props.visible) return 'hidden-unlocked'
+  }
+
+  // Restoration facts must fit the panels as they will be after this change.
+  // Facts that change are judged whole (commands start from
+  // withoutStaleEntries before resolving their change). Facts that do not
+  // change are still judged for every panel this change touches: turning a
+  // focus view off while its entry stays, say, would leave shape and facts
+  // disagreeing. Entries for untouched panels -- a deleted panel's dormant
+  // entry, for one -- are left alone.
+  const nextFacts = prepared.pageState.meta[PRESENTATION_META_KEY]
+  const factsChange = !deepEqual(nextFacts, prepared.originalPageState.meta[PRESENTATION_META_KEY])
+  const read = parseRestorationState(nextFacts)
+  if (read.status !== 'valid') {
+    if (factsChange) return 'invalid-restoration'
+  } else {
+    const changed = new Map(prepared.shapes.map((shape) => [shape.id, shape]))
+    const touched = new Set(prepared.shapes.map((shape) => shape.props.panelId))
+    const panels = editor.getCurrentPageShapes().filter(isPanelShape).map((shape) => restorablePanelFromShape(changed.get(shape.id) ?? (shape as PanelShape)))
+    const problems = checkRestorationState(read.state, panels)
+    if (problems.some((problem) => factsChange || ('panelId' in problem && touched.has(problem.panelId)))) return 'invalid-restoration'
   }
 
   const records: Array<[TLRecord, TLRecord]> = [

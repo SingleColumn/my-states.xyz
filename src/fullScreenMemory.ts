@@ -25,20 +25,26 @@ export interface FullScreenMemory {
 
 const storageKey = (boardId: string) => `mic:full-screen:${boardId}`
 
-export function rememberFullScreen(boardId: string, memory: FullScreenMemory) {
+/** False when the browser refused to keep it. */
+export function rememberFullScreen(boardId: string, memory: FullScreenMemory): boolean {
   try {
     window.localStorage.setItem(storageKey(boardId), JSON.stringify(memory))
+    return true
   } catch {
     // Private browsing or storage disabled: the panel is still expanded now,
     // it simply will not be after a reload.
+    return false
   }
 }
 
-export function forgetFullScreen(boardId: string) {
+/** False when the browser refused (storage disabled); nothing was remembered then either. */
+export function forgetFullScreen(boardId: string): boolean {
   try {
     window.localStorage.removeItem(storageKey(boardId))
+    return true
   } catch {
     // Nothing was remembered, so nothing is left behind.
+    return false
   }
 }
 
