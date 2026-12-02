@@ -174,7 +174,7 @@ describe('Choosing a playlist', () => {
     expect(updateConfig).toHaveBeenCalledWith('panel_music', {
       playlist: { id: 'p1', uri: 'spotify:playlist:p1', name: 'Rain on Glass', url: 'https://open.spotify.com/playlist/p1', image: null },
       track: null,
-    })
+    }, { expandFromStartingHeight: true })
   })
 
   // A playlist reference is public metadata about a playlist. Nothing that
@@ -207,7 +207,7 @@ describe('Choosing a playlist', () => {
     expect(updateConfig).toHaveBeenCalledWith('panel_music', {
       playlist: { id: null, uri: null, name: null, url: null },
       track: song,
-    })
+    }, { expandFromStartingHeight: true })
 
     // Letting go of the picked song (a cleared search) is not a choice, and
     // leaves the saved one alone.
@@ -235,7 +235,7 @@ describe('Choosing a playlist', () => {
     })
 
     expect(result.current.selectedTrack).toBeNull()
-    expect(updateConfig).toHaveBeenLastCalledWith('panel_music', expect.objectContaining({ playlist: expect.objectContaining({ id: 'p1' }), track: null }))
+    expect(updateConfig).toHaveBeenLastCalledWith('panel_music', expect.objectContaining({ playlist: expect.objectContaining({ id: 'p1' }), track: null }), { expandFromStartingHeight: true })
   })
 
   it('lets a song chosen after a playlist take over', async () => {
@@ -279,7 +279,16 @@ describe('Choosing a playlist from a Spotify link', () => {
     await act(async () => { await result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/abc123', 'panel_music') })
 
     expect(catalog.fetchCuratedPlaylists).toHaveBeenCalledWith(['abc123'])
-    expect(updateConfig).toHaveBeenCalledWith('panel_music', expect.objectContaining({ playlist: expect.objectContaining({ id: 'abc123' }), track: null }))
+    expect(updateConfig).toHaveBeenCalledWith('panel_music', expect.objectContaining({ playlist: expect.objectContaining({ id: 'abc123' }), track: null }), { expandFromStartingHeight: true })
+  })
+
+  it('chooses nothing when the panel it was for has gone by the time Spotify answers (Step 4: another board opened)', async () => {
+    catalog.fetchCuratedPlaylists.mockResolvedValue([{ ...playlistSummaries(['Linked'])[0], id: 'abc123' }])
+    const { panels, updateConfig } = panelsStub()
+    const { result } = await mountSpotifyState(panels)
+    // The board now open has a Music panel of its own, under another id.
+    await act(async () => { await result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/abc123', 'panel_from_the_other_board') })
+    expect(updateConfig).not.toHaveBeenCalled()
   })
 
   it('says so when the link is not a playlist link', async () => {
@@ -294,5 +303,82 @@ describe('Choosing a playlist from a Spotify link', () => {
     const { result } = await mountSpotifyState(panels)
     await expect(result.current.loadPlaylistFromUrl('spotify:playlist:hidden')).rejects.toThrow('could not find')
     expect(updateConfig).not.toHaveBeenCalled()
+  })
+})
+
+describe('Choosing music: the latest choice stands (Step 4)', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>((done) => { resolve = done })
+    return { promise, resolve }
+  }
+  const summaryFor = (id: string) => ({ ...playlistSummaries([id])[0], id })
+  async function mountWith(board: { id: string } | null, panels: PanelsState) {
+    const { useSpotifyState } = await import('./spotifyState')
+    return renderHook((props: { board: { id: string } | null; panels: PanelsState }) => useSpotifyState(props.board as never, props.panels), { initialProps: { board, panels } })
+  }
+  const chosenIds = (updateConfig: ReturnType<typeof vi.fn>) => updateConfig.mock.calls.map((call) => (call[1] as { playlist?: { id?: string } }).playlist?.id)
+
+  it('an earlier link answering after a later one does not replace it', async () => {
+    const a = deferred<ReturnType<typeof summaryFor>[]>()
+    const b = deferred<ReturnType<typeof summaryFor>[]>()
+    catalog.fetchCuratedPlaylists.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise)
+    const { panels, updateConfig } = panelsStub()
+    const { result } = await mountWith({ id: 'board_a' }, panels)
+    let first!: Promise<void>
+    let second!: Promise<void>
+    act(() => { first = result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/aaa', 'panel_music') })
+    act(() => { second = result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/bbb', 'panel_music') })
+    await act(async () => { b.resolve([summaryFor('bbb')]); await second })
+    await act(async () => { a.resolve([summaryFor('aaa')]); await first })
+    expect(chosenIds(updateConfig)).toEqual(['bbb'])
+  })
+
+  it('a pending link is overtaken by a choice from the results, by clearing the music, and by a stopped canvas', async () => {
+    for (const overtake of ['choice', 'clear'] as const) {
+      const a = deferred<ReturnType<typeof summaryFor>[]>()
+      catalog.fetchCuratedPlaylists.mockReturnValueOnce(a.promise)
+      const { panels, updateConfig } = panelsStub()
+      const { result } = await mountWith({ id: 'board_a' }, panels)
+      let pending!: Promise<void>
+      act(() => { pending = result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/aaa', 'panel_music') })
+      act(() => {
+        if (overtake === 'choice') result.current.selectPlaylist(summaryFor('ccc'), 'panel_music')
+        else result.current.removeMusic('panel_music')
+      })
+      await act(async () => { a.resolve([summaryFor('aaa')]); await pending })
+      expect(chosenIds(updateConfig)).not.toContain('aaa')
+    }
+    const safety = await import('./canvasSafety')
+    try {
+      safety.enterUnsafeCanvasMode(null, 'test', false)
+      const { panels, updateConfig } = panelsStub()
+      const { result } = await mountWith({ id: 'board_a' }, panels)
+      act(() => { result.current.selectPlaylist(summaryFor('ddd'), 'panel_music') })
+      expect(updateConfig).not.toHaveBeenCalled()
+    } finally {
+      safety.resetCanvasSafetyForTests()
+    }
+  })
+
+  it('a link answering after another board was opened and this one opened again, or after the panel was deleted and the deletion undone, is dropped', async () => {
+    for (const change of ['board', 'panel'] as const) {
+      const a = deferred<ReturnType<typeof summaryFor>[]>()
+      catalog.fetchCuratedPlaylists.mockReturnValueOnce(a.promise)
+      const { panels, updateConfig } = panelsStub()
+      const without = { ...panels, all: [], get: () => undefined } as unknown as PanelsState
+      const { result, rerender } = await mountWith({ id: 'board_a' }, panels)
+      let pending!: Promise<void>
+      act(() => { pending = result.current.loadPlaylistFromUrl('https://open.spotify.com/playlist/aaa', 'panel_music') })
+      if (change === 'board') {
+        rerender({ board: { id: 'board_b' }, panels })
+        rerender({ board: { id: 'board_a' }, panels })
+      } else {
+        rerender({ board: { id: 'board_a' }, panels: without })
+        rerender({ board: { id: 'board_a' }, panels })
+      }
+      await act(async () => { a.resolve([summaryFor('aaa')]); await pending })
+      expect(updateConfig).not.toHaveBeenCalled()
+    }
   })
 })

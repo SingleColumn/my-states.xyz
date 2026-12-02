@@ -4,6 +4,7 @@ import {
   checkRestorationState,
   enterFocusView,
   enterFullScreen,
+  enterSearchCollapse,
   fullScreenMemoryFor,
   hydrateRestorationState,
   normaliseRestorationState,
@@ -11,6 +12,8 @@ import {
   resolveFocusExit,
   resolveFullScreenExit,
   resolveOrdinaryGeometry,
+  resolvePresentationExit,
+  resolveSearchShow,
   restorationStatesEqual,
   withoutPanels,
   withoutStaleEntries,
@@ -70,8 +73,9 @@ describe('checking facts against the panels', () => {
     const focused = at(music, focusRect, true)
     // Under full screen, a focused Music panel goes back to its focus-view size: 520x210 is fine there...
     expect(checkRestorationState({ fullScreen: { panelId: 'music-1', restore: focusRect } }, [at(focused, fullScreenRect, true)])).toEqual([])
-    // ...but a focus entry goes back to the ordinary size, where 210 high is too small.
-    expect(checkRestorationState({ focus: { 'music-1': { restore: focusRect } } }, [focused])).toEqual([{ kind: 'invalid-rect', panelId: 'music-1', detail: 'below-minimum' }])
+    // ...and a focus entry going back to a Music height fitted to its player
+    // (the search put away) may be below the hand-resizing minimum (Step 4).
+    expect(checkRestorationState({ focus: { 'music-1': { restore: focusRect } } }, [focused])).toEqual([])
     // And an ordinary rectangle under full screen of an unfocused panel must meet the ordinary minimum.
     expect(checkRestorationState({ fullScreen: { panelId: 'notes-1', restore: { ...R(notes), w: 100 } } }, [at(notes, fullScreenRect)])).toEqual([{ kind: 'invalid-rect', panelId: 'notes-1', detail: 'below-minimum' }])
   })
@@ -230,5 +234,53 @@ describe('values that must not slip through', () => {
     expect(hydrateRestorationState(asString, [at(notes, fullScreenRect)])).toEqual({ status: 'discarded', state: {}, reason: 'invalid-rect' })
     expect(hydrateRestorationState(tilted, [{ ...at(notes, fullScreenRect), rotation: 0.3 }])).toEqual({ status: 'hydrated', state: { fullScreen: { panelId: 'notes-1', restore: { ...R(notes), rotation: 0.3 } } } })
     expect(hydrateRestorationState(base, [at(notes, fullScreenRect)]).status).toBe('hydrated')
+  })
+})
+
+describe('search put away (Step 4)', () => {
+  const tall = { ...music, h: 720 }
+  const collapsed = { ...music, h: 320 }
+  it('parses and checks a search-collapse entry; malformed ones are reported, never repaired', () => {
+    expect(parseRestorationState({ searchCollapse: { 'music-1': { restoreHeight: 720 } } })).toEqual({ status: 'valid', state: { searchCollapse: { 'music-1': { restoreHeight: 720 } } } })
+    for (const bad of [{ searchCollapse: 3 }, { searchCollapse: { 'music-1': { restoreHeight: 'tall' } } }, { searchCollapse: { 'music-1': { restoreHeight: 0 } } }, { searchCollapse: { 'music-1': { restoreHeight: 720, extra: 1 } } }]) {
+      expect(parseRestorationState(bad).status).toBe('invalid')
+    }
+    expect(checkRestorationState({ searchCollapse: { 'notes-1': { restoreHeight: 720 } } }, [notes])).toEqual([{ kind: 'search-collapse-not-music', panelId: 'notes-1' }])
+    expect(checkRestorationState({ searchCollapse: { 'music-1': { restoreHeight: 100 } } }, [music])).toEqual([{ kind: 'invalid-rect', panelId: 'music-1', detail: 'below-minimum' }])
+    expect(checkRestorationState({ searchCollapse: { gone: { restoreHeight: 720 } } }, [music])).toEqual([{ kind: 'stale', panelId: 'gone' }])
+    expect(withoutStaleEntries({ searchCollapse: { gone: { restoreHeight: 720 } } }, [music])).toEqual({})
+    expect(withoutPanels({ searchCollapse: { 'music-1': { restoreHeight: 720 } } }, ['music-1'])).toEqual({})
+    expect(normaliseRestorationState({ searchCollapse: {} })).toEqual({})
+  })
+
+  it('remembers the height with the search, or under full screen the height full screen gives back', () => {
+    expect(enterSearchCollapse({}, tall)).toEqual({ status: 'ok', state: { searchCollapse: { 'music-1': { restoreHeight: 720 } } } })
+    expect(enterSearchCollapse({ fullScreen: { panelId: 'music-1', restore: R(tall) } }, at(tall, fullScreenRect))).toMatchObject({ state: { searchCollapse: { 'music-1': { restoreHeight: 720 } } } })
+    expect(enterSearchCollapse({ searchCollapse: { 'music-1': { restoreHeight: 720 } } }, collapsed)).toEqual({ status: 'already-active' })
+    expect(enterSearchCollapse({}, { ...tall, focusView: true })).toEqual({ status: 'not-applicable' })
+    expect(enterSearchCollapse({}, notes)).toEqual({ status: 'not-applicable' })
+  })
+
+  it('showing gives back the larger height; under full screen the rectangle it gives back gets it', () => {
+    const state = { searchCollapse: { 'music-1': { restoreHeight: 720 } } }
+    expect(resolveSearchShow(state, collapsed)).toEqual({ status: 'resolved', rect: { ...R(collapsed), h: 720 }, state: {} })
+    expect(resolveSearchShow(state, { ...collapsed, h: 800 })).toMatchObject({ rect: { h: 800 } })
+    const underFull = { ...state, fullScreen: { panelId: 'music-1', restore: R(collapsed) } }
+    expect(resolveSearchShow(underFull, at(collapsed, fullScreenRect))).toEqual({ status: 'resolved', rect: R(at(collapsed, fullScreenRect)), state: { fullScreen: { panelId: 'music-1', restore: { ...R(collapsed), h: 720 } } } })
+    expect(resolveSearchShow(state, { ...collapsed, focusView: true })).toEqual({ status: 'focus-on-top' })
+    expect(resolveSearchShow({}, collapsed)).toEqual({ status: 'not-active' })
+  })
+
+  it('ordinary geometry goes through full screen, focus view and the collapsed search; leaving focus keeps the collapse', () => {
+    const C = R(collapsed)
+    const F = { x: 280, y: -300, w: 520, h: 163, rotation: 0 }
+    const state = { searchCollapse: { 'music-1': { restoreHeight: 720 } }, focus: { 'music-1': { restore: C } }, fullScreen: { panelId: 'music-1', restore: F } }
+    const full = at({ ...music, focusView: true }, fullScreenRect, true)
+    expect(resolveOrdinaryGeometry(state, full)).toEqual({ status: 'resolved', rect: { ...C, h: 720 }, focusView: false, state: {} })
+    expect(resolvePresentationExit(state, full)).toEqual({ status: 'resolved', rect: C, focusView: false, state: { searchCollapse: { 'music-1': { restoreHeight: 720 } } } })
+    // A collapsed panel enlarged by hand keeps its height (the show rule).
+    expect(resolveOrdinaryGeometry({ searchCollapse: { 'music-1': { restoreHeight: 720 } } }, { ...music, h: 800 })).toMatchObject({ rect: { h: 800 } })
+    // Missing focus memory is reported, not invented.
+    expect(resolveOrdinaryGeometry({ searchCollapse: { 'music-1': { restoreHeight: 720 } } }, { ...music, focusView: true, h: 163, w: 520 }).status).toBe('missing')
   })
 })

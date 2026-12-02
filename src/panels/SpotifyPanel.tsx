@@ -18,7 +18,7 @@ import type { SpotifyPlaylistSummary, SpotifyTrackSummary } from '../spotify'
 import { fetchCuratedPlaylists } from '../spotifyCatalog'
 import type { CuratedSpotifyPlaylist } from '../config/spotifyCuratedPlaylists'
 import { getSessionSuggestions, shuffleSessionSuggestions } from '../spotifySuggestions'
-import { PanelHeader, usePanelCommands } from '../PanelHeader'
+import { PanelHeader, usePanelCommands, type FitExpectation } from '../PanelHeader'
 import { useMomentView } from '../momentView'
 import { usePanelSessionState } from '../panelSessionState'
 import { musicPanelView, type MusicSearchState, type ReturnCheck } from './musicPanelView'
@@ -57,7 +57,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   const [searchType, setSearchType] = usePanelSessionState<SpotifySearchType>(panelId, 'search-type', 'playlists')
   // Putting the search away is what brings the artwork out: the panel shows
   // one or the other, never both, and the choice is the person's to make.
-  const [searchCollapsed, setSearchCollapsed] = usePanelSessionState(panelId, 'search-collapsed', false)
+  // Held in the board's presentation facts (presentationRestoration.ts), so
+  // undo and redo bring the search and the panel's height back together.
+  const searchCollapsed = commands.isSearchCollapsed?.(panelId) ?? false
   const [busy, setBusy] = useState(false)
   // Distinct from `busy`, which any action sets: this one says a search is
   // owed an answer, so the list can wait instead of reporting no matches.
@@ -182,14 +184,6 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // Whole songs heard in this visit: the visitor is logged in to Spotify, and
   // the panel stops offering the login.
   const [wholeSongs, setWholeSongs] = useState(() => visitPlayback.wholeSongs)
-  const setSearchCollapsedRef = useRef(setSearchCollapsed)
-  setSearchCollapsedRef.current = setSearchCollapsed
-  // Putting the search away leaves Spotify's player alone in a panel sized
-  // for a list of results, so the panel is made to fit what is left, and
-  // given its height back when the search returns. Set when the search is
-  // put away, and acted on once the panel has been drawn without it.
-  const fitAfterHidingRef = useRef(false)
-  const [heightBeforeHiding, setHeightBeforeHiding] = usePanelSessionState<number | null>(panelId, 'height-before-hiding-search', null)
   const sectionRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const [embedGeneration, setEmbedGeneration] = useState(0)
@@ -198,6 +192,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // footer reopens it.
   const [noticeOpen, setNoticeOpen] = useState(false)
   const usedEmbedRef = useRef(false)
+  // The music Spotify's player had when it was used, so coming back from
+  // Spotify's page acts only on that music, not on music chosen since.
+  const usedEntityRef = useRef<string | null>(null)
   const leftAfterUsingEmbedRef = useRef(false)
   const embedPlayingRef = useRef(false)
 
@@ -225,8 +222,19 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
     // "Welcome back" is about the music of the board it was said in.
     setReturnCheck(null)
     usedEmbedRef.current = false
+    usedEntityRef.current = null
     leftAfterUsingEmbedRef.current = false
   }, [boards.activeBoard?.id])
+
+  // The use of the player belongs to the music it had. Music changed since
+  // (even changed back to the same music, which is a new choice) means a
+  // later return is not about that use.
+  useEffect(() => {
+    if (usedEntityRef.current === null || usedEntityRef.current === embedEntity) return
+    usedEntityRef.current = null
+    usedEmbedRef.current = false
+    leftAfterUsingEmbedRef.current = false
+  }, [embedEntity])
 
   // Leaving the tab after using Spotify's player, then coming back to it.
   // Coming back to music that is still playing says nothing and touches
@@ -242,11 +250,15 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
       leftAfterUsingEmbedRef.current = false
       if (embedPlayingRef.current) return
       usedEmbedRef.current = false
+      const usedEntity = usedEntityRef.current
+      usedEntityRef.current = null
       setReturnCheck('waiting')
       // The results put away, so what to do next is the first thing seen,
       // beside the player it is about, rather than squeezed under a list.
-      fitAfterHidingRef.current = true
-      setSearchCollapsedRef.current(true)
+      // A return of its own (D4): an undo step when it changes anything, and
+      // only for the music that was in the player when it was used.
+      const latest = latestRef.current
+      if (latest.canCollapse && !latest.collapsed && usedEntity !== null && usedEntity === latest.embedEntity) latest.hideSearch?.(panelId)
       setEmbedGeneration((generation) => generation + 1)
       posthogRef.current?.capture('spotify_embed_returned')
     }
@@ -259,7 +271,10 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // using it: coming back then rebuilds the player, so the login can count,
   // and says what to do next.
   function leaveToLogIn() {
-    if (embedEntity) usedEmbedRef.current = true
+    if (embedEntity) {
+      usedEmbedRef.current = true
+      usedEntityRef.current = embedEntity
+    }
     posthogRef.current?.capture('spotify_login_link_opened')
   }
 
@@ -291,76 +306,109 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   const searchHidden = !view.showSearch
   const chosen = view.chosen
 
-  // The panel made to fit what is left once the search is put away: the
-  // way back to it, and Spotify's player in its frame. Measured from the
-  // panel as drawn, since the player's height follows the canvas zoom.
-  // Returns the height the panel had, or undefined when it was left alone.
-  function fitPanelToPlayer(): number | undefined {
+  // The height that fits what is left once the search is put away (or in
+  // focus view): the way back to the search, and Spotify's player in its
+  // frame. Measured from the panel as drawn, since the player's height
+  // follows the canvas zoom. Only measures: the commands that use it
+  // (App.tsx) decide whether and how the panel is resized. Undefined when
+  // the panel is not drawn as `expect` says, or there is nothing to fit.
+  function measureFitHeight(expect: FitExpectation, current: number): number | undefined {
     const section = sectionRef.current
     const body = bodyRef.current
-    if (!section || !body || !commands.setPanelHeight || commands.isPanelFullScreen(panelId)) return undefined
+    if (!section || !body || momentView || commands.isPanelFullScreen(panelId)) return undefined
+    if (expect === 'focus' && !section.classList.contains('is-focus-view')) return undefined
+    if (expect === 'search-hidden' && !section.classList.contains('is-search-hidden')) return undefined
     // Focus view with nothing to play has no player to fit the panel to.
     if (focusView && (body.querySelector<HTMLElement>('.spotify-player-block')?.offsetHeight ?? 0) === 0) return undefined
-    const bodyStyle = getComputedStyle(body)
-    let needed = Number.parseFloat(bodyStyle.paddingTop) + Number.parseFloat(bodyStyle.paddingBottom)
-    for (const child of body.children) {
-      const element = child as HTMLElement
-      const style = getComputedStyle(element)
-      if (style.position === 'absolute' || style.display === 'none') continue
-      // The player's block is centred with automatic margins, which read
-      // back as all the free room; the gap above it is Find music's own.
-      const margins = element.classList.contains('spotify-player-block')
-        ? 0
-        : Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)
-      needed += element.offsetHeight + margins
+    // One pass: the height that would fit, from the panel drawn at `height`.
+    const fitFrom = (height: number): number | undefined => {
+      const bodyStyle = getComputedStyle(body)
+      let needed = Number.parseFloat(bodyStyle.paddingTop) + Number.parseFloat(bodyStyle.paddingBottom)
+      for (const child of body.children) {
+        const element = child as HTMLElement
+        const style = getComputedStyle(element)
+        if (style.position === 'absolute' || style.display === 'none') continue
+        // The player's block is centred with automatic margins, which read
+        // back as all the free room; the gap above it is Find music's own.
+        const margins = element.classList.contains('spotify-player-block')
+          ? 0
+          : Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)
+        needed += element.offsetHeight + margins
+      }
+      // Negative when the player has grown past the panel: it then grows too.
+      const surplus = body.clientHeight - needed
+      if (section.offsetHeight <= 0) return undefined
+      if (Math.abs(surplus) <= 1) return height
+      // The panel is measured in its own pixels and sized in the canvas's;
+      // the ratio between the two carries the one into the other.
+      return Math.round(height - (surplus * height) / section.offsetHeight)
     }
-    // Negative when the player has grown past the panel: it then grows too.
-    const surplus = body.clientHeight - needed
-    if (Math.abs(surplus) <= 1 || section.offsetHeight <= 0) return undefined
-    // The panel is measured in its own pixels and sized in the canvas's;
-    // the ratio between the two carries the one into the other.
-    const drawnHeight = section.offsetHeight
-    return commands.setPanelHeight(panelId, (current) => current - (surplus * current) / drawnHeight)
+    // The player's frame stretches with the panel, so a height measured at
+    // the panel's old size is a few pixels off once the panel has it. The
+    // panel's frame is laid out at each candidate in turn -- the element's own
+    // style only, never the board -- until the answer stops changing, then
+    // given back its size. What is returned is the height that fits as
+    // settled, not a first guess a later measurement would correct; four
+    // passes bound the work, and an answer that has not settled by then is
+    // no answer (undefined), never the last guess.
+    const frame = section.closest<HTMLElement>('.canvas-panel-shell')
+    let height = fitFrom(current)
+    if (!frame || height === undefined) return height
+    const ownHeight = frame.style.height
+    let settled = false
+    try {
+      for (let pass = 0; pass < 4; pass += 1) {
+        frame.style.height = `${height}px`
+        const next = fitFrom(height)
+        if (next === undefined) return undefined
+        if (Math.abs(next - height) <= 1) { settled = true; break }
+        height = next
+      }
+    } finally {
+      frame.style.height = ownHeight
+    }
+    return settled ? height : undefined
   }
-  const fitPanelToPlayerRef = useRef(fitPanelToPlayer)
-  fitPanelToPlayerRef.current = fitPanelToPlayer
+  const measureFitHeightRef = useRef(measureFitHeight)
+  measureFitHeightRef.current = measureFitHeight
 
-  // Focus view's fixed height is more than a small player needs once the
-  // canvas is zoomed out, and the spare room showed as a band beside the
-  // player: the panel is fitted to the player here as well. It depends on the
-  // music's identity, not the object, which is new on every render and would
-  // refit the panel after a resize by hand.
-  useLayoutEffect(() => {
-    if (focusView) fitPanelToPlayerRef.current()
-  }, [focusView, chosen?.kind, chosen?.id])
+  // The canvas copy offers its measurement to the commands; an Editor window
+  // has no registerFitMeasurer, so it never resizes the canvas shape.
+  const { registerFitMeasurer, reportPanelFit } = commands
+  useEffect(() => registerFitMeasurer?.(panelId, (expect, current) => measureFitHeightRef.current(expect, current)), [registerFitMeasurer, panelId])
 
-  useLayoutEffect(() => {
-    if (!fitAfterHidingRef.current || !searchHidden) return
-    fitAfterHidingRef.current = false
-    const before = fitPanelToPlayerRef.current()
-    if (before !== undefined) setHeightBeforeHiding(before)
-  }, [searchHidden, setHeightBeforeHiding])
+  // What every hide, show and return reads at the moment it happens.
+  const latestRef = useRef({ canCollapse: false, collapsed: false, embedEntity: null as string | null, hideSearch: commands.hideSearch })
 
   // Spotify's player keeps its size on screen, so zooming the board changes
-  // its height in the panel's own pixels: the panel follows it while it is
-  // fitted to the player. Only a change in the player's height counts, so a
-  // panel the visitor resizes by hand is not pulled back.
+  // its height in the panel's own pixels. While the panel is fitted to the
+  // player (focus view, or the search put away), what it needs is reported
+  // as the player changes size, and App keeps a fitted panel fitted -- but
+  // not one resized by hand. Outside the undo history (category C).
   useEffect(() => {
     const block = bodyRef.current?.querySelector<HTMLElement>('.spotify-player-block')
-    if (!searchHidden || (heightBeforeHiding === null && !focusView) || !block) return
+    if (!searchHidden || momentView || !block || !reportPanelFit) return
+    const expect: FitExpectation = focusView ? 'focus' : 'search-hidden'
+    const report = () => {
+      const section = sectionRef.current
+      if (!section) return
+      const height = section.offsetHeight
+      if (height <= 0) return
+      reportPanelFit(panelId, (current) => measureFitHeightRef.current(expect, current))
+    }
     let lastHeight = block.offsetHeight
+    report()
     const observer = new ResizeObserver(() => {
       if (block.offsetHeight === lastHeight) return
       lastHeight = block.offsetHeight
-      fitPanelToPlayerRef.current()
+      report()
     })
     observer.observe(block)
     return () => observer.disconnect()
-  }, [searchHidden, heightBeforeHiding, focusView])
+  }, [searchHidden, focusView, momentView, reportPanelFit, panelId])
 
   function hideSearch() {
-    fitAfterHidingRef.current = true
-    setSearchCollapsed(true)
+    commands.hideSearch?.(panelId)
   }
 
   // The list is given whatever height the column has left over, which lands
@@ -479,24 +527,24 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
     setLocalError(null)
     searchRef.current?.cancel()
     spotify.clearSearchResults()
-    spotify.removeMusic(panelId)
+    // With no music the search shows; a collapsed search ends in the same
+    // undo step as the music going (App.tsx clearMusic).
+    if (commands.clearMusic) {
+      commands.clearMusic(panelId)
+      spotify.removeMusic(panelId, { stateOnly: true })
+    } else spotify.removeMusic(panelId)
     setReturnCheck(null)
-    setSearchCollapsed(false)
   }
 
   // Going back to the search is moving on: the note about coming back from
   // Spotify goes, rather than squeezing in again between the results and
   // the player.
   function showSearchAgain() {
-    setSearchCollapsed(false)
     setReturnCheck(null)
     // The height the panel had before the search was put away, so the
     // results have their room again. Never shorter than it is now: a panel
-    // made taller meanwhile keeps what it was given.
-    if (heightBeforeHiding !== null) {
-      commands.setPanelHeight?.(panelId, (current) => Math.max(current, heightBeforeHiding))
-      setHeightBeforeHiding(null)
-    }
+    // made taller meanwhile keeps what it was given (App.tsx showSearch).
+    commands.showSearch?.(panelId)
   }
 
   // Spotify gives a visitor who is not logged in a 30-second preview, and
@@ -511,13 +559,11 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
     if (whole) posthogRef.current?.capture('spotify_whole_song_played')
   }
 
-  // A new board starts this panel short. Using it makes room: typing or
-  // music chosen both mean the panel is in use.
-  const inUse = query.trim() !== '' || chosen !== null
-  const { expandPanelFromStartingHeight } = commands
-  useEffect(() => {
-    if (inUse) expandPanelFromStartingHeight(panelId)
-  }, [inUse, expandPanelFromStartingHeight, panelId])
+  // A new board starts this panel short. Using it makes room: the first
+  // letters typed (below, in the field's change handler) and music chosen
+  // (in the choice's own write, panelStore.ts) both grow it. Never because a
+  // panel in use happens to be short -- undoing the growth must stick.
+  latestRef.current = { canCollapse: view.canPutSearchAway && !focusView && !momentView, collapsed: searchCollapsed, embedEntity, hideSearch: commands.hideSearch }
 
   function explainPreviewsOnce() {
     setReturnCheck(null)
@@ -656,7 +702,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               aria-label={searchType === 'tracks' ? 'Search songs' : 'Search playlists'}
               value={query}
               onChange={(event) => {
-                setQuery(event.target.value)
+                const next = event.target.value
+                if (query.trim() === '' && next.trim() !== '') commands.expandPanelFromStartingHeight(panelId)
+                setQuery(next)
                 setReturnCheck(null)
               }}
               placeholder={searchType === 'tracks' ? 'Search songs' : 'Search playlists'}
@@ -861,6 +909,7 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               }}
               onInteract={() => {
                 usedEmbedRef.current = true
+                usedEntityRef.current = embedEntity
               }}
               onPlayingChange={(playing) => {
                 embedPlayingRef.current = playing

@@ -48,6 +48,7 @@ declare global {
       safety(): import('./canvasSafety').CanvasSafety
       /** The app's own panel commands (development builds only). */
       commands(): Record<string, (...args: never[]) => unknown> | null
+      amendHere(panelId: string, render: () => void, measure: (currentHeight: number) => number | undefined): import('./presentationAmendment').MeasuredHeightResult
       restoration: typeof import('./presentationRestoration') & {
         readHere(): import('./presentationRestoration').RestorationRead
         panelsHere(): import('./presentationRestoration').RestorablePanel[]

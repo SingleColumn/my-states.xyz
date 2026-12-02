@@ -24,9 +24,16 @@ describe('checkPanelGeometry', () => {
     expect(checkPanelGeometry('video', false, { ...ok, w: 340 })).toBe('below-minimum')
   })
 
-  it('uses the lower focus-view floor for a panel that has one', () => {
-    expect(checkPanelGeometry('spotify', false, { ...ok, h: 210 })).toBe('below-minimum')
-    expect(checkPanelGeometry('spotify', true, { ...ok, h: 210 })).toBeNull()
+  it('lets a Music height fitted to its content go below the minimum only where asked, and only for Music', () => {
+    // By default (arrangements, resizing rules) every minimum applies.
+    expect(checkPanelGeometry('spotify', false, { ...ok, h: 160 })).toBe('below-minimum')
+    expect(checkPanelGeometry('spotify', true, { ...ok, h: 120 })).toBe('below-minimum')
+    // Presentation commands, maintenance and remembered rectangles (Step 4).
+    expect(checkPanelGeometry('spotify', false, { ...ok, h: 160 }, { allowFittedHeight: true })).toBeNull()
+    expect(checkPanelGeometry('spotify', true, { ...ok, h: 120 }, { allowFittedHeight: true })).toBeNull()
+    // The width floor stays; other panels keep their height floor.
+    expect(checkPanelGeometry('spotify', true, { ...ok, w: 300 }, { allowFittedHeight: true })).toBe('below-minimum')
+    expect(checkPanelGeometry('notes', false, { ...ok, h: 210 }, { allowFittedHeight: true })).toBe('below-minimum')
   })
 })
 

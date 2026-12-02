@@ -1,7 +1,7 @@
 import './test/setup'
 import { describe, expect, it } from 'vitest'
 import type { IndexKey, TLShapeId } from 'tldraw'
-import { planFocusToggle, planFullScreenToggle, planHide, planResetLayout, planRestoreDefault, planShow, type CommandInputs, type CommandPanel } from './presentationCommands'
+import { planClearMusic, planFocusToggle, planFullScreenToggle, planHide, planHideSearch, planResetLayout, planRestoreDefault, planShow, planShowSearch, planStartingExpansion, type CommandInputs, type CommandPanel } from './presentationCommands'
 import type { PresentationRestorationState } from './presentationRestoration'
 
 // The planners are pure: these check what each command would publish, and
@@ -137,5 +137,52 @@ describe('restore, reset, hide and show', () => {
 
   it('showing a panel brings it to the front', () => {
     expect(planShow(inputs({}, [{ ...notes, visible: false }]), 'notes-1')).toMatchObject({ changes: [{ panelId: 'notes-1', visible: true, index: 'a9' }] })
+  })
+})
+
+describe('Music search, expansion and clearing (Step 4)', () => {
+  const tall = panel('music-1', 'spotify', 280)
+  const collapsed = panel('music-1', 'spotify', 280, { h: 320 })
+  const entry = { searchCollapse: { 'music-1': { restoreHeight: 720 } } }
+
+  it('hide search is the fact alone (its fitted height is measured into the same step); already hidden is no change', () => {
+    expect(planHideSearch(inputs({}, [tall]), 'music-1')).toEqual({ status: 'ready', name: 'hide search', changes: [], meta: entry, options: { mode: 'presentation' } })
+    expect(planHideSearch(inputs(entry, [collapsed]), 'music-1')).toMatchObject({ changes: [], meta: entry })
+    expect(planHideSearch(inputs({}, [{ ...tall, focusView: true }]), 'music-1')).toEqual({ status: 'refused', reason: 'not-applicable' })
+    expect(planHideSearch(inputs({}, [notes]), 'notes-1')).toEqual({ status: 'refused', reason: 'not-applicable' })
+  })
+
+  it('show search gives back the larger height in one step; under full screen, to the rectangle it gives back', () => {
+    expect(planShowSearch(inputs(entry, [collapsed]), 'music-1')).toMatchObject({ changes: [{ panelId: 'music-1', h: 720 }], meta: {} })
+    expect(planShowSearch(inputs(entry, [{ ...collapsed, h: 800 }]), 'music-1')).toMatchObject({ changes: [], meta: {} })
+    const full = panel('music-1', 'spotify', window.x, { ...window })
+    expect(planShowSearch(inputs({ ...entry, fullScreen: { panelId: 'music-1', restore: R(collapsed) } }, [full]), 'music-1')).toMatchObject({ changes: [], meta: { fullScreen: { panelId: 'music-1', restore: { ...R(collapsed), h: 720 } } } })
+    expect(planShowSearch(inputs({}, [collapsed]), 'music-1')).toEqual({ status: 'refused', reason: 'not-applicable' })
+  })
+
+  it('leaving focus view goes back to the collapsed panel, collapse kept', () => {
+    const focused = panel('music-1', 'spotify', 280, { w: 520, h: 163, focusView: true })
+    const state = { ...entry, focus: { 'music-1': { restore: R(collapsed) } } }
+    expect(planFocusToggle(inputs(state, [focused]), 'music-1', viewport)).toMatchObject({ changes: [{ ...R(collapsed), focusView: false }], meta: entry })
+  })
+
+  it('first use grows a panel still at its starting height, as its own step; otherwise nothing', () => {
+    const short = panel('music-1', 'spotify', 280, { h: 280 })
+    expect(planStartingExpansion(inputs({}, [short]), 'music-1', 280, 720)).toMatchObject({ status: 'ready', changes: [{ panelId: 'music-1', h: 720 }] })
+    expect(planStartingExpansion(inputs({}, [tall]), 'music-1', 280, 720)).toEqual({ status: 'refused', reason: 'not-applicable' })
+    expect(planStartingExpansion(inputs({}, [{ ...short, focusView: true }]), 'music-1', 280, 720)).toEqual({ status: 'refused', reason: 'not-applicable' })
+  })
+
+  it('clearing the music ends a collapsed search in the same change', () => {
+    const cleared = { type: 'spotify', config: { playlist: { id: null, uri: null, name: null, url: null }, track: null } } as never
+    expect(planClearMusic(inputs(entry, [collapsed]), 'music-1', cleared)).toMatchObject({ changes: [{ panelId: 'music-1', panel: cleared, h: 720 }], meta: {} })
+    expect(planClearMusic(inputs({}, [tall]), 'music-1', cleared)).toMatchObject({ changes: [{ panelId: 'music-1', panel: cleared }], meta: {} })
+  })
+
+  it('malformed facts refuse every new command', () => {
+    const malformed: CommandInputs = { facts: { status: 'invalid', problems: [] }, panels: [collapsed] }
+    for (const plan of [planHideSearch(malformed, 'music-1'), planShowSearch(malformed, 'music-1'), planStartingExpansion(malformed, 'music-1', 280, 720), planClearMusic(malformed, 'music-1', {} as never)]) {
+      expect(plan).toEqual({ status: 'refused', reason: 'invalid-restoration-state' })
+    }
   })
 })

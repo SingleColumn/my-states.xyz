@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { usePostHog } from '@posthog/react'
-import { createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, Tldraw, TLShape, getSnapshot, loadSnapshot, type TLUiOverrides } from 'tldraw'
+import { atom, createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, react, Tldraw, TLShape, getSnapshot, loadSnapshot, useValue, type TLUiOverrides } from 'tldraw'
 import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
@@ -12,17 +13,21 @@ import { documentSchemaMatchesEditor } from './panelShapeSchema'
 import { MomentViewProvider, useMomentViewMode } from './momentView'
 import { getFullScreenPanelLayout } from './panelGeometry'
 import { getPanelDefinition } from './panelRegistry'
-import { expandPanelFromStartingHeight, getPanelShape, isPanelShape, listPanels, listPanelShapes, withPanelEdit, writePanelShape } from './panelStore'
+import { getPanelShape, isPanelShape, listPanels, listPanelShapes } from './panelStore'
 import { PanelCommandsProvider } from './PanelHeader'
 import { isTextInputTarget } from './panelSurface'
 import { debounce } from './utils'
 import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
 import { createUnsavedCanvasTracker, diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
 import { CANVAS_PAUSED_MESSAGE, canChangeCanvas, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
-import { preparePresentation, publishPresentation, type PresentationRuntime } from './presentationPublication'
+import { isPresentationWriteInProgress, preparePresentation, publishPresentation, type PreparedPresentation, type PresentationRuntime } from './presentationPublication'
 import * as restoration from './presentationRestoration'
 import { useActiveFullScreenPanelId } from './presentationRestoration'
-import { planFocusToggle, planFullScreenToggle, planHide, planResetLayout, planRestoreDefault, planShow, readCommandInputs, type CommandInputs, type CommandPlan, type CommandRefusal } from './presentationCommands'
+import { planClearMusic, planFocusToggle, planFullScreenToggle, planHide, planHideSearch, planResetLayout, planRestoreDefault, planShow, planShowSearch, planStartingExpansion, readCommandInputs, type CommandInputs, type CommandPlan, type CommandRefusal } from './presentationCommands'
+import { publishMeasuredHeight, type MeasuredHeightResult } from './presentationAmendment'
+import { startFullScreenMaintenance, writeMaintainedGeometry, type MaintenanceContext } from './presentationMaintenance'
+import { defaultSpotifyPlaylistReference } from './panelRegistry'
+import type { FitExpectation } from './PanelHeader'
 import type { ApiPresentationCommands, PresentationCommandOutcome } from './canvasApi'
 import type { PresentationRejection } from './presentationPublication'
 import { buildPanelArchitectureReport, type PanelArchitectureReport, type PanelRuntimeSnapshot } from './panelArchitectureReport'
@@ -143,11 +148,28 @@ function AppContent() {
   // What a grouped presentation change needs from the app (board id, capture
   // of unsaved work, reconciliation, the message). Set while mounted.
   const presentationRuntimeRef = useRef<PresentationRuntime | null>(null)
+  // The toolbar's height when flush across a full-screen panel (AppChrome),
+  // as a signal so full-screen maintenance hears when it changes.
+  const [toolbarFlushHeight] = useState(() => atom<number | null>('toolbar flush height', null))
+  // Music panels' measurements of the height they need to fit their player
+  // (registered by the canvas copy of each panel, never by Editor windows).
+  const fitMeasurersRef = useRef(new Map<string, (expect: FitExpectation, currentHeight: number) => number | undefined>())
+  // Per Music panel: the height its player needs now, as last reported.
+  const fitTargetsRef = useRef(new Map<string, number>())
+  const failedFitRef = useRef(new Map<string, { shape: object; h: number }>())
+  // Music panel records whose size the person set by hand (a resize, by
+  // tldraw's handles or the API), and remembered rectangles taken from such
+  // a record. Kept by object, not by number: tldraw's undo and redo put back
+  // the very record objects that were current before, so a record put back
+  // by history is recognised for what it was, and a height that happens to
+  // equal a fitted one is not mistaken for it. Maintenance never refits these.
+  const handSizedRef = useRef(new WeakSet<object>())
+  const seenRecordsRef = useRef(new WeakSet<object>())
+  const maintenanceContextRef = useRef<MaintenanceContext | null>(null)
   // Panels that asked to grow while the canvas was paused for a board
   // operation. A newly opened board's panels mount during that pause, and
   // tldraw drops every shape change made while it is read-only, so the
   // request waits for the pause to end instead of being lost.
-  const pendingExpansionsRef = useRef(new Set<string>())
   // Whether the canvas has a change not yet handed to storage; see
   // createUnsavedCanvasTracker.
   const unsavedCanvasRef = useRef<ReturnType<typeof createUnsavedCanvasTracker> | null>(null)
@@ -208,6 +230,9 @@ function AppContent() {
     // projection still running then would erase that board's memory.
     stopFullScreenProjectionRef.current?.()
     stopFullScreenProjectionRef.current = null
+    // What the outgoing board's panels were measured to need, and fitted to,
+    // belongs to that board and that camera; each panel reports afresh.
+    fitTargetsRef.current.clear()
     restoringCanvasRef.current = true
     try {
       withRestoreWriteAccess(editor, () => editor.run(() => {
@@ -289,12 +314,6 @@ function AppContent() {
     const unregisterCanvasPause = boards.registerCanvasPause((paused) => {
       editor.updateInstanceState({ isReadonly: paused })
       if (appRootRef.current) appRootRef.current.inert = paused
-      if (!paused) {
-        if (canChangeCanvas()) {
-          for (const panelId of pendingExpansionsRef.current) expandPanelFromStartingHeight(editor, panelId)
-        }
-        pendingExpansionsRef.current.clear()
-      }
     })
     const unregisterCanvasRestore = boards.registerCanvasRestore((board) => {
       prepareCanvasRestore(editor.store, board)
@@ -401,6 +420,44 @@ function AppContent() {
       onContained: () => setCallbackStatus(PRESENTATION_CONTAINED_MESSAGE),
     }
     presentationRuntimeRef.current = presentationRuntime
+    const maintenance: MaintenanceContext = {
+      runtime: presentationRuntime,
+      isCurrent: () => canvasBoardIdRef.current !== null && !restoringCanvasRef.current,
+    }
+    maintenanceContextRef.current = maintenance
+    // A full-screen panel keeps filling the window as the window, the camera
+    // or the toolbar change (D1, D3), outside the undo history.
+    const stopFullScreenMaintenance = startFullScreenMaintenance(editor, { ...maintenance, boundsFor: (target) => fullScreenBoundsForRef.current(target) })
+    // Sizes set by hand (see handSizedRef). A record history puts back has
+    // been seen before and keeps what it was. A new record is set by hand
+    // when its size changed through anything but the app's own presentation
+    // writes (classified after publication, in runPresentationCommand), or
+    // when it keeps the size of a record that was.
+    const removeHandSizeTracker = editor.sideEffects.registerAfterChangeHandler('shape', (previous, next) => {
+      if (!isPanelShape(next) || next.props.panel.type !== 'spotify') return
+      const seen = seenRecordsRef.current
+      seen.add(previous)
+      if (seen.has(next)) return
+      seen.add(next)
+      if (isPresentationWriteInProgress() || restoringCanvasRef.current) return
+      const resized = next.props.h !== (previous as PanelShape).props.h || next.props.w !== (previous as PanelShape).props.w
+      if (resized || handSizedRef.current.has(previous)) handSizedRef.current.add(next)
+    })
+    // A fitted Music panel whose height history has put back from another
+    // zoom is fitted again to the player as it is now (category C).
+    let fitCheckScheduled = false
+    const stopFitMaintenance = react('music fit maintenance', () => {
+      for (const shape of editor.getCurrentPageShapes()) {
+        if (isPanelShape(shape) && shape.props.panel.type === 'spotify') void shape.props.h
+      }
+      restoration.getSearchCollapsedPanelIds(editor)
+      if (fitCheckScheduled) return
+      fitCheckScheduled = true
+      queueMicrotask(() => {
+        fitCheckScheduled = false
+        for (const panelId of fitTargetsRef.current.keys()) maintainPanelFitRef.current(panelId, undefined)
+      })
+    })
     // Development builds only: lets the browser tests drive the
     // presentation helper directly, beside the panel commands that use it.
     if (import.meta.env.DEV) {
@@ -410,6 +467,9 @@ function AppContent() {
         publish: (changes, meta, name = 'presentation', overrides = {}) => publishPresentation(editor, preparePresentation(editor, canvasBoardIdRef.current, changes, meta), name, { ...presentationRuntime, ...overrides }),
         safety: getCanvasSafety,
         commands: () => panelCommandsForTestsRef.current,
+        // The measured-height step on its own, so tests can put a write
+        // between the command and the measurement, or fail the write.
+        amendHere: (panelId, render, measure) => publishMeasuredHeight(editor, presentationRuntime, panelId, render, measure),
         // The restoration foundation (presentationRestoration.ts), not yet
         // used by any panel command: exposed so tests can exercise it on the
         // live editor.
@@ -425,6 +485,10 @@ function AppContent() {
       }
     }
     return () => {
+      stopFullScreenMaintenance()
+      stopFitMaintenance()
+      removeHandSizeTracker()
+      maintenanceContextRef.current = null
       removeCanvasSafetyGuard()
       stopFullScreenProjectionRef.current?.()
       stopFullScreenProjectionRef.current = null
@@ -455,6 +519,36 @@ function AppContent() {
     }
   }, [restoreCanvas, boards.activeBoard?.id, boards.registerCanvasFlush])
 
+  // After a command: a Music record it wrote stays set by hand when it kept
+  // the size of one that was (hide, show, stacking), or when it gave back a
+  // remembered rectangle taken from one (leaving focus view or full screen).
+  // A rectangle a command remembers from such a record is marked too.
+  const carryHandSizes = useCallback((prepared: PreparedPresentation) => {
+    const hand = handSizedRef.current
+    const restoresOf = (meta: unknown, panelId: string): object[] => {
+      const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
+      const found: object[] = []
+      if (facts?.fullScreen?.panelId === panelId && facts.fullScreen.restore) found.push(facts.fullScreen.restore)
+      const focus = facts?.focus?.[panelId]?.restore
+      if (focus) found.push(focus)
+      return found
+    }
+    for (const next of prepared.shapes) {
+      if (next.props.panel.type !== 'spotify') continue
+      const previous = prepared.originals.get(next.id)!
+      seenRecordsRef.current.add(next)
+      const before = restoresOf(prepared.originalPageState.meta, next.props.panelId)
+      const after = restoresOf(prepared.pageState.meta, next.props.panelId)
+      if (hand.has(previous)) for (const rect of after) if (!before.includes(rect)) hand.add(rect)
+      const sameSize = next.props.w === previous.props.w && next.props.h === previous.props.h
+      const givenBack = before.filter((rect) => !after.includes(rect)).some((rect) => {
+        const r = rect as { x: number; y: number; w: number; h: number }
+        return hand.has(rect) && r.x === next.x && r.y === next.y && r.w === next.props.w && r.h === next.props.h
+      })
+      if ((sameSize && hand.has(previous)) || givenBack) hand.add(next)
+    }
+  }, [])
+
   // One presentation command: worked out from the board's records as they
   // are now (presentationCommands.ts), then published as one undo step with
   // its restoration facts (presentationPublication.ts). A refused command
@@ -470,14 +564,16 @@ function AppContent() {
       if (message) setCallbackStatus(message)
       return { ok: false, reason: plan.reason }
     }
-    const result = publishPresentation(editor, preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options), plan.name, runtime)
+    const prepared = preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options)
+    const result = publishPresentation(editor, prepared, plan.name, runtime)
+    if (result.status === 'published') carryHandSizes(prepared)
     if (result.status === 'rejected') {
       const message = presentationRefusalMessage(result.reason)
       if (message) setCallbackStatus(message)
       return { ok: false, reason: result.reason }
     }
     return { ok: result.status === 'published' || result.status === 'unchanged', reason: result.status }
-  }, [])
+  }, [carryHandSizes])
 
   const hidePanel = useCallback((panelId: string) => {
     const outcome = runPresentationCommand((inputs) => planHide(inputs, panelId))
@@ -502,19 +598,22 @@ function AppContent() {
     editor.deleteShapes([shape.id])
   }, [])
 
+  // The one full-screen calculation: activation, switching, redo and the
+  // maintenance below all use it, so a stable window gives the same numbers
+  // every time and nothing is written twice. The toolbar is flush to the top
+  // of the window whenever a panel is full screen, so its flush height --
+  // not the height it has while floating -- is what the page has to clear.
   const fullScreenBoundsFor = useCallback((editor: Editor) => {
     const viewport = editor.getViewportScreenBounds()
-    const chrome = chromeRectRef.current
+    const flushHeight = toolbarFlushHeight.get()
     return getFullScreenPanelLayout(
       { x: viewport.x, y: viewport.y, w: viewport.w, h: viewport.h },
-      // The toolbar goes flush to the top of the window as the panel
-      // expands, so where it is about to be -- the top of the viewport plus
-      // its height -- is what the page has to clear, not where it was
-      // measured a board ago with its inset still on.
-      chrome ? viewport.y + chrome.height : undefined,
+      flushHeight === null ? undefined : viewport.y + flushHeight,
       (point) => editor.screenToPage(point),
     )
-  }, [])
+  }, [toolbarFlushHeight])
+  const fullScreenBoundsForRef = useRef(fullScreenBoundsFor)
+  fullScreenBoundsForRef.current = fullScreenBoundsFor
 
   // Full screen on or off. If another panel is full screen, it goes back to
   // its own size in the same step. The expanded panel comes to the front, as
@@ -523,55 +622,134 @@ function AppContent() {
     runPresentationCommand((inputs, editor) => planFullScreenToggle(inputs, panelId, fullScreenBoundsFor(editor)))
   ), [runPresentationCommand, fullScreenBoundsFor])
 
-  // The toolbar changes shape as a panel expands, and it is measured after
-  // the fact, so the page is laid out again once its new lower edge is
-  // known. Not a history step of its own: this settles the expansion the
-  // writer already asked for. Which panel, and whether it is still on the
-  // board, comes from the records; nothing is written when the panel already
-  // fills the window (after an undo or redo at the same window size, say).
-  // How viewport refits should sit in the undo history is for Step 4.
-  useEffect(() => {
+
+  // A command whose result is only known once drawn (Music's focus view,
+  // putting its search away): published, then drawn, measured, and the
+  // measured height published into the same undo step
+  // (presentationAmendment.ts). The command's own change stands whatever
+  // happens to the height; what happened is reported, never hidden.
+  const runMeasuredCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan, panelId: string, expect: (editor: Editor) => FitExpectation | null): PresentationCommandOutcome => {
+    const outcome = runPresentationCommand(makePlan)
     const editor = editorRef.current
-    if (!editor || !fullScreenPanelId || !canChangeCanvas()) return
-    const shape = getPanelShape(editor, fullScreenPanelId)
-    if (!shape || !shape.props.visible) return
-    const bounds = fullScreenBoundsFor(editor)
-    if (shape.x === bounds.x && shape.y === bounds.y && shape.props.w === bounds.w && shape.props.h === bounds.h) return
-    withPanelEdit(editor, 'expand panel', () => {
-      writePanelShape(editor, fullScreenPanelId, { x: bounds.x, y: bounds.y, props: { w: bounds.w, h: bounds.h } })
-    }, { history: 'ignore' })
-  }, [fullScreenPanelId, chromeBottom, fullScreenBoundsFor])
+    const runtime = presentationRuntimeRef.current
+    if (outcome.reason !== 'published' || !editor || !runtime) return outcome
+    const expectation = expect(editor)
+    if (!expectation) return outcome
+    const measurer = fitMeasurersRef.current.get(panelId)
+    const result: MeasuredHeightResult = measurer
+      ? publishMeasuredHeight(editor, runtime, panelId, () => flushSync(() => {}), (current) => measurer(expectation, current))
+      : { status: 'unavailable' }
+    if (result.status === 'applied') fitTargetsRef.current.set(panelId, result.h)
+    if (result.status === 'unsafe') setCallbackStatus(CANVAS_PAUSED_MESSAGE)
+    return { ...outcome, amendment: result.status }
+  }, [runPresentationCommand])
 
   // Focus view on or off. Music's resizes the panel and remembers where it
-  // was; the others only switch the view. Leaving Music's focus view while
-  // the panel is also full screen leaves both, in one step.
+  // was, then fits it to its player in the same step; the others only switch
+  // the view. Leaving Music's focus view while the panel is also full screen
+  // leaves both, in one step.
   const togglePanelFocusView = useCallback((panelId: string) => (
-    runPresentationCommand((inputs, editor) => {
+    runMeasuredCommand((inputs, editor) => {
       const view = editor.getViewportPageBounds()
       return planFocusToggle(inputs, panelId, { minX: view.minX, maxX: view.maxX, inset: 12 / editor.getZoomLevel() })
+    }, panelId, (editor) => {
+      const shape = getPanelShape(editor, panelId)
+      return shape?.props.panel.type === 'spotify' && shape.props.focusView ? 'focus' : null
+    })
+  ), [runMeasuredCommand])
+
+  // Music's search put away (D2): one step with the panel fitted to what is
+  // left. Also what coming back from Spotify's own page does (D4).
+  const hideSearch = useCallback((panelId: string) => (
+    runMeasuredCommand((inputs) => planHideSearch(inputs, panelId), panelId, (editor) => (getPanelShape(editor, panelId)?.props.focusView ? null : 'search-hidden'))
+  ), [runMeasuredCommand])
+
+  // Music's search shown again (D2, D5, D6): one step.
+  const showSearch = useCallback((panelId: string) => (
+    runPresentationCommand((inputs) => planShowSearch(inputs, panelId))
+  ), [runPresentationCommand])
+
+  // Clearing a Music panel's music: with no music the search shows, so a
+  // collapsed search ends in the same step.
+  const clearMusic = useCallback((panelId: string) => (
+    runPresentationCommand((inputs, editor) => {
+      const shape = getPanelShape(editor, panelId)
+      if (!shape || shape.props.panel.type !== 'spotify') return { status: 'refused', reason: 'not-applicable' }
+      const panel = { type: 'spotify', config: { ...shape.props.panel.config, playlist: { ...defaultSpotifyPlaylistReference }, track: null } } as typeof shape.props.panel
+      return planClearMusic(inputs, panelId, panel)
     })
   ), [runPresentationCommand])
 
+  // A new panel starts short and grows when first used (D8): called for the
+  // genuine event -- the first letters typed into Music's search -- as an
+  // undo step of its own. Choosing music grows it inside the choice's own
+  // write instead (panelStore.ts updatePanelConfig).
   const expandPanelFromStartingHeightForId = useCallback((panelId: string) => {
     const editor = editorRef.current
-    // A canvas stopped after a failed change makes no automatic changes, and
-    // queues none for later either.
-    if (!editor || !canChangeCanvas()) return
-    if (editor.getIsReadonly()) pendingExpansionsRef.current.add(panelId)
-    else expandPanelFromStartingHeight(editor, panelId)
+    const shape = editor ? getPanelShape(editor, panelId) : undefined
+    if (!shape) return
+    const definition = getPanelDefinition(shape.props.panel.type)
+    if (definition.startingHeight === null) return
+    runPresentationCommand((inputs) => planStartingExpansion(inputs, panelId, definition.startingHeight!, definition.defaultLayout.h))
+  }, [runPresentationCommand])
+
+  // Keeping a fitted Music panel fitted as its player changes size on screen
+  // (canvas zoom) or after undo or redo put back a height fitted at another
+  // zoom. Outside the undo history (category C). A size set by hand is left
+  // alone (D6), whatever its height (handSizedRef).
+  const maintainPanelFit = useCallback((panelId: string, measure: ((currentHeight: number) => number | undefined) | undefined) => {
+    const editor = editorRef.current
+    const context = maintenanceContextRef.current
+    if (!editor || !context) return
+    // Measured against the height the shape has now, so the number kept is
+    // what the player needs whatever height history later puts back.
+    const current = getPanelShape(editor, panelId)
+    const reportedTarget = measure && current ? measure(current.props.h) : undefined
+    if (reportedTarget !== undefined && Number.isFinite(reportedTarget)) fitTargetsRef.current.set(panelId, Math.round(reportedTarget))
+    // The write waits for the call that prompted it to finish -- never inside
+    // another write, nor inside a command's measured-height step, where it
+    // would be taken for an intervening change (presentationAmendment.ts) --
+    // and decides then, from the records as they are.
+    queueMicrotask(() => writePanelFitRef.current(panelId))
+  }, [])
+  const writePanelFit = useCallback((panelId: string) => {
+    const editor = editorRef.current
+    const context = maintenanceContextRef.current
+    if (!editor || !context) return
+    const target = fitTargetsRef.current.get(panelId)
+    const shape = getPanelShape(editor, panelId)
+    if (!shape || target === undefined || shape.props.panel.type !== 'spotify') return
+    const treatment = shape.props.focusView || restoration.getSearchCollapsedPanelIds(editor).has(panelId)
+    if (!treatment || restoration.getActiveFullScreenPanelId(editor) === panelId || shape.props.h === target) return
+    if (handSizedRef.current.has(shape)) return
+    // Not retried for the same record and height after a contained failure
+    // (the rollback would wake it again: a loop); any new input tries again.
+    const failed = failedFitRef.current.get(panelId)
+    if (failed && failed.shape === shape && failed.h === target) return
+    const result = writeMaintainedGeometry(editor, context, panelId, { h: target })
+    if (result === 'contained') failedFitRef.current.set(panelId, { shape, h: target })
+    else failedFitRef.current.delete(panelId)
+  }, [])
+  const maintainPanelFitRef = useRef(maintainPanelFit)
+  maintainPanelFitRef.current = maintainPanelFit
+  const writePanelFitRef = useRef(writePanelFit)
+  writePanelFitRef.current = writePanelFit
+
+  const registerFitMeasurer = useCallback((panelId: string, measure: (expect: FitExpectation, currentHeight: number) => number | undefined) => {
+    fitMeasurersRef.current.set(panelId, measure)
+    return () => {
+      if (fitMeasurersRef.current.get(panelId) !== measure) return
+      fitMeasurersRef.current.delete(panelId)
+      // A panel no longer drawn on the canvas reports again when it is.
+      fitTargetsRef.current.delete(panelId)
+    }
   }, [])
 
-  const setPanelHeight = useCallback((panelId: string, height: (current: number) => number) => {
-    const editor = editorRef.current
-    const shape = editor ? getPanelShape(editor, panelId) : undefined
-    if (!editor || !shape || shape.isLocked || editor.getIsReadonly() || !canChangeCanvas()) return undefined
-    const current = shape.props.h
-    const next = Math.round(height(current))
-    if (Number.isFinite(next) && next > 0 && next !== current) {
-      writePanelShape(editor, panelId, { props: { h: next } }, { history: 'ignore' })
-    }
-    return current
-  }, [])
+  const collapsedSearchKey = useValue('collapsed Music searches', () => {
+    const editor = isCanvasReady ? editorRef.current : null
+    return editor ? [...restoration.getSearchCollapsedPanelIds(editor)].sort().join('\n') : ''
+  }, [isCanvasReady])
+  const collapsedSearches = useMemo(() => new Set(collapsedSearchKey ? collapsedSearchKey.split('\n') : []), [collapsedSearchKey])
 
   // The panel's canonical place and size, out of full screen and focus view,
   // in one step.
@@ -671,7 +849,7 @@ function AppContent() {
     setVisible: (panelId, visible) => (visible ? restorePanel(panelId) : hidePanel(panelId)),
   }
   if (import.meta.env.DEV) {
-    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout }
+    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout, hideSearch, showSearch, clearMusic, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId }
   }
 
   const togglePanMode = useCallback(() => {
@@ -685,6 +863,7 @@ function AppContent() {
 
   const handleChromeMeasure = useCallback((rect: AppChromeRect) => {
     chromeRectRef.current = rect
+    if (toolbarFlushHeight.get() !== rect.flushHeight) toolbarFlushHeight.set(rect.flushHeight)
     setChromeHeight((current) => Math.abs(current - rect.height) < 0.5 ? current : rect.height)
     // Its lowest edge, not its height: a treatment that moves the toolbar
     // without resizing it changes where a full-screen panel has to start,
@@ -870,7 +1049,7 @@ function AppContent() {
       data-panel-full-screen={fullScreenPanelId ? 'true' : undefined}
       style={{ '--app-chrome-height': `${chromeHeight}px` } as CSSProperties}
     >
-      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => panelId === fullScreenPanelId, togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, setPanelHeight, menuLayer: canvasMenuLayer }}>
+      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => panelId === fullScreenPanelId, togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, hideSearch, showSearch, clearMusic, isSearchCollapsed: (panelId) => collapsedSearches.has(panelId), registerFitMeasurer, reportPanelFit: maintainPanelFit, menuLayer: canvasMenuLayer }}>
         <AppChromePropsProvider value={appChromeProps}>
           <MomentViewProvider value={momentView.isOn}>
             <WordGraphProvider boardId={boards.activeBoard.id}>

@@ -115,7 +115,14 @@ vi.mock('../AppState', () => ({
   }),
 }))
 
+// As in the app, putting the search away is a fact the panel reads back
+// (App.tsx keeps it in the board's presentation facts; here, a set).
+const collapsedSearches = new Set<string>()
+
 const commands: PanelCommands = {
+  isSearchCollapsed: (panelId) => collapsedSearches.has(panelId),
+  hideSearch: (panelId) => { collapsedSearches.add(panelId); appStateChanged() },
+  showSearch: (panelId) => { collapsedSearches.delete(panelId); appStateChanged() },
   hidePanel: () => {},
   deletePanel: () => {},
   togglePanelFullScreen: () => {},
@@ -225,6 +232,7 @@ const deepFocus: PanelPlaylist = { id: 'playlist_1', name: 'Deep Focus', uri: 's
 const nothingChosen: PanelPlaylist = { id: null, name: null, uri: null, url: null, image: null }
 
 beforeEach(() => {
+  collapsedSearches.clear()
   panel.focusView = false
   panel.boardId = 'board_1'
   panel.playlist = { ...deepFocus }
@@ -1037,6 +1045,45 @@ describe("Music panel with Spotify's own player", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find music' }))
     expect(screen.getByText('Rain on Glass', { selector: '.playlist-option strong' })).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('does not put the search away on return when the music was changed after the player was used (Step 4, D4)', async () => {
+    mountAnonymousPanel()
+    await settlePlayer()
+    useThePlayer()
+    // Different music chosen before leaving: the return is about other music.
+    panel.playlist = { id: 'p9', name: 'Other', uri: 'spotify:playlist:p9', url: 'https://open.spotify.com/playlist/p9', image: null }
+    act(() => { appStateChanged() })
+    leaveTheTab()
+    comeBack()
+    await settlePlayer()
+    expect(collapsedSearches.has('panel_music')).toBe(false)
+    // And a second return without using the player again changes nothing either.
+    leaveTheTab()
+    comeBack()
+    await settlePlayer()
+    expect(collapsedSearches.has('panel_music')).toBe(false)
+  })
+
+  it('does not act on a use of the player when the music changed and changed back before the return (Step 4)', async () => {
+    mountAnonymousPanel()
+    await settlePlayer()
+    const used = { ...panel.playlist }
+    useThePlayer()
+    panel.playlist = { id: 'p9', name: 'Other', uri: 'spotify:playlist:p9', url: 'https://open.spotify.com/playlist/p9', image: null }
+    act(() => { appStateChanged() })
+    panel.playlist = used
+    act(() => { appStateChanged() })
+    leaveTheTab()
+    comeBack()
+    await settlePlayer()
+    expect(collapsedSearches.has('panel_music')).toBe(false)
+    // A new use and return does put the search away.
+    useThePlayer()
+    leaveTheTab()
+    comeBack()
+    await settlePlayer()
+    expect(collapsedSearches.has('panel_music')).toBe(true)
   })
 
   it('says whole songs are playing, and stops offering the login, when a whole song plays', async () => {

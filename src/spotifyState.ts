@@ -5,6 +5,7 @@ import { type PanelWriteOptions } from './panelStore'
 import { parseSpotifyPlaylistUrl, type SpotifyPlaylistSummary, type SpotifyTrackSummary } from './spotify'
 import { fetchCuratedPlaylists, searchCatalogPlaylists, searchCatalogTracks } from './spotifyCatalog'
 import type { PanelsState } from './AppState'
+import { canChangeCanvas } from './canvasSafety'
 
 /**
  * Finding and choosing music for the Music panel. Nothing here plays it:
@@ -36,7 +37,8 @@ export interface SpotifyState {
   /** A song (not null) is also saved in the panel, in place of its playlist. */
   selectTrack(summary: SpotifyTrackSummary | null, panelId?: string): void
   /** Takes the panel's music off the board: no playlist and no song. Undo brings it back. */
-  removeMusic(panelId?: string): void
+  /** Clears the music. With `stateOnly`, only what this hook holds (the held song): the board was already changed by the caller. */
+  removeMusic(panelId?: string, options?: { stateOnly?: boolean }): void
 }
 
 // One page of results, so a search is one request. Paging further used to
@@ -74,7 +76,16 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
   const [playlistsHaveMore, setPlaylistsHaveMore] = useState(false)
   const playlistCursorRef = useRef<{ query: string; offset: number } | null>(null)
 
+  // The latest choice of music is the one that counts. A choice that has to
+  // wait for Spotify (a playlist link) takes a number when it starts, and is
+  // dropped when it answers if anything has moved the number on meanwhile:
+  // another choice, the music cleared, another board opened, or the Music
+  // panel gone or back (deleted, or its deletion undone). The same panel id
+  // coming back does not bring back the old request's intent.
+  const selectionRef = useRef(0)
+
   useEffect(() => {
+    selectionRef.current += 1
     setPlaylists([])
     setTracks([])
     setSelectedTrack(null)
@@ -83,6 +94,10 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
   const panelsRef = useRef(panels)
   panelsRef.current = panels
   const spotifyPanel = panels.all.find((panel): panel is Panel<'spotify'> => panel.type === 'spotify')
+  const spotifyPanelId = spotifyPanel?.id
+  useEffect(() => {
+    selectionRef.current += 1
+  }, [spotifyPanelId])
   // The user chose the playlist: history. The app filling in artwork it
   // looked up: not history, or Undo would take the picture away again.
   const setBoardPlaylist = useCallback((next: SpotifyPlaylistReference, panelId?: string, options?: PanelWriteOptions) => {
@@ -96,17 +111,28 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
   // Filling in a playlist's artwork (setBoardPlaylist above) is not a choice
   // and leaves a saved song alone.
   const chooseBoardPlaylist = useCallback((next: SpotifyPlaylistReference, panelId?: string) => {
+    // A stopped canvas takes no changes, choices included.
+    if (!canChangeCanvas()) return
+    selectionRef.current += 1
     const current = panelsRef.current
+    // A choice for a named panel that is no longer here (a playlist link
+    // that answered after another board was opened) goes nowhere, rather
+    // than to whichever Music panel is on the board now.
+    if (panelId && !current.get(panelId)) return
     const panel = (panelId ? current.get(panelId) : undefined) ?? current.all.find((candidate) => candidate.type === 'spotify')
-    if (panel?.type === 'spotify') current.updateConfig<'spotify'>(panel.id, { playlist: next, track: null })
+    // A new choice: a panel still short grows in the same undo step.
+    if (panel?.type === 'spotify') current.updateConfig<'spotify'>(panel.id, { playlist: next, track: null }, { expandFromStartingHeight: true })
   }, [])
   const chooseBoardTrack = useCallback((next: SpotifySavedTrack, panelId?: string) => {
+    if (!canChangeCanvas()) return
+    selectionRef.current += 1
     const current = panelsRef.current
+    if (panelId && !current.get(panelId)) return
     const panel = (panelId ? current.get(panelId) : undefined) ?? current.all.find((candidate) => candidate.type === 'spotify')
     // Choosing the saved song again is not a new choice, and must not become
     // one more step for Undo to walk back through.
     if (panel?.type !== 'spotify' || panel.config.track?.id === next.id) return
-    current.updateConfig<'spotify'>(panel.id, { playlist: { ...defaultSpotifyPlaylistReference }, track: savedTrackFrom(next) })
+    current.updateConfig<'spotify'>(panel.id, { playlist: { ...defaultSpotifyPlaylistReference }, track: savedTrackFrom(next) }, { expandFromStartingHeight: true })
   }, [])
 
   // A playlist saved before the panel showed artwork - or restored from an
@@ -230,7 +256,10 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
   const loadPlaylistFromUrl = useCallback(async (url: string, panelId?: string) => {
     const id = parseSpotifyPlaylistUrl(url)
     if (!id) throw new Error('Paste a valid Spotify playlist URL or URI.')
+    const request = ++selectionRef.current
     const summary = (await fetchCuratedPlaylists([id]))[0]
+    // Overtaken while Spotify answered: a newer choice stands.
+    if (request !== selectionRef.current) return
     if (!summary) throw new Error('Spotify could not find that playlist. It may be private.')
     selectPlaylist(summary, panelId)
   }, [selectPlaylist])
@@ -245,10 +274,11 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
 
   // An undo step like any other choice, so a slip of the hand in the menu
   // costs one Ctrl+Z.
-  const removeMusic = useCallback((panelId?: string) => {
+  const removeMusic = useCallback((panelId?: string, options?: { stateOnly?: boolean }) => {
+    selectionRef.current += 1
     const current = panelsRef.current
     const panel = (panelId ? current.get(panelId) : undefined) ?? current.all.find((candidate) => candidate.type === 'spotify')
-    if (panel?.type === 'spotify') current.updateConfig<'spotify'>(panel.id, { playlist: { ...defaultSpotifyPlaylistReference }, track: null })
+    if (!options?.stateOnly && panel?.type === 'spotify') current.updateConfig<'spotify'>(panel.id, { playlist: { ...defaultSpotifyPlaylistReference }, track: null })
     setSelectedTrack(null)
     setError(null)
   }, [])

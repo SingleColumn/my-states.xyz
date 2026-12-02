@@ -96,24 +96,16 @@ const shapeLocator = async (page: Page, panelId: string) => {
   return page.locator(`.tl-shape[data-shape-id="${id}"]`)
 }
 /**
- * Compares settled snapshots (after `settle`), allowing one thing only: the
- * rectangle of the panel that is full screen in both may differ by a pixel.
- * After an undo or redo the app re-fits that panel to the window as measured
- * then, outside undo history (deferred to Step 4), which can round
- * differently. Everything else -- remembered rectangles and all other facts,
- * rotation, visibility, lock, stacking, focus view, every other panel -- must
- * match exactly. What history itself restored is checked exactly with
- * `replay`.
+ * Compares settled snapshots (after `settle`) exactly. Step 3 allowed the
+ * full-screen rectangle to differ by a pixel, because the app then laid a
+ * panel out with the floating toolbar and refitted it to the flush one; since
+ * Step 4 there is one calculation (the flush toolbar), so at an unchanged
+ * window nothing is refitted and everything matches exactly. Where the window
+ * or camera does change, the tests assert the rectangle that fills it
+ * (automatic-geometry.spec.ts).
  */
 const expectSame = (actual: Record<string, Snapshot>, expected: Record<string, Snapshot>) => {
-  for (const key of Object.keys(expected)) {
-    const a = actual[key]
-    const e = expected[key]
-    const fullScreen = e.active === e.panelId && a.active === e.panelId
-    if (!fullScreen) { expect(a).toEqual(e); continue }
-    a.rect!.forEach((value, i) => expect(Math.abs(value - e.rect![i])).toBeLessThanOrEqual(1))
-    expect({ ...a, rect: undefined }).toEqual({ ...e, rect: undefined })
-  }
+  expect(actual).toEqual(expected)
 }
 const fullScreenOf = (snapshot: Snapshot) => (snapshot.facts as { fullScreen?: { panelId: string } }).fullScreen?.panelId ?? null
 
@@ -814,7 +806,8 @@ for (const operation of ['full screen on', 'full screen switch', 'focus view on'
       : operation === 'full screen switch' ? await command(page, 'togglePanelFullScreen', ids.images)
         : operation === 'focus view on' ? await command(page, 'togglePanelFocusView', ids.music)
           : await command(page, 'restorePanelDefaultSize', ids.notes)
-    expect(retry).toEqual({ ok: true, reason: 'published' })
+    // (A Music focus view also reports what happened to its measured height: Step 4.)
+    expect(retry).toMatchObject({ ok: true, reason: 'published' })
     await page.waitForTimeout(800)
     const stored = await readStorage(page, ids.boardId)
     // The earlier unsaved move was saved, not lost (after a switch, Images is now full screen).

@@ -1,7 +1,7 @@
 import type { Editor, IndexKey, JsonValue, TLInstancePageState, TLPageId, TLRecord, TLShapeId } from 'tldraw'
 import { canChangeCanvas, enterUnsafeCanvasMode } from './canvasSafety'
 import { checkPanelGeometry } from './panelLayout'
-import type { PanelShape } from './panelShapeSchema'
+import type { PanelShape, PanelShapeProps } from './panelShapeSchema'
 import { getPanelShape, isPanelShape, visibilityPatch } from './panelStore'
 import { deepEqual } from './utils'
 import { PRESENTATION_META_KEY, checkRestorationState, parseRestorationState, restorablePanelFromShape } from './presentationRestoration'
@@ -46,6 +46,12 @@ export interface PresentationChange {
   rotation?: number
   /** Stacking order: an index from editor.getHighestIndexForParent to bring the panel to the front. */
   index?: IndexKey
+  /**
+   * The panel's type and configuration, replaced whole. Only for a change
+   * whose configuration and presentation must land together (clearing a
+   * Music panel's music ends its collapsed search). The type cannot change.
+   */
+  panel?: PanelShapeProps['panel']
 }
 
 /**
@@ -88,6 +94,7 @@ export type PresentationRejection =
   | 'invalid-record'
   | 'capture-failed'
   | 'invalid-restoration'
+  | 'panel-type-changed'
 
 export type PresentationResult =
   | { status: 'published'; followUpError?: unknown }
@@ -172,8 +179,9 @@ export function preparePresentation(
       index: change.index ?? shape.index,
       y: change.y ?? shape.y,
       isLocked: visibility.isLocked,
-      props: { ...shape.props, w: change.w ?? shape.props.w, h: change.h ?? shape.props.h, focusView: change.focusView ?? shape.props.focusView, ...visibility.props },
+      props: { ...shape.props, w: change.w ?? shape.props.w, h: change.h ?? shape.props.h, focusView: change.focusView ?? shape.props.focusView, panel: change.panel ?? shape.props.panel, ...visibility.props },
     })
+    if (change.panel && change.panel.type !== shape.props.panel.type) problem ??= 'panel-type-changed'
   }
 
   const pageState: TLInstancePageState = {
@@ -215,7 +223,10 @@ export function validatePresentation(editor: Editor, prepared: PreparedPresentat
     // Coordinates of a grouped or rotated panel are not page coordinates.
     if (shape.parentId !== prepared.pageId && prepared.mode !== 'reset') return 'nested'
     if (prepared.mode === 'arrangement' && (shape.rotation !== 0 || original.rotation !== 0)) return 'rotated'
-    if (checkPanelGeometry(shape.props.panel.type, shape.props.focusView, { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h })) return 'invalid-geometry'
+    // A presentation command gives back or fits geometry the app produced, which
+    // for Music may be a height fitted below the hand-resizing minimum; an
+    // arrangement (layout preset) keeps every minimum.
+    if (checkPanelGeometry(shape.props.panel.type, shape.props.focusView, { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h }, { allowFittedHeight: prepared.mode === 'presentation' })) return 'invalid-geometry'
     // The app locks a panel only to hide it. A shown panel that is locked
     // was locked on purpose and is left alone; a hidden one that is not
     // locked is inconsistent and is reported rather than quietly repaired.
@@ -264,7 +275,41 @@ export function isPresentationNoOp(prepared: PreparedPresentation): boolean {
     && prepared.shapes.every((shape) => deepEqual(shape, prepared.originals.get(shape.id)))
 }
 
-export function publishPresentation(editor: Editor, prepared: PreparedPresentation, name: string, runtime: PresentationRuntime): PresentationResult {
+let presentationWrites = 0
+
+/**
+ * True while one of the app's own presentation writes is under way: a
+ * command, its measured height, or maintenance. Store side effects use it to
+ * tell those apart from the person's own edits (App.tsx, sizes set by hand).
+ */
+export function isPresentationWriteInProgress(): boolean {
+  return presentationWrites > 0
+}
+
+/** Runs one of the app's own presentation writes (see isPresentationWriteInProgress). */
+export function runAsPresentationWrite<T>(fn: () => T): T {
+  presentationWrites += 1
+  try {
+    return fn()
+  } finally {
+    presentationWrites -= 1
+  }
+}
+
+export interface PublishOptions {
+  /**
+   * Write without a new history stopping point, so the change joins the step
+   * that is open. ONLY for the measured follow-up of a command this app has
+   * just published itself, in the same synchronous call, with nothing written
+   * in between (App.tsx runMeasuredCommand establishes all three). Everything
+   * else -- validation, capture-first, the bare store.put, containment -- is
+   * unchanged. If the write fails, containment clears the undo history as
+   * for any failed publication; the earlier, already published change stays.
+   */
+  joinOpenStep?: boolean
+}
+
+export function publishPresentation(editor: Editor, prepared: PreparedPresentation, name: string, runtime: PresentationRuntime, options: PublishOptions = {}): PresentationResult {
   const rejection = validatePresentation(editor, prepared, runtime)
   if (rejection) return { status: 'rejected', reason: rejection }
   if (isPresentationNoOp(prepared)) return { status: 'unchanged' }
@@ -282,8 +327,8 @@ export function publishPresentation(editor: Editor, prepared: PreparedPresentati
     // Never inside editor.run or another transaction: a stopping point
     // made inside one can lose earlier undo history if that transaction
     // fails.
-    editor.markHistoryStoppingPoint(name)
-    editor.store.put([...prepared.shapes, prepared.pageState])
+    if (!options.joinOpenStep) editor.markHistoryStoppingPoint(name)
+    runAsPresentationWrite(() => editor.store.put([...prepared.shapes, prepared.pageState]))
   } catch (error) {
     return containPublicationFailure(editor, prepared, error, runtime, saveCapturedBoard)
   }

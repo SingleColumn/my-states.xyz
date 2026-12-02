@@ -75,7 +75,17 @@ export type CanvasCommand =
   | { kind: 'appearance.deleteTheme'; themeId: string }
 
 /** What a panel command reports back: done (or nothing to do), or why not. */
-export interface PresentationCommandOutcome { ok: boolean; reason: string }
+export interface PresentationCommandOutcome {
+  ok: boolean
+  reason: string
+  /**
+   * For a command whose result is measured once drawn (Music focus view,
+   * search put away): what happened to the measured height. A command can
+   * succeed while its height does not ('failed', 'unsafe'); that is reported
+   * here, not hidden. See presentationAmendment.ts.
+   */
+  amendment?: string
+}
 
 /**
  * The app's own presentation commands (App.tsx), so a command sent here
@@ -183,7 +193,11 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue, g
           ) {
             throw new Error('A Video panel can select only an enabled entry from the curated catalogue.')
           }
-          updatePanelConfig(editor, command.panelId, command.config)
+          // Music chosen through the API is a new choice like one made in the
+          // panel: a panel still short grows in the same undo step.
+          const choosesMusic = shape.props.panel.type === 'spotify'
+            && (('track' in command.config && command.config.track != null) || ('playlist' in command.config && !!(command.config as { playlist?: { uri?: string } }).playlist?.uri))
+          updatePanelConfig(editor, command.panelId, command.config, { expandFromStartingHeight: choosesMusic })
           return
         }
         case 'panel.move': {

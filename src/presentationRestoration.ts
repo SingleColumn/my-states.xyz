@@ -1,6 +1,6 @@
 import { react, useValue, type Editor, type JsonObject } from 'tldraw'
 import { forgetFullScreen, readFullScreen, rememberFullScreen, type FullScreenMemory } from './fullScreenMemory'
-import { checkPanelGeometry, getPanelFocusViewSize } from './panelLayout'
+import { checkPanelGeometry, getPanelFocusViewSize, getPanelMinimumSize } from './panelLayout'
 import type { PanelShape } from './panelShapeSchema'
 import { isPanelShape } from './panelStore'
 import { canSaveCanvas } from './canvasSafety'
@@ -26,13 +26,17 @@ import { deepEqual } from './utils'
  * Entries are keyed by the panel's own id (`panelId`), the id the app's panel
  * commands and the browser memory already use.
  *
- * Two treatments exist, and only one combination of them:
- *  - full screen, for one panel at a time;
+ * Three treatments exist, stacked in one fixed order (lowest first):
+ *  - Music's search put away ("search collapse"): the panel is fitted to its
+ *    player, and the height it had with the search is remembered. Only the
+ *    height changes, so only a height is kept. The entry being there is what
+ *    puts the search away; there is no separate flag;
  *  - focus view that resizes the panel (Music only; other focus views change
  *    nothing on the shape, so there is nothing to remember);
- *  - full screen entered from a focused panel: both are remembered, full
- *    screen on top. Entering focus view from full screen instead ends full
- *    screen and remembers the size from before it.
+ *  - full screen, for one panel at a time.
+ *  Full screen may sit on a focus view or on a collapsed search; a focus view
+ *  may sit on a collapsed search. Entering focus view from full screen ends
+ *  full screen and remembers the size from before it.
  *
  * The transitions and resolvers above the editor-reading section are pure.
  * Nothing here makes undo steps: changes are handed to
@@ -56,6 +60,12 @@ export interface PresentationRestorationState {
   fullScreen?: { panelId: string; restore: RestoreRect }
   /** Panels in a resizing focus view, and the rectangle each had before. */
   focus?: Record<string, { restore: RestoreRect }>
+  /**
+   * Music panels whose search is put away, and the height each had with the
+   * search showing. Only the height: putting the search away changes nothing
+   * else on the shape.
+   */
+  searchCollapse?: Record<string, { restoreHeight: number }>
 }
 
 /** A panel as the functions below need to see it. */
@@ -101,6 +111,7 @@ export type RestorationProblem =
   | { kind: 'invalid-rect'; panelId: string; detail: string }
   | { kind: 'focus-not-resizing'; panelId: string }
   | { kind: 'focus-not-active'; panelId: string }
+  | { kind: 'search-collapse-not-music'; panelId: string }
 
 export type RestorationRead =
   | { status: 'valid'; state: PresentationRestorationState }
@@ -128,7 +139,7 @@ export function parseRestorationState(value: unknown): RestorationRead {
   if (!isRecord(value)) return { status: 'invalid', problems: [{ kind: 'malformed', detail: 'not an object' }] }
   const problems: RestorationProblem[] = []
   for (const key of Object.keys(value)) {
-    if (key !== 'fullScreen' && key !== 'focus') problems.push({ kind: 'malformed', detail: `unknown field "${key}"` })
+    if (key !== 'fullScreen' && key !== 'focus' && key !== 'searchCollapse') problems.push({ kind: 'malformed', detail: `unknown field "${key}"` })
   }
   const state: PresentationRestorationState = {}
   if (value.fullScreen !== undefined) {
@@ -157,6 +168,20 @@ export function parseRestorationState(value: unknown): RestorationRead {
       if (entries.length) state.focus = Object.fromEntries(entries)
     }
   }
+  if (value.searchCollapse !== undefined) {
+    if (!isRecord(value.searchCollapse)) {
+      problems.push({ kind: 'malformed', detail: 'searchCollapse' })
+    } else {
+      const entries: Array<[string, { restoreHeight: number }]> = []
+      for (const [panelId, entry] of Object.entries(value.searchCollapse)) {
+        const height = isRecord(entry) ? entry.restoreHeight : undefined
+        if (panelId === '__proto__' || !isRecord(entry) || Object.keys(entry).length !== 1 || typeof height !== 'number' || !Number.isFinite(height) || height <= 0) {
+          problems.push({ kind: 'malformed', detail: `searchCollapse.${panelId}` })
+        } else entries.push([panelId, { restoreHeight: height }])
+      }
+      if (entries.length) state.searchCollapse = Object.fromEntries(entries)
+    }
+  }
   return problems.length ? { status: 'invalid', problems } : { status: 'valid', state }
 }
 
@@ -171,7 +196,9 @@ export function parseRestorationState(value: unknown): RestorationRead {
  *   full screen, the focus view's size if the panel is focused; under focus
  *   view, the ordinary size. Never clamped;
  * - focus entries only for panels whose focus view resizes them, and only
- *   while that focus view is on.
+ *   while that focus view is on;
+ * - search-collapse entries only for Music panels, with a height the panel
+ *   could be given back (at least its ordinary minimum).
  */
 export function checkRestorationState(state: PresentationRestorationState, panels: readonly RestorablePanel[]): RestorationProblem[] {
   const byId = new Map(panels.map((panel) => [panel.panelId, panel]))
@@ -192,6 +219,12 @@ export function checkRestorationState(state: PresentationRestorationState, panel
     const issue = checkRestoreRect(panel.type, false, entry.restore)
     if (issue) problems.push({ kind: 'invalid-rect', panelId, detail: issue })
   }
+  for (const [panelId, entry] of Object.entries(state.searchCollapse ?? {})) {
+    const panel = byId.get(panelId)
+    if (!panel) { problems.push({ kind: 'stale', panelId }); continue }
+    if (panel.type !== 'spotify') { problems.push({ kind: 'search-collapse-not-music', panelId }); continue }
+    if (entry.restoreHeight < getPanelMinimumSize(panel.type, false).h) problems.push({ kind: 'invalid-rect', panelId, detail: 'below-minimum' })
+  }
   return problems
 }
 
@@ -204,14 +237,17 @@ export function checkRestorationState(state: PresentationRestorationState, panel
  * the panel itself (presentationPublication.ts, arrangement mode).
  */
 function checkRestoreRect(type: PanelType, focusView: boolean, rect: RestoreRect): string | null {
-  return checkPanelGeometry(type, focusView, rect)
+  // A remembered rectangle is one the panel had: for Music, possibly a height
+  // the app fitted to its player.
+  return checkPanelGeometry(type, focusView, rect, { allowFittedHeight: true })
 }
 
-/** The canonical form: no empty `focus`, nothing else. Equal states have equal canonical forms. */
+/** The canonical form: no empty `focus` or `searchCollapse`, nothing else. Equal states have equal canonical forms. */
 export function normaliseRestorationState(state: PresentationRestorationState): PresentationRestorationState {
   const next: PresentationRestorationState = {}
   if (state.fullScreen) next.fullScreen = state.fullScreen
   if (state.focus && Object.keys(state.focus).length) next.focus = state.focus
+  if (state.searchCollapse && Object.keys(state.searchCollapse).length) next.searchCollapse = state.searchCollapse
   return next
 }
 
@@ -233,6 +269,8 @@ export function withoutPanels(state: PresentationRestorationState, panelIds: Ite
   if (state.fullScreen && !gone.has(state.fullScreen.panelId)) next.fullScreen = state.fullScreen
   const focus = Object.fromEntries(Object.entries(state.focus ?? {}).filter(([panelId]) => !gone.has(panelId)))
   if (Object.keys(focus).length) next.focus = focus
+  const searchCollapse = Object.fromEntries(Object.entries(state.searchCollapse ?? {}).filter(([panelId]) => !gone.has(panelId)))
+  if (Object.keys(searchCollapse).length) next.searchCollapse = searchCollapse
   return next
 }
 
@@ -244,7 +282,7 @@ export function withoutPanels(state: PresentationRestorationState, panelIds: Ite
  */
 export function withoutStaleEntries(state: PresentationRestorationState, panels: readonly RestorablePanel[]): PresentationRestorationState {
   const present = new Set(panels.map((panel) => panel.panelId))
-  const stale = [state.fullScreen?.panelId, ...Object.keys(state.focus ?? {})].filter((id): id is string => !!id && !present.has(id))
+  const stale = [state.fullScreen?.panelId, ...Object.keys(state.focus ?? {}), ...Object.keys(state.searchCollapse ?? {})].filter((id): id is string => !!id && !present.has(id))
   return withoutPanels(state, stale)
 }
 
@@ -277,6 +315,40 @@ export function enterFocusView(state: PresentationRestorationState, panel: Resto
   const next: PresentationRestorationState = { ...state, focus: { ...(state.focus ?? {}), [panel.panelId]: { restore: fromFullScreen ?? rectOf(panel) } } }
   if (fromFullScreen) delete next.fullScreen
   return { status: 'ok', state: normaliseRestorationState(next), focusView: true }
+}
+
+/**
+ * Putting a Music panel's search away. The height remembered is the one the
+ * panel has with the search showing: its own height, or, under full screen,
+ * the height of the rectangle full screen gives back. Not offered in a
+ * resizing focus view, where focus already hides the search.
+ */
+export function enterSearchCollapse(state: PresentationRestorationState, panel: RestorablePanel): { status: 'ok'; state: PresentationRestorationState } | { status: 'already-active' } | { status: 'not-applicable' } {
+  if (panel.type !== 'spotify' || (panel.focusView && focusViewResizes(panel.type))) return { status: 'not-applicable' }
+  if (state.searchCollapse?.[panel.panelId]) return { status: 'already-active' }
+  const restoreHeight = state.fullScreen?.panelId === panel.panelId ? state.fullScreen.restore.h : panel.h
+  return { status: 'ok', state: normaliseRestorationState({ ...state, searchCollapse: { ...(state.searchCollapse ?? {}), [panel.panelId]: { restoreHeight } } }) }
+}
+
+/**
+ * Showing a Music panel's search again: the panel gets back the larger of
+ * the height it has now and the height it had with the search (a panel made
+ * taller meanwhile keeps what it was given). Under full screen, the full
+ * screen rectangle stays and the rectangle it gives back gets that height
+ * instead. Not offered while a resizing focus view hides the search.
+ */
+export function resolveSearchShow(state: PresentationRestorationState, panel: RestorablePanel): { status: 'resolved'; rect: RestoreRect; state: PresentationRestorationState } | { status: 'not-active' } | { status: 'focus-on-top' } {
+  const entry = state.searchCollapse?.[panel.panelId]
+  if (!entry) return { status: 'not-active' }
+  const remaining = { ...(state.searchCollapse ?? {}) }
+  delete remaining[panel.panelId]
+  const withoutEntry: PresentationRestorationState = { ...state, searchCollapse: remaining }
+  if (state.fullScreen?.panelId === panel.panelId) {
+    const restore = state.fullScreen.restore
+    return { status: 'resolved', rect: rectOf(panel), state: normaliseRestorationState({ ...withoutEntry, fullScreen: { panelId: panel.panelId, restore: { ...restore, h: Math.max(restore.h, entry.restoreHeight) } } }) }
+  }
+  if (panel.focusView && focusViewResizes(panel.type)) return { status: 'focus-on-top' }
+  return { status: 'resolved', rect: { ...rectOf(panel), h: Math.max(panel.h, entry.restoreHeight) }, state: normaliseRestorationState(withoutEntry) }
 }
 
 // ---------------------------------------------------------------- resolution
@@ -315,12 +387,13 @@ export function resolveFocusExit(state: PresentationRestorationState, panel: Res
 }
 
 /**
- * The panel's ordinary rectangle under any temporary treatment: full screen
- * is undone first (it is always on top), then a resizing focus view. A
- * focus view that does not resize leaves the rectangle as it is and is kept.
- * This is what a layout change would start from.
+ * The panel's rectangle under full screen and focus view: full screen is
+ * undone first (it is always on top), then a resizing focus view. A focus
+ * view that does not resize leaves the rectangle as it is and is kept. A
+ * collapsed Music search, below both, stays as it is: this is what leaving
+ * focus view gives back.
  */
-export function resolveOrdinaryGeometry(state: PresentationRestorationState, panel: RestorablePanel): RestorationResolution {
+export function resolvePresentationExit(state: PresentationRestorationState, panel: RestorablePanel): RestorationResolution {
   let rect = rectOf(panel)
   let next = normaliseRestorationState(state)
   let changed = false
@@ -337,6 +410,34 @@ export function resolveOrdinaryGeometry(state: PresentationRestorationState, pan
     return { status: 'resolved', rect: entry.restore, focusView: false, state: withoutFocusEntry(next, panel.panelId) }
   }
   return changed ? { status: 'resolved', rect, focusView: panel.focusView, state: next } : { status: 'not-active' }
+}
+
+/**
+ * The panel's ordinary rectangle under every temporary treatment: full
+ * screen, then focus view, then a collapsed Music search, whose height comes
+ * back by the same rule as showing the search (the larger of the two). This
+ * is what a layout change would start from. Missing memory is reported, never
+ * invented.
+ */
+export function resolveOrdinaryGeometry(state: PresentationRestorationState, panel: RestorablePanel): RestorationResolution {
+  const above = resolvePresentationExit(state, panel)
+  if (above.status === 'missing' || above.status === 'full-screen-on-top') return above
+  const rect = above.status === 'resolved' ? above.rect : rectOf(panel)
+  const next = above.status === 'resolved' ? above.state : normaliseRestorationState(state)
+  const focusView = above.status === 'resolved' ? above.focusView : panel.focusView
+  const entry = next.searchCollapse?.[panel.panelId]
+  if (!entry) return above
+  const remaining = { ...(next.searchCollapse ?? {}) }
+  delete remaining[panel.panelId]
+  return { status: 'resolved', rect: { ...rect, h: Math.max(rect.h, entry.restoreHeight) }, focusView, state: normaliseRestorationState({ ...next, searchCollapse: remaining }) }
+}
+
+/** The Music panels whose search is put away, as the authoritative records say. */
+export function getSearchCollapsedPanelIds(editor: Editor): ReadonlySet<string> {
+  const read = readPresentationRestoration(editor)
+  if (read.status !== 'valid' || !read.state.searchCollapse) return new Set()
+  const present = new Set(readRestorablePanels(editor).filter((panel) => panel.type === 'spotify').map((panel) => panel.panelId))
+  return new Set(Object.keys(read.state.searchCollapse).filter((panelId) => present.has(panelId)))
 }
 
 function withoutFocusEntry(state: PresentationRestorationState, panelId: string): PresentationRestorationState {

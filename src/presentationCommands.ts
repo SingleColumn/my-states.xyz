@@ -1,16 +1,18 @@
 import type { Editor, IndexKey, JsonValue, TLShapeId } from 'tldraw'
 import { getCanonicalPanelLayout, getPanelFocusViewSize } from './panelLayout'
 import { getDefaultPanelSize } from './panelGeometry'
-import type { PanelShape } from './panelShapeSchema'
+import type { PanelShape, PanelShapeProps } from './panelShapeSchema'
 import { isPanelShape } from './panelStore'
 import type { PrepareOptions, PresentationChange } from './presentationPublication'
 import {
   enterFocusView,
   enterFullScreen,
+  enterSearchCollapse,
   focusViewResizes,
   readPresentationRestoration,
   resolveFullScreenExit,
-  resolveOrdinaryGeometry,
+  resolvePresentationExit,
+  resolveSearchShow,
   restorablePanelFromShape,
   restorationMetaValue,
   withoutPanels,
@@ -194,7 +196,8 @@ export function planFocusToggle(inputs: CommandInputs, panelId: string, viewport
     }
   }
 
-  const ordinary = resolveOrdinaryGeometry(state, target)
+  // Full screen and focus view are left; a collapsed search below them stays.
+  const ordinary = resolvePresentationExit(state, target)
   if (ordinary.status === 'resolved') {
     return { status: 'ready', name: 'leave focus view', changes: [{ ...rectChange(panelId, ordinary.rect), focusView: false }], meta: meta(ordinary.state), options: { mode: 'presentation' } }
   }
@@ -273,4 +276,97 @@ export function planShow(inputs: CommandInputs, panelId: string): CommandPlan {
   if (!panel.onPage) return refused('nested')
   if (inputs.facts.status !== 'valid') return refused('invalid-restoration-state')
   return { status: 'ready', name: 'show panel', changes: [{ panelId, visible: true, index: panel.frontIndex }], meta: undefined, options: { mode: 'presentation' } }
+}
+
+/**
+ * Putting a Music panel's search away (D2). The change is the fact alone: the
+ * entry makes the search hidden, and remembers the height the panel has with
+ * the search. Fitting the panel to what is left is measured once the panel
+ * has been drawn without the search, and joins this same step
+ * (App.tsx, runMeasuredCommand). The caller decides whether the search can be
+ * put away at all (music must be chosen; see musicPanelView.ts).
+ */
+export function planHideSearch(inputs: CommandInputs, panelId: string): CommandPlan {
+  const target = eligiblePanel(inputs, panelId)
+  if (typeof target === 'string') return refused(target)
+  const state = startingFacts(inputs)
+  if (!state) return refused('invalid-restoration-state')
+  const entered = enterSearchCollapse(state, target)
+  if (entered.status === 'not-applicable') return refused('not-applicable')
+  // Already put away: nothing to change, and no undo step.
+  const next = entered.status === 'ok' ? entered.state : state
+  return { status: 'ready', name: 'hide search', changes: [], meta: meta(next), options: { mode: 'presentation' } }
+}
+
+/**
+ * Showing a Music panel's search again (D2, D5, D6): the panel, or under full
+ * screen the rectangle full screen gives back, gets the larger of its height
+ * and the height it had with the search; the entry goes. One step. Refused
+ * while focus view hides the search (no control is offered there).
+ */
+export function planShowSearch(inputs: CommandInputs, panelId: string): CommandPlan {
+  const target = eligiblePanel(inputs, panelId)
+  if (typeof target === 'string') return refused(target)
+  const state = startingFacts(inputs)
+  if (!state) return refused('invalid-restoration-state')
+  const shown = resolveSearchShow(state, target)
+  if (shown.status !== 'resolved') return refused('not-applicable')
+  const changes: PresentationChange[] = shown.rect.h === target.h ? [] : [{ panelId, h: shown.rect.h }]
+  return { status: 'ready', name: 'show search', changes, meta: meta(shown.state), options: { mode: 'presentation' } }
+}
+
+/**
+ * The height a Music panel was measured to need, after a command that
+ * changed what it shows (focus view, putting the search away). Published as
+ * part of that command's step; see App.tsx runMeasuredCommand.
+ */
+export function planFittedHeight(inputs: CommandInputs, panelId: string, h: number): CommandPlan {
+  const target = eligiblePanel(inputs, panelId)
+  if (typeof target === 'string') return refused(target)
+  if (inputs.facts.status !== 'valid') return refused('invalid-restoration-state')
+  return { status: 'ready', name: 'fit panel', changes: target.h === h ? [] : [{ panelId, h }], meta: undefined, options: { mode: 'presentation' } }
+}
+
+/**
+ * A new panel starts short and grows to its ordinary height when it is first
+ * used (D8): a meaningful change of its own, so an undo step. Only a panel
+ * still exactly at its starting height, not in focus view, is grown, keeping
+ * its top edge. Called for a genuine new event (the first letters typed),
+ * never because a panel in use happens to be short: undoing the growth must
+ * not bring it straight back.
+ */
+export function planStartingExpansion(inputs: CommandInputs, panelId: string, startingHeight: number, defaultHeight: number): CommandPlan {
+  const target = eligiblePanel(inputs, panelId)
+  if (typeof target === 'string') return refused(target)
+  if (inputs.facts.status !== 'valid') return refused('invalid-restoration-state')
+  if (target.focusView || target.h !== startingHeight) return refused('not-applicable')
+  return { status: 'ready', name: 'expand panel', changes: [{ panelId, h: defaultHeight }], meta: undefined, options: { mode: 'presentation' } }
+}
+
+/**
+ * Clearing a Music panel's music. With no music the search is always shown,
+ * so a collapsed search ends in the same step: the entry goes and the panel
+ * gets the height it had with the search (the show-search rule), under full
+ * screen on the rectangle full screen gives back. Without a collapsed
+ * search, only the configuration changes.
+ */
+export function planClearMusic(inputs: CommandInputs, panelId: string, panel: PanelShapeProps['panel']): CommandPlan {
+  const target = eligiblePanel(inputs, panelId)
+  if (typeof target === 'string') return refused(target)
+  const state = startingFacts(inputs)
+  if (!state) return refused('invalid-restoration-state')
+  const shown = resolveSearchShow(state, target)
+  if (shown.status === 'resolved') {
+    return { status: 'ready', name: 'remove music', changes: [{ panelId, panel, ...(shown.rect.h === target.h ? {} : { h: shown.rect.h }) }], meta: meta(shown.state), options: { mode: 'presentation' } }
+  }
+  // Focus view on top: its own rectangle is left alone; the entry goes with the music.
+  const without = withoutSearchCollapse(state, panelId)
+  return { status: 'ready', name: 'remove music', changes: [{ panelId, panel }], meta: meta(without), options: { mode: 'presentation' } }
+}
+
+function withoutSearchCollapse(state: PresentationRestorationState, panelId: string): PresentationRestorationState {
+  if (!state.searchCollapse?.[panelId]) return state
+  const remaining = { ...state.searchCollapse }
+  delete remaining[panelId]
+  return { ...state, searchCollapse: remaining }
 }

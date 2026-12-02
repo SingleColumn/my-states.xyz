@@ -401,9 +401,12 @@ function Windows({ outer, zoom, hostId, windows }: { outer: PanelCommands; zoom:
   const commands: PanelCommands = {
     ...outer,
     menuLayer,
-    // A window here has its own size, not the canvas shape's; changing the
-    // shape's height would resize something nobody can see.
-    setPanelHeight: undefined,
+    // A window here has its own size, not the canvas shape's; measuring the
+    // window, or reporting what it needs, would resize a canvas shape nobody
+    // can see. Putting the search away here still changes the canvas facts
+    // (one board, one search state); it is the canvas copy that is fitted.
+    registerFitMeasurer: undefined,
+    reportPanelFit: undefined,
     // The page reports itself as full screen so the Writing panel shows its
     // page treatment (paper width, zoom, toolbar toggle); nothing is resized.
     isPanelFullScreen: (panelId) => panelId === hostId,

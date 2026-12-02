@@ -30,6 +30,13 @@ export interface PanelDefinition<Type extends PanelType> {
   minimumSize: { w: number; h: number }
   /** The size focus view shrinks to. Null keeps the size the panel has. */
   focusViewSize: { w: number; h: number } | null
+  /**
+   * The app fits this panel's height to what it shows (Music, to its player,
+   * in focus view and with the search put away). Such a height depends on the
+   * canvas zoom and can be below the minimum a person may resize it to, so
+   * the minimum height applies to resizing by hand only. Optional: false.
+   */
+  heightFittedToContent?: boolean
   createConfig(): PanelConfigs[Type]
   /** tldraw validates every write to the shape against this. */
   configValidator: T.Validator<PanelConfigs[Type]>
@@ -194,6 +201,7 @@ const spotify: PanelDefinition<'spotify'> = {
   // Wide enough for Spotify's own player, whose controls are cut off when the
   // panel is narrow, and short enough for the player's 80px and little else.
   focusViewSize: { w: 520, h: 210 },
+  heightFittedToContent: true,
   createConfig: () => ({ playlist: { ...defaultSpotifyPlaylistReference } }),
   configValidator: spotifyConfigValidator,
   normalizeConfig: (value) => {

@@ -21,6 +21,15 @@ export interface AppChromeRect {
   left: number
   width: number
   height: number
+  /**
+   * Its height as it is laid out across the top of a full-screen panel. The
+   * floating toolbar loses only its top border and margin when it goes flush
+   * (full-screen.css), so this is the height less the top border it has now;
+   * when it is already flush that border is 0. One rule for every full-screen
+   * calculation, so a panel is not laid out at one height and then refitted
+   * at another once the toolbar has moved.
+   */
+  flushHeight: number
 }
 
 interface AppChromeProps {
@@ -143,7 +152,8 @@ export function AppChrome({
       const root = element.closest<HTMLElement>('.app-root')
       root?.style.setProperty('--app-chrome-height', `${rect.height}px`)
       root?.style.setProperty('--app-board-text-left', `${boardTextLeft(element)}px`)
-      onMeasure({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height })
+      const topBorder = Number.parseFloat(getComputedStyle(element).borderTopWidth) || 0
+      onMeasure({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width, height: rect.height, flushHeight: rect.height - topBorder })
     }
     measure()
     window.addEventListener('resize', measure)
