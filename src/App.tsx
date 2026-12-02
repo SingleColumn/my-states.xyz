@@ -1,7 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { usePostHog } from '@posthog/react'
-import { atom, createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, react, Tldraw, TLShape, getSnapshot, loadSnapshot, useValue, type TLUiOverrides } from 'tldraw'
+import { atom, createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, react, Tldraw, TLShape, getSnapshot, loadSnapshot, useValue, type TLStoreSnapshot, type TLUiOverrides } from 'tldraw'
 import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
@@ -18,8 +18,11 @@ import { PanelCommandsProvider } from './PanelHeader'
 import { isTextInputTarget } from './panelSurface'
 import { debounce } from './utils'
 import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
-import { createUnsavedCanvasTracker, diffChangesBoard, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
-import { CANVAS_PAUSED_MESSAGE, canChangeCanvas, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
+import { createUnsavedCanvasTracker, diffChangesBoard, diffChangesPresentation, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
+import { captureLocalPresentationRecovery, validateRecoveryForPanels, type LocalPresentationRecovery, type PanelProvenance } from './presentationRecovery'
+import { storedRecoveryOf } from './storage'
+import { forgetFullScreen } from './fullScreenMemory'
+import { CANVAS_PAUSED_MESSAGE, NEWER_VERSION_HOLD_MESSAGE, canChangeCanvas, canvasPausedMessage, enterUnsafeCanvasMode, getCompatibilityHold, setCompatibilityHold, canSaveCanvas, getCanvasSafety, installCanvasSafetyGuard, subscribeCanvasSafety } from './canvasSafety'
 import { isPresentationWriteInProgress, preparePresentation, publishPresentation, type PreparedPresentation, type PresentationRuntime } from './presentationPublication'
 import * as restoration from './presentationRestoration'
 import { useActiveFullScreenPanelId } from './presentationRestoration'
@@ -44,7 +47,7 @@ import './spike/spike.css'
 // SPIKE: hides the canvas layer while Editor mode is on at load; spikeState.set keeps it in step afterwards.
 if (isSpikeS1On) document.documentElement.setAttribute('data-spike-s1', '')
 import { ThemeCredit } from './ThemeCredit'
-import type { Board, PanelType } from './types'
+import type { Board, CanvasCamera, PanelType } from './types'
 
 const shapeUtils = [PanelShapeUtil]
 
@@ -54,9 +57,15 @@ const PRESENTATION_CONTAINED_MESSAGE = 'That change could not be applied, so you
 
 // Shown when this browser would not keep which panel is full screen. The
 // panel stays as it is now; only a reload may not bring the full screen back.
-const FULL_SCREEN_MEMORY_FAILED_MESSAGE = 'This browser did not keep the full-screen setting, so after a reload the panel may not open full screen. Your board is not affected.'
+/** Which music a Music panel holds: what a pending playlist link must not overtake. Artwork and names are not part of it. */
+function musicIdentity(shape: PanelShape): string {
+  const config = shape.props.panel.config as { track?: { uri?: string | null } | null; playlist?: { uri?: string | null; id?: string | null } | null }
+  return `${config.track?.uri ?? ''}|${config.playlist?.uri ?? config.playlist?.id ?? ''}`
+}
+
+const BOARD_LOAD_FAILED_MESSAGE = 'This board could not be opened. Reload the page to carry on with the board you had open, as it was last saved. Your writing is not affected.'
+const RECOVERY_DEGRADED_MESSAGE = 'Some of this board\'s full-screen, focus view or search settings could not be restored. Your board is not affected; use "Restore panel to default size" or "Reset panel layout" if a panel looks wrong.'
 // A removal that failed leaves the old setting behind, so the risk is the other way round.
-const FULL_SCREEN_MEMORY_NOT_CLEARED_MESSAGE = 'This browser did not clear the full-screen setting, so after a reload the panel may open full screen again. Your board is not affected; use "Restore previous panel size" if it does.'
 
 /**
  * What a person is told when a panel command is not carried out, for the
@@ -139,6 +148,13 @@ function AppContent() {
   // Stops this board's browser full-screen memory projection (see
   // presentationRestoration.ts). Stopped before another board is loaded.
   const stopFullScreenProjectionRef = useRef<(() => void) | null>(null)
+  // Boards still waiting for their first combined save after migrating from
+  // the browser's old full-screen memory have that memory removed once such
+  // a save has committed. (A board whose recovery was written by a newer
+  // version is not saved at all while it is open: see the compatibility
+  // hold in canvasSafety.ts.)
+  const legacyCleanupRef = useRef(new Set<string>())
+  const migrationSaveOnMountRef = useRef(false)
   // The presentation commands as myStates.dispatch reaches them; set below.
   const apiPresentationRef = useRef<ApiPresentationCommands | null>(null)
   // The panel commands themselves, for the development-only test hook: a
@@ -182,6 +198,8 @@ function AppContent() {
   slideshowRef.current = appState.slideshow
   const momentView = useMomentViewMode(editorRef, slideshowRef)
   const { boardCamera } = momentView
+  const boardCameraRef = useRef(boardCamera)
+  boardCameraRef.current = boardCamera
 
   useEffect(() => {
     boardsRef.current = boards
@@ -215,15 +233,18 @@ function AppContent() {
    * into the undo history, and whatever history there was is cleared: it
    * could only refer to shapes of another board.
    */
-  const restoreCanvas = useCallback((editor: Editor, board: Board) => {
-    if (canvasBoardIdRef.current === board.id) return
+  // True when the board is on the canvas (now or already); false when it
+  // could not be put there. A board switch (boardState.ts loadBoard) commits
+  // the incoming board as the active one only on true.
+  const restoreCanvas = useCallback((editor: Editor, board: Board): boolean => {
+    if (canvasBoardIdRef.current === board.id) return true
     // Preflight in a detached store before the editor transaction. On
     // failure the old canvas and stored source remain intact.
     try {
       prepareCanvasRestore(editor.store, board)
     } catch (error) {
       setCallbackStatus(error instanceof Error ? error.message : 'Could not open this board. Its original data has been kept.')
-      return
+      return false
     }
     // The outgoing board's projection stops before anything is loaded:
     // loading wipes the page state before canvasBoardIdRef moves on, and a
@@ -233,17 +254,42 @@ function AppContent() {
     // What the outgoing board's panels were measured to need, and fitted to,
     // belongs to that board and that camera; each panel reports afresh.
     fitTargetsRef.current.clear()
+    const stored = storedRecoveryOf(board)
+    let degraded = false
+    let migrate = false
+    // A hold belongs to the board it was set for: released before another
+    // board is loaded (and after the preflight above, so a refused switch
+    // leaves the outgoing board held as it was).
+    setCompatibilityHold(editor, null)
     restoringCanvasRef.current = true
     try {
       withRestoreWriteAccess(editor, () => editor.run(() => {
         loadSnapshot(editor.store, board.document)
-        // A board left with a panel expanded opens with it expanded. The
-        // geometry came back with the document; what did not is that it is
-        // a full-screen one and where it goes back to, which this browser
-        // remembers. Written as part of opening the board, before the
-        // history starts, so it is never an undo step. Memory that does not
-        // fit the board (a deleted panel, an unfit rectangle) is not used.
-        restoration.initialiseRestorationState(editor, restoration.readHydratedRestorationState(board.id, restoration.readRestorablePanels(editor)).state)
+        // The board's temporary presentation comes back with it: the facts
+        // and which sizes were set by hand, saved with this very document
+        // (presentationRecovery.ts), checked against it, and written as part
+        // of opening the board, before the history starts, so never an undo
+        // step. A board saved before Step 5 has none: the browser's old
+        // full-screen memory is read once instead (migration), and never
+        // again once the board carries its own -- even an empty one.
+        const panels = restoration.readRestorablePanels(editor)
+        if (stored.status === 'valid') {
+          const hydrated = validateRecoveryForPanels(stored.recovery, panels)
+          restoration.initialiseRestorationState(editor, hydrated.facts)
+          reassociateHandSizes(editor, hydrated.provenance)
+          degraded = hydrated.dropped.length > 0 || hydrated.unreadable
+        } else if (stored.status === 'absent') {
+          restoration.initialiseRestorationState(editor, restoration.readHydratedRestorationState(board.id, panels).state)
+          migrate = true
+        } else {
+          // Malformed: nothing to restore from; the board opens as it was
+          // saved and the person is told. Unsupported (a newer version's):
+          // nothing restored either, and the board is held below so that no
+          // save can pair a changed document with facts this version cannot
+          // read. Neither falls back to the browser's old memory.
+          restoration.initialiseRestorationState(editor, {})
+          degraded = stored.status === 'malformed'
+        }
         editor.selectNone()
         setSelectedPanelId(null)
         if (board.camera) editor.setCamera(board.camera)
@@ -253,23 +299,43 @@ function AppContent() {
       canvasBoardIdRef.current = board.id
       // What was just loaded is what is stored.
       unsavedCanvasRef.current?.markSaved()
+    } catch {
+      // Anything thrown while the board is being put on the canvas is thrown
+      // inside editor.run, and tldraw treats that as fatal: its history
+      // batch marks the store as possibly corrupted and crashes the editor
+      // (its own error screen), even though the transaction itself is rolled
+      // back. So no board is trusted on this canvas any more: it stops, and
+      // nothing more of it is saved -- not even by the editor's own teardown
+      // -- until the page is reloaded (canvasSafety.ts). The outgoing board
+      // stays the active one (boardState.ts loadBoard), so the reload opens
+      // it as it was last saved. Nothing is reconstructed. (A board that
+      // cannot be read at all is refused earlier, by the preflight, with
+      // nothing changed.)
+      enterUnsafeCanvasMode(editor, 'board-load-failed', true)
+      setCallbackStatus(BOARD_LOAD_FAILED_MESSAGE)
+      return false
     } finally {
       restoringCanvasRef.current = false
     }
-    // From here on this browser's memory follows the board's facts. It
-    // starts by writing what it finds: the same memory, or none if what was
-    // remembered could not be used.
-    stopFullScreenProjectionRef.current = restoration.startFullScreenMemoryProjection(editor, board.id, {
-      currentBoardId: () => canvasBoardIdRef.current,
-      isBoardLoading: () => restoringCanvasRef.current,
-      onWriteFailed: (failure) => setCallbackStatus(failure.kind === 'forget' ? FULL_SCREEN_MEMORY_NOT_CLEARED_MESSAGE : FULL_SCREEN_MEMORY_FAILED_MESSAGE),
-    })
+    if (migrate) legacyCleanupRef.current.add(board.id)
+    if (stored.status === 'unsupported-version') {
+      setCompatibilityHold(editor, board.id)
+      setCallbackStatus(NEWER_VERSION_HOLD_MESSAGE)
+    } else if (degraded) setCallbackStatus(RECOVERY_DEGRADED_MESSAGE)
+    // A board opened from the old memory is saved once in the new form, so
+    // it is migrated without waiting for an edit. The old memory goes only
+    // when that save has committed (saveNow, legacyCleanupRef).
+    if (migrate) {
+      if (persistCanvasRef.current) persistCanvasRef.current()
+      else migrationSaveOnMountRef.current = true
+    }
     // The panel is laid out again for this window, which may not be the
     // size of the one it was expanded in: the refit effect below does that.
     // Through the ref, not the value: the panels state is rebuilt whenever a
     // shape changes, and a restore changes every shape. Depending on it here
     // would make the restore re-run itself.
     panelsRef.current.markRestored(board.id)
+    return true
   }, [])
 
   const handleMount = useCallback((editor: Editor) => {
@@ -295,13 +361,25 @@ function AppContent() {
       // not written over the last good save. See canvasSafety.ts.
       if (!canSaveCanvas()) return
       saveActivity.writes += 1
-      boardsRef.current.updateDocument(boardId, getSnapshot(editor.store).document, boardCamera() ?? editor.getCamera())
+      // Document, camera and presentation recovery from this one moment, in
+      // one queued write (one record put). "Saved" below means captured and
+      // queued; the commit is reported through onCommitted.
+      const capture = captureBoardSave(editor)
+      boardsRef.current.updateDocument(boardId, capture.document, capture.camera, capture.localPresentation, () => {
+        // Committed: the board now carries its own recovery, so the browser's
+        // old full-screen memory has no authority left and can go.
+        if (capture.localPresentation && legacyCleanupRef.current.delete(boardId)) forgetFullScreen(boardId)
+      })
       unsavedCanvas.markSaved()
     }
     const unsavedCanvas = createUnsavedCanvasTracker(editor.store)
     unsavedCanvasRef.current = unsavedCanvas
     const persist = debounce(saveNow, 300)
     persistCanvasRef.current = persist
+    if (migrationSaveOnMountRef.current) {
+      migrationSaveOnMountRef.current = false
+      persist()
+    }
     // A flush takes a fresh snapshot rather than only firing a pending save:
     // tldraw delivers store changes on the next animation frame, and a hidden
     // tab has no frames, so a change made just before the tab was hidden may
@@ -317,7 +395,9 @@ function AppContent() {
     })
     const unregisterCanvasRestore = boards.registerCanvasRestore((board) => {
       prepareCanvasRestore(editor.store, board)
-      return () => restoreCanvas(editor, board)
+      return () => {
+        if (!restoreCanvas(editor, board)) throw new Error(BOARD_LOAD_FAILED_MESSAGE)
+      }
     })
     const blockInputWhileSaving = (event: Event) => {
       if (!boardsRef.current.isOperationPending()) return
@@ -341,7 +421,10 @@ function AppContent() {
     const removeStoreListener = editor.store.listen(({ changes }) => {
       if (restoringCanvasRef.current) return
       saveActivity.storeUpdates += 1
-      if (!diffChangesBoard(editor.store, changes)) return
+      // The presentation facts are saved with the board (Step 5): a change to
+      // them alone (search put away with no geometry change, its undo) is
+      // a change to save, like a change to the document.
+      if (!diffChangesBoard(editor.store, changes) && !diffChangesPresentation(changes)) return
       saveActivity.boardUpdates += 1
       persist()
     }, { source: 'all', scope: 'all' })
@@ -407,13 +490,14 @@ function AppContent() {
         const boardId = canvasBoardIdRef.current
         if (!unsavedCanvas.hasUnsavedChanges() || !boardId || restoringCanvasRef.current) return null
         // Taken now, while the board is known to be good; written only if
-        // the change that follows fails and board saving has to stop.
-        const document = getSnapshot(editor.store).document
-        const camera = boardCamera() ?? editor.getCamera()
+        // the change that follows fails and board saving has to stop. The
+        // document, camera and presentation recovery of this same moment:
+        // nothing is read again after a failure.
+        const capture = captureBoardSave(editor)
         return () => {
           persist.cancel()
           saveActivity.writes += 1
-          boardsRef.current.updateDocument(boardId, document, camera)
+          boardsRef.current.updateDocument(boardId, capture.document, capture.camera, capture.localPresentation)
         }
       },
       reconcileDerivedState: () => syncSelectedPanel(),
@@ -442,6 +526,14 @@ function AppContent() {
       if (isPresentationWriteInProgress() || restoringCanvasRef.current) return
       const resized = next.props.h !== (previous as PanelShape).props.h || next.props.w !== (previous as PanelShape).props.w
       if (resized || handSizedRef.current.has(previous)) handSizedRef.current.add(next)
+    })
+    // A playlist link still waiting for Spotify is overtaken when the Music
+    // panel's music changes by any route -- a choice, clearing, undo, redo --
+    // seen here as the record changes, before any later answer can land.
+    // Geometry, presentation and artwork changes are not a change of music.
+    const removeMusicIdentityWatch = editor.sideEffects.registerAfterChangeHandler('shape', (previous, next) => {
+      if (!isPanelShape(next) || next.props.panel.type !== 'spotify' || !isPanelShape(previous)) return
+      if (musicIdentity(previous as PanelShape) !== musicIdentity(next as PanelShape)) appStateRef.current.spotify.invalidatePendingSelection()
     })
     // A fitted Music panel whose height history has put back from another
     // zoom is fitted again to the player as it is now (category C).
@@ -488,6 +580,7 @@ function AppContent() {
       stopFullScreenMaintenance()
       stopFitMaintenance()
       removeHandSizeTracker()
+      removeMusicIdentityWatch()
       maintenanceContextRef.current = null
       removeCanvasSafetyGuard()
       stopFullScreenProjectionRef.current?.()
@@ -518,6 +611,50 @@ function AppContent() {
       setSelectedPanelId(null)
     }
   }, [restoreCanvas, boards.activeBoard?.id, boards.registerCanvasFlush])
+
+  // The board's presentation recovery as it is now, with the document and
+  // camera of the same moment (Step 5). Provenance is read from the live
+  // record objects (handSizedRef): the current record, and the remembered
+  // rectangle objects in the facts. Plain copies only.
+  const captureBoardSave = useCallback((editor: Editor): { document: TLStoreSnapshot; camera: CanvasCamera; localPresentation: LocalPresentationRecovery } => {
+    const document = getSnapshot(editor.store).document
+    const camera = boardCameraRef.current?.() ?? editor.getCamera()
+    const hand = handSizedRef.current
+    const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
+    const provenance: Record<string, PanelProvenance> = {}
+    for (const shape of editor.getCurrentPageShapes()) {
+      if (!isPanelShape(shape) || shape.props.panel.type !== 'spotify') continue
+      const panelId = shape.props.panelId
+      const entry: PanelProvenance = {}
+      if (hand.has(shape)) entry.current = { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h, rotation: shape.rotation }
+      if (raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore && hand.has(raw.fullScreen.restore)) entry.fullScreenRestore = true
+      const focusRestore = raw?.focus?.[panelId]?.restore
+      if (focusRestore && hand.has(focusRestore)) entry.focusRestore = true
+      if (Object.keys(entry).length) provenance[panelId] = entry
+    }
+    const localPresentation = captureLocalPresentationRecovery(restoration.readPresentationRestoration(editor), restoration.readRestorablePanels(editor), provenance)
+    return { document, camera, localPresentation }
+  }, [])
+
+  // On opening a board: the captured provenance is attached to the record
+  // and rectangle objects just loaded, so maintenance treats sizes set by
+  // hand as such from the first moment. A current-size mark attaches only
+  // when the loaded record has exactly the captured rectangle: that check is
+  // what ties the mark to the state it was captured from.
+  const reassociateHandSizes = useCallback((editor: Editor, provenance: Record<string, PanelProvenance>) => {
+    const hand = handSizedRef.current
+    const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
+    for (const [panelId, entry] of Object.entries(provenance)) {
+      const shape = getPanelShape(editor, panelId)
+      if (!shape) continue
+      seenRecordsRef.current.add(shape)
+      const current = entry.current
+      if (current && current.x === shape.x && current.y === shape.y && current.w === shape.props.w && current.h === shape.props.h && current.rotation === shape.rotation) hand.add(shape)
+      if (entry.fullScreenRestore && raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore) hand.add(raw.fullScreen.restore)
+      const focusRestore = raw?.focus?.[panelId]?.restore
+      if (entry.focusRestore && focusRestore) hand.add(focusRestore)
+    }
+  }, [])
 
   // After a command: a Music record it wrote stays set by hand when it kept
   // the size of one that was (hide, show, stacking), or when it gave back a
@@ -554,7 +691,7 @@ function AppContent() {
   // its restoration facts (presentationPublication.ts). A refused command
   // changes nothing; the reason is shown when the person can act on it.
   const runPresentationCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan): PresentationCommandOutcome => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return { ok: false, reason: 'canvas-unsafe' } }
+    if (!canChangeCanvas()) { setCallbackStatus(canvasPausedMessage()); return { ok: false, reason: 'canvas-unsafe' } }
     const editor = editorRef.current
     const runtime = presentationRuntimeRef.current
     if (!editor || !runtime) return { ok: false, reason: 'not-ready' }
@@ -590,7 +727,7 @@ function AppContent() {
   // restoration facts stay as they are: while the panel is gone nothing reads
   // them, and undoing the deletion brings panel and facts back together.
   const deletePanel = useCallback((panelId: string) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
+    if (!canChangeCanvas()) { setCallbackStatus(canvasPausedMessage()); return }
     const editor = editorRef.current
     const shape = editor ? getPanelShape(editor, panelId) : undefined
     if (!editor || !shape) return
@@ -758,7 +895,7 @@ function AppContent() {
   ), [runPresentationCommand])
 
   const addPanel = useCallback((panelType: PanelType) => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
+    if (!canChangeCanvas()) { setCallbackStatus(canvasPausedMessage()); return }
     if (!editorRef.current) {
       setCallbackStatus('The canvas is not ready yet.')
       return
@@ -806,7 +943,7 @@ function AppContent() {
   // Same rule as the panel header's restore, but in place: the default size
   // where the panel stands, out of full screen and focus view, in one step.
   const resetSelectedPanel = useCallback(() => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
+    if (!canChangeCanvas()) { setCallbackStatus(canvasPausedMessage()); return }
     const editor = editorRef.current
     const selected = editor?.getSelectedShapes() ?? []
     if (!editor || selected.length !== 1 || !isPanelShape(selected[0])) {
@@ -819,21 +956,40 @@ function AppContent() {
   }, [runPresentationCommand])
 
   const resetPanelLayout = useCallback(() => {
-    if (!canChangeCanvas()) { setCallbackStatus(CANVAS_PAUSED_MESSAGE); return }
+    // A board held for a newer version (canvasSafety.ts) may be reset: that
+    // is the deliberate way to edit it here. Nothing else lifts the hold.
+    const held = getCompatibilityHold()
+    const continuing = held !== null && held === canvasBoardIdRef.current && getCanvasSafety().status === 'ok'
+    if (!canChangeCanvas() && !continuing) { setCallbackStatus(canvasPausedMessage()); return }
     const editor = editorRef.current
     if (!editor) {
       setCallbackStatus('The canvas is not ready yet.')
       return
     }
-    const confirmed = window.confirm('Reset panel layout? This puts every panel back to its original position and size, and brings back any hidden panels. Your Spotify, images, and notes are kept.')
+    const confirmed = window.confirm(continuing
+      ? 'Reset panel layout and edit this board here? Its full-screen, focus view and search settings from the newer version of my-states will be replaced: every panel goes back to its original position and size, and hidden panels come back. Your Spotify, images, and notes are kept.'
+      : 'Reset panel layout? This puts every panel back to its original position and size, and brings back any hidden panels. Your Spotify, images, and notes are kept.')
     if (!confirmed) return
 
     setCallbackStatus(null)
+    if (continuing) {
+      setCompatibilityHold(editor, null)
+      editor.updateInstanceState({ isReadonly: false })
+    }
     // Every panel back at its original size and place, upright, shown, out
     // of the focus view, nothing selected, every remembered size forgotten:
     // one step. The view then frames the panels (not an undo step).
     const outcome = runPresentationCommand((inputs) => planResetLayout(inputs))
-    if (!outcome.ok) return
+    if (!outcome.ok) {
+      // Not continued after all: held again, so nothing is saved and the
+      // stored board stays as the newer version left it.
+      if (continuing && canvasBoardIdRef.current === held) setCompatibilityHold(editor, held)
+      return
+    }
+    // Continued: saved at once with what this version writes, the reset
+    // board and its (empty) presentation facts in one record, even when the
+    // layout was already the original one and nothing on the canvas moved.
+    if (continuing) persistCanvasRef.current?.()
     setSelectedPanelId(null)
     fitBoundsInUsableViewport(editor, getPanelBounds(editor), chromeRectRef.current)
   }, [runPresentationCommand])

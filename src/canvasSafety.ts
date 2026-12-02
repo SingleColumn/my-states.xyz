@@ -27,6 +27,51 @@ export const CANVAS_PAUSED_MESSAGE = 'The canvas is paused after a problem arran
 const BOARD_CHANGE_PAUSED_MESSAGE = 'The canvas is paused after a problem arranging your panels. Reload the page before opening, adding or removing boards. Your writing is not affected.'
 
 let safety: CanvasSafety = { status: 'ok' }
+const listeners = new Set<() => void>()
+
+/**
+ * A board whose saved presentation was written by a newer version of the
+ * app (Stage 1, Step 5): this version cannot read it, and a save from here
+ * would pair a changed document with presentation facts that no longer
+ * describe it. So, while that board is open, its canvas is held as it was
+ * saved -- nothing on it changes and nothing of it is saved. Unlike the
+ * unsafe state above, nothing has gone wrong: the board can be looked at,
+ * exported, duplicated and left for another board, and writing carries on.
+ * "Reset panel layout" is the deliberate way to edit it here (App.tsx); it
+ * replaces what this version cannot read.
+ */
+let compatibilityHold: string | null = null
+
+/** What a refused request is told while a board is held for a newer version. */
+export const NEWER_VERSION_HOLD_MESSAGE = 'This board was last saved by a newer version of my-states, and this version cannot read all of its layout. To keep that layout safe, the canvas is not changed or saved here. You can still look at it, export it and write in your notes. To edit it here anyway, use "Reset panel layout".'
+
+/** The message for a request refused because the canvas cannot change now. */
+export function canvasPausedMessage(): string {
+  return safety.status === 'ok' && compatibilityHold !== null ? NEWER_VERSION_HOLD_MESSAGE : CANVAS_PAUSED_MESSAGE
+}
+
+/** The board held for a newer version, if any. */
+export function getCompatibilityHold(): string | null {
+  return compatibilityHold
+}
+
+/**
+ * Holds the open board (see compatibilityHold), or releases it (null).
+ * Released before another board is loaded and when the person resets the
+ * layout. Holding turns read-only on (the guard below keeps it on).
+ * Releasing leaves read-only as it is: a board operation in progress holds
+ * the canvas read-only as its input pause and lifts it itself; the reset
+ * that continues editing lifts it explicitly (App.tsx).
+ */
+export function setCompatibilityHold(editor: Editor | null, boardId: string | null) {
+  compatibilityHold = boardId
+  try {
+    if (boardId !== null) editor?.updateInstanceState({ isReadonly: true })
+  } catch {
+    // The guard still applies at the next change of the instance record.
+  }
+  for (const listener of listeners) listener()
+}
 
 /**
  * Opening, creating, deleting, duplicating or importing a board would put
@@ -37,7 +82,6 @@ let safety: CanvasSafety = { status: 'ok' }
 export function assertBoardsCanChange() {
   if (safety.status === 'unsafe') throw new Error(BOARD_CHANGE_PAUSED_MESSAGE)
 }
-const listeners = new Set<() => void>()
 
 export function getCanvasSafety(): CanvasSafety {
   return safety
@@ -48,13 +92,14 @@ export function subscribeCanvasSafety(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** False once the canvas has stopped accepting changes. */
+/** False once the canvas has stopped accepting changes, or while the open board is held for a newer version. */
 export function canChangeCanvas(): boolean {
-  return safety.status === 'ok'
+  return safety.status === 'ok' && compatibilityHold === null
 }
 
-/** Whether the board's document may be saved. */
+/** Whether the board's document may be saved. Never while it is held for a newer version. */
 export function canSaveCanvas(): boolean {
+  if (compatibilityHold !== null) return false
   return safety.status === 'ok' || !safety.persistenceSuspended
 }
 
@@ -86,12 +131,13 @@ export function enterUnsafeCanvasMode(editor: Editor | null, reason: string, per
  */
 export function installCanvasSafetyGuard(editor: Editor): () => void {
   return editor.sideEffects.registerBeforeChangeHandler('instance', (_previous, next) => (
-    safety.status === 'unsafe' && !next.isReadonly ? { ...next, isReadonly: true } : next
+    (safety.status === 'unsafe' || compatibilityHold !== null) && !next.isReadonly ? { ...next, isReadonly: true } : next
   ))
 }
 
 /** For tests only. */
 export function resetCanvasSafetyForTests() {
   safety = { status: 'ok' }
+  compatibilityHold = null
   for (const listener of listeners) listener()
 }

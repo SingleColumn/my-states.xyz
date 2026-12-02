@@ -87,7 +87,25 @@ const replay = (page: Page, action: 'undo' | 'redo' | { command: string; args: u
 const undo = (page: Page) => page.evaluate(() => { (window as any).__spike.editor.undo() })
 const redo = (page: Page) => page.evaluate(() => { (window as any).__spike.editor.redo() })
 const history = (page: Page) => page.evaluate(() => [(window as any).__spike.editor.getCanUndo(), (window as any).__spike.editor.getCanRedo()] as [boolean, boolean])
-const memory = (page: Page, boardId: string) => page.evaluate((b) => localStorage.getItem(`mic:full-screen:${b}`), boardId)
+/**
+ * The full-screen fact as the board has it saved (Step 5: in its own stored
+ * record, beside its document, not in the browser's old full-screen memory),
+ * in the shape that memory had, or null. Waits for the debounced save first.
+ */
+const savedFullScreen = async (page: Page, boardId: string) => {
+  await page.waitForTimeout(700)
+  return page.evaluate((b) => new Promise<string | null>((resolve) => {
+    const open = indexedDB.open('my-states')
+    open.onsuccess = () => {
+      const get = open.result.transaction('boards').objectStore('boards').get(b)
+      get.onsuccess = () => {
+        const fullScreen = get.result?.local?.presentationRecovery?.facts?.fullScreen
+        open.result.close()
+        resolve(fullScreen ? JSON.stringify({ panelId: fullScreen.panelId, restore: { panelId: fullScreen.panelId, ...fullScreen.restore } }) : null)
+      }
+    }
+  }), boardId)
+}
 /** Lets React effects (the full-screen refit) and observers run. */
 const settle = (page: Page) => page.waitForTimeout(400)
 /** A panel's shape on screen, whatever its rotation or parent. */
@@ -119,7 +137,7 @@ test('full screen from the panel menu: on, off, undo and redo carry geometry, fa
   expect(S.facts).toEqual({ fullScreen: { panelId: ids.notes, restore: { x: R.rect![0], y: R.rect![1], w: R.rect![2], h: R.rect![3], rotation: 0 } } })
   expect(S.active).toBe(ids.notes)
   await expect(page.locator('.is-full-screen')).toHaveCount(1)
-  expect(JSON.parse((await memory(page, ids.boardId))!).panelId).toBe(ids.notes)
+  expect(JSON.parse((await savedFullScreen(page, ids.boardId))!).panelId).toBe(ids.notes)
 
   await choosePanelMenuItem(await shapeLocator(page, ids.notes), 'Restore previous panel size')
   await settle(page)
@@ -127,13 +145,13 @@ test('full screen from the panel menu: on, off, undo and redo carry geometry, fa
   expect(back.rect).toEqual(R.rect)
   expect(back.facts).toEqual({})
   await expect(page.locator('.is-full-screen')).toHaveCount(0)
-  expect(await memory(page, ids.boardId)).toBeNull()
+  expect(await savedFullScreen(page, ids.boardId)).toBeNull()
 
   // Undo the exit: full screen and its remembered rectangle come back, and stay after effects run.
   expect(await replay(page, 'undo', { p: ids.notes })).toEqual({ p: S })
   await settle(page)
   expectSame({ p: await read(page, ids.notes) }, { p: S })
-  expect(JSON.parse((await memory(page, ids.boardId))!).panelId).toBe(ids.notes)
+  expect(JSON.parse((await savedFullScreen(page, ids.boardId))!).panelId).toBe(ids.notes)
   // Restore again after the undo: back to exactly R.
   await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
   expect((await read(page, ids.notes)).rect).toEqual(R.rect)
@@ -272,20 +290,22 @@ test('focus view and full screen together unwind in the right order, including l
   expect(await read(page, ids.music)).toMatchObject({ rect: R.rect, focusView: false, facts: {} })
 })
 
-test('a focused Music panel reopened without its remembered rectangle leaves focus view at its default size', async ({ page }) => {
+test('a focused Music panel reopened after a reload keeps its remembered rectangle (Step 5: facts saved with the board)', async ({ page }) => {
   const ids = await setUp(page)
+  const R = await read(page, ids.music)
   await command(page, 'togglePanelFocusView', ids.music); await settle(page)
   const F = await read(page, ids.music)
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(700)
   await page.reload(); await waitForCanvas(page); await settle(page)
   const reopened = await read(page, ids.music)
-  expect(reopened).toMatchObject({ focusView: true, facts: {} })
+  expect(reopened).toMatchObject({ rect: F.rect, focusView: true, facts: F.facts })
+  expect(await history(page)).toEqual([false, false])
   await choosePanelMenuItem(await shapeLocator(page, ids.music), 'Focus view')
   await settle(page)
-  // Default size (460x720) where it stood; the original rectangle is not claimed.
-  expect(await read(page, ids.music)).toMatchObject({ rect: [F.rect![0], F.rect![1], 460, 720], focusView: false, facts: {} })
+  // The exact rectangle from before focus view, as if no reload had happened.
+  expect(await read(page, ids.music)).toMatchObject({ rect: R.rect, focusView: false, facts: {} })
   await undo(page); await settle(page)
-  expect(await read(page, ids.music)).toMatchObject({ rect: reopened.rect, focusView: true, facts: {} })
+  expect(await read(page, ids.music)).toMatchObject({ rect: F.rect, focusView: true, facts: F.facts })
 })
 
 test('a rotated panel keeps its rotation through full screen, a reload, and back', async ({ page }) => {
@@ -296,7 +316,7 @@ test('a rotated panel keeps its rotation through full screen, a reload, and back
   await settle(page)
   const S = await read(page, ids.notes)
   expect(S).toMatchObject({ rotation: 0.3, active: ids.notes })
-  expect(JSON.parse((await memory(page, ids.boardId))!).restore.rotation).toBe(0.3)
+  expect(JSON.parse((await savedFullScreen(page, ids.boardId))!).restore.rotation).toBe(0.3)
   await page.waitForTimeout(600)
   await page.reload(); await waitForCanvas(page); await settle(page)
   expect(await read(page, ids.notes)).toMatchObject({ rotation: 0.3, active: ids.notes })
@@ -473,7 +493,7 @@ test('hiding a full-screen panel ends its full screen; showing it brings back th
   await settle(page)
   expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, visible: false, locked: true, facts: {}, active: null })
   await expect(page.locator('[data-panel-full-screen]')).toHaveCount(0)
-  expect(await memory(page, ids.boardId)).toBeNull()
+  expect(await savedFullScreen(page, ids.boardId)).toBeNull()
   await page.evaluate((id) => window.myStates!.dispatch({ kind: 'panel.setVisible', panelId: id, visible: true }), ids.notes)
   await settle(page)
   expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, visible: true, locked: false, facts: {}, active: null })
@@ -502,7 +522,7 @@ test('hiding a focused panel that is also full screen ends only full screen; its
   await settle(page)
   // Back to the focus-view rectangle, hidden and locked, full screen gone, focus entry kept.
   expect(await read(page, ids.music)).toMatchObject({ rect: F.rect, focusView: true, visible: false, locked: true, facts: { focus: focusEntry }, active: null })
-  expect(await memory(page, ids.boardId)).toBeNull()
+  expect(await savedFullScreen(page, ids.boardId)).toBeNull()
   // Showing it: focus view, not full screen.
   await command(page, 'restorePanel', ids.music); await settle(page)
   expect(await read(page, ids.music)).toMatchObject({ rect: F.rect, focusView: true, visible: true, locked: false, facts: { focus: focusEntry }, active: null })
@@ -519,7 +539,6 @@ test('malformed restoration facts: ordinary commands are refused with nothing ch
   await command(page, 'togglePanelFocusView', ids.music); await settle(page)
   await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
   await page.waitForTimeout(800)
-  const memoryBefore = await memory(page, ids.boardId)
   // Facts that cannot be read as a whole, written outside history (as if loaded that way).
   await page.evaluate(() => {
     const e = (window as any).__spike.editor
@@ -530,6 +549,10 @@ test('malformed restoration facts: ordinary commands are refused with nothing ch
   const snapshot = async () => ({ notes: await read(page, ids.notes), music: await read(page, ids.music), images: await read(page, ids.images) })
   const before = await snapshot()
   expect((before.notes.facts as { status: string }).status).toBe('invalid')
+  // Since Step 5 the facts are saved with the board: malformed facts are saved as unreadable
+  // (never as valid facts); the refused commands below must not change that saved state.
+  const memoryBefore = await savedFullScreen(page, ids.boardId)
+  expect(memoryBefore).toBeNull()
   // Derived full-screen identity does not read past malformed facts.
   expect(before.notes.active).toBeNull()
   const historyBefore = await history(page)
@@ -551,7 +574,7 @@ test('malformed restoration facts: ordinary commands are refused with nothing ch
   await settle(page)
   expect(await snapshot()).toEqual(before)
   expect(await history(page)).toEqual(historyBefore)
-  expect(await memory(page, ids.boardId)).toBe(memoryBefore)
+  expect(await savedFullScreen(page, ids.boardId)).toBe(memoryBefore)
   // Showing a hidden panel is refused the same way (Images hidden outside history for this).
   const hideOutsideHistory = (visible: boolean) => page.evaluate(({ id, visible }) => {
     const e = (window as any).__spike.editor
@@ -573,7 +596,7 @@ test('malformed restoration facts: ordinary commands are refused with nothing ch
   expect(recovered.notes).toMatchObject({ rect: [-220, -300, 460, 720], facts: {}, active: null, visible: true })
   expect(recovered.music).toMatchObject({ rect: [280, -300, 460, 720], focusView: false })
   await expect(page.locator('.is-full-screen')).toHaveCount(0)
-  expect(await memory(page, ids.boardId)).toBeNull()
+  expect(await savedFullScreen(page, ids.boardId)).toBeNull()
   // Undo of the recovery brings the malformed facts back (one step, as any command)...
   expect(await replay(page, 'undo', { notes: ids.notes, music: ids.music, images: ids.images })).toEqual(before)
   await settle(page)
@@ -624,7 +647,7 @@ test('boards keep their own full screen: A to B to A through the board picker, a
   const ids = await setUp(page)
   const boardA = (await describeCanvas(page)).board!.name
   await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
-  const memoryA = await memory(page, ids.boardId)
+  const memoryA = await savedFullScreen(page, ids.boardId)
   expect(memoryA).not.toBeNull()
   await createBoardFromToolbar(page, 'Board B')
   await settle(page)
@@ -632,14 +655,14 @@ test('boards keep their own full screen: A to B to A through the board picker, a
   const bNotes = onB.panels.find((p) => p.type === 'notes')!.panelId
   expect(await read(page, bNotes)).toMatchObject({ facts: {}, active: null })
   expect(await history(page)).toEqual([expect.any(Boolean), false])
-  expect(await memory(page, ids.boardId)).toBe(memoryA)
+  expect(await savedFullScreen(page, ids.boardId)).toBe(memoryA)
   // Board B gets its own full screen, then undoes everything it has: none of it is Board A's.
   await command(page, 'togglePanelFullScreen', bNotes); await settle(page)
-  expect(JSON.parse((await memory(page, onB.board!.id))!).panelId).toBe(bNotes)
+  expect(JSON.parse((await savedFullScreen(page, onB.board!.id))!).panelId).toBe(bNotes)
   await page.evaluate(() => { const e = (window as any).__spike.editor; while (e.getCanUndo()) e.undo() })
   await settle(page)
   expect(await read(page, bNotes)).toMatchObject({ facts: {}, active: null })
-  expect(await memory(page, ids.boardId)).toBe(memoryA)
+  expect(await savedFullScreen(page, ids.boardId)).toBe(memoryA)
   // Back to A: its own full screen, hydrated, and restorable by hand.
   await switchBoard(page, boardA)
   await settle(page)
@@ -647,125 +670,17 @@ test('boards keep their own full screen: A to B to A through the board picker, a
   await choosePanelMenuItem(await shapeLocator(page, ids.notes), 'Restore previous panel size')
   await settle(page)
   expect(await read(page, ids.notes)).toMatchObject({ rect: [-220, -300, 460, 720], active: null })
-  expect(await memory(page, ids.boardId)).toBeNull()
+  expect(await savedFullScreen(page, ids.boardId)).toBeNull()
   // A board without memory opens without full screen.
   await switchBoard(page, 'Board B')
   await settle(page)
   expect(await read(page, bNotes)).toMatchObject({ active: null, facts: {} })
 })
 
-test('a refused memory write keeps the change and says so', async ({ page }) => {
-  const ids = await setUp(page)
-  const result = await page.evaluate((id) => {
-    const setItem = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith('mic:full-screen')) throw new DOMException('full', 'QuotaExceededError')
-      return setItem.call(this, key, value)
-    }
-    ;(window as any).__restoreSetItem = () => { Storage.prototype.setItem = setItem }
-    const commands = window.__presentation!.commands()! as Record<string, (...a: unknown[]) => unknown>
-    const outcome = commands.togglePanelFullScreen(id)
-    return { outcome, canUndo: (window as any).__spike.editor.getCanUndo() }
-  }, ids.notes)
-  expect(result).toEqual({ outcome: { ok: true, reason: 'published' }, canUndo: true })
-  await settle(page)
-  expect(await read(page, ids.notes)).toMatchObject({ active: ids.notes })
-  await expect(page.getByText(/did not keep the full-screen setting/)).toBeVisible()
-  expect(await memory(page, ids.boardId)).toBeNull()
-  await page.evaluate(() => (window as any).__restoreSetItem())
-})
-
-/** Makes the browser refuse to remove one board's full-screen memory, until `allowRemoval`. */
-const refuseRemoval = (page: Page, boardId: string) => page.evaluate((b) => {
-  const removeItem = Storage.prototype.removeItem
-  Storage.prototype.removeItem = function (key: string) {
-    if (key === `mic:full-screen:${b}`) throw new DOMException('refused', 'SecurityError')
-    return removeItem.call(this, key)
-  }
-  ;(window as any).__allowRemoval = () => { Storage.prototype.removeItem = removeItem }
-}, boardId)
-const allowRemoval = (page: Page) => page.evaluate(() => (window as any).__allowRemoval())
-const storedPanel = async (page: Page, boardId: string, panelId: string) => {
-  const stored = await readStorage(page, boardId)
-  const p = stored.panels.find((x) => x.panelId === panelId)!
-  return [Math.round(p.x), Math.round(p.y), Math.round(p.w), Math.round(p.h)]
-}
-
-test('a refused removal of full-screen memory: the exit stands, the person is told, a later change clears it', async ({ page }) => {
-  const ids = await setUp(page)
-  const R = await read(page, ids.notes)
-  await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
-  const S = await read(page, ids.notes)
-  expect(S.facts).toEqual({ fullScreen: { panelId: ids.notes, restore: { x: R.rect![0], y: R.rect![1], w: R.rect![2], h: R.rect![3], rotation: 0 } } })
-  const remembered = await memory(page, ids.boardId)
-  expect(JSON.parse(remembered!)).toMatchObject({ panelId: ids.notes, restore: { x: R.rect![0], y: R.rect![1] } })
-  await page.waitForTimeout(800)
-  await refuseRemoval(page, ids.boardId)
-  await choosePanelMenuItem(await shapeLocator(page, ids.notes), 'Restore previous panel size')
-  await settle(page)
-  // The exit is committed and undoable; history was not cleared.
-  expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, facts: {}, active: null })
-  expect(await history(page)).toEqual([true, false])
-  await expect(page.getByText(/did not clear the full-screen setting/)).toBeVisible()
-  // The old memory is still there; the board itself was saved with the panel back at R.
-  expect(await memory(page, ids.boardId)).toBe(remembered)
-  await page.waitForTimeout(800)
-  expect(await storedPanel(page, ids.boardId, ids.notes)).toEqual(R.rect)
-  // Writing is unaffected.
-  const body = noteBodyOf(await shapeLocator(page, ids.notes))
-  await body.click()
-  await page.keyboard.type('Still here.')
-  await expect(body).toContainText('Still here.')
-  // Once the browser allows it, the next change on the board retries the removal.
-  await allowRemoval(page)
-  await page.evaluate((id) => window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: -760, y: -300 }), ids.images)
-  await settle(page)
-  expect(await memory(page, ids.boardId)).toBeNull()
-  await page.waitForTimeout(800)
-  await page.reload(); await waitForCanvas(page); await settle(page)
-  expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, active: null, facts: {} })
-})
-
-test('a refused removal followed straight away by a reload brings full screen back (a known limitation), and it can be left again', async ({ page }) => {
-  const ids = await setUp(page)
-  const R = await read(page, ids.notes)
-  await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
-  await page.waitForTimeout(800)
-  await refuseRemoval(page, ids.boardId)
-  await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
-  await page.waitForTimeout(800)
-  expect(await storedPanel(page, ids.boardId, ids.notes)).toEqual(R.rect)
-  await allowRemoval(page)
-  // No change in between, so nothing has retried the removal yet.
-  expect(await memory(page, ids.boardId)).not.toBeNull()
-  await page.reload(); await waitForCanvas(page); await settle(page)
-  // The board was saved at R, but the browser's left-over memory opens it full screen again.
-  const reopened = await read(page, ids.notes)
-  expect(reopened).toMatchObject({ active: ids.notes, facts: { fullScreen: { panelId: ids.notes, restore: { x: R.rect![0], y: R.rect![1], w: R.rect![2], h: R.rect![3] } } } })
-  expect(reopened.rect![2]).toBeGreaterThan(1000)
-  // Leaving full screen puts it back at R and clears the memory.
-  await choosePanelMenuItem(await shapeLocator(page, ids.notes), 'Restore previous panel size')
-  await settle(page)
-  expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, active: null, facts: {} })
-  expect(await memory(page, ids.boardId)).toBeNull()
-})
-
-test('a refused removal when hiding a full-screen panel does not bring full screen back after a reload', async ({ page }) => {
-  const ids = await setUp(page)
-  const R = await read(page, ids.notes)
-  await command(page, 'togglePanelFullScreen', ids.notes); await settle(page)
-  await page.waitForTimeout(800)
-  await refuseRemoval(page, ids.boardId)
-  await command(page, 'hidePanel', ids.notes); await settle(page)
-  await page.waitForTimeout(800)
-  await allowRemoval(page)
-  expect(await memory(page, ids.boardId)).not.toBeNull()
-  await page.reload(); await waitForCanvas(page); await settle(page)
-  // The memory names a hidden panel, so it is not taken up.
-  expect(await read(page, ids.notes)).toMatchObject({ visible: false, active: null, facts: {} })
-  await command(page, 'restorePanel', ids.notes); await settle(page)
-  expect(await read(page, ids.notes)).toMatchObject({ rect: R.rect, visible: true, active: null, facts: {} })
-})
+// (Step 5 retired the browser's full-screen memory writer: its four failure
+// tests -- a refused write, a refused removal, a refused removal then reload,
+// a refused removal on hide -- are replaced by the atomic-save and migration
+// tests in lifecycle-persistence.spec.ts.)
 
 /** A failure inside tldraw's write, after the change was recorded for undo. */
 const failNextWrite = (page: Page) => page.evaluate(() => {
@@ -789,7 +704,7 @@ for (const operation of ['full screen on', 'full screen switch', 'focus view on'
     }
     await page.waitForTimeout(700)
     const before = { notes: await read(page, ids.notes), images: await read(page, ids.images), music: await read(page, ids.music) }
-    const memoryBefore = await memory(page, ids.boardId)
+    const memoryBefore = await savedFullScreen(page, ids.boardId)
     await failNextWrite(page)
     const outcome = operation === 'full screen on' ? await command(page, 'togglePanelFullScreen', ids.notes)
       : operation === 'full screen switch' ? await command(page, 'togglePanelFullScreen', ids.images)
@@ -799,7 +714,7 @@ for (const operation of ['full screen on', 'full screen switch', 'focus view on'
     await settle(page)
     expect({ notes: await read(page, ids.notes), images: await read(page, ids.images), music: await read(page, ids.music) }).toEqual(before)
     expect(await history(page)).toEqual([false, false])
-    expect(await memory(page, ids.boardId)).toBe(memoryBefore)
+    expect(await savedFullScreen(page, ids.boardId)).toBe(memoryBefore)
     await expect(page.getByText(/Canvas undo history has been cleared/)).toBeVisible()
     // Carries on: the same command now works.
     const retry = operation === 'full screen on' ? await command(page, 'togglePanelFullScreen', ids.notes)
@@ -824,7 +739,7 @@ test('while the canvas is stopped, presentation commands change nothing and leav
   await failNextWrite(page)
   expect(await command(page, 'togglePanelFocusView', ids.music)).toEqual({ ok: false, reason: 'unsafe' })
   const before = { notes: await read(page, ids.notes), music: await read(page, ids.music), images: await read(page, ids.images) }
-  const memoryBefore = await memory(page, ids.boardId)
+  const memoryBefore = await savedFullScreen(page, ids.boardId)
   const attempts = [
     await command(page, 'togglePanelFullScreen', ids.notes),
     await command(page, 'togglePanelFullScreen', ids.images),
@@ -840,7 +755,7 @@ test('while the canvas is stopped, presentation commands change nothing and leav
   for (const attempt of attempts) expect(attempt).toEqual({ ok: false, reason: 'canvas-unsafe' })
   expect(api).toMatch(/canvas is paused/)
   expect({ notes: await read(page, ids.notes), music: await read(page, ids.music), images: await read(page, ids.images) }).toEqual(before)
-  expect(await memory(page, ids.boardId)).toBe(memoryBefore)
+  expect(await savedFullScreen(page, ids.boardId)).toBe(memoryBefore)
   // Writing still works in the open note.
   const body = noteBodyOf(await shapeLocator(page, ids.notes))
   await body.click()

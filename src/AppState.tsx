@@ -30,6 +30,9 @@ import { getNotesPanelRuntimeState, useNotesState, type NotesState } from './not
 import { getSlideshowPanelRuntimeState, useSlideshowState, type SlideshowState } from './slideshowState'
 import { useSpotifyState, type SpotifyState } from './spotifyState'
 
+/** Said when a copy or file could not undo every temporary panel size exactly. */
+const INCOMPLETE_ORDINARY_NOTICE = 'A panel was shown full screen, in focus view or with its search put away, and its usual size could not be worked out. It keeps its current size in the copy; use "Restore panel to default size" there if it looks wrong.'
+
 export type { NoteOpening } from './notesState'
 
 interface BoardsState {
@@ -46,13 +49,15 @@ interface BoardsState {
   setTheme(themeId: string | null): Promise<void>
   remove(boardId: string): Promise<void>
   /** A copy of the active board, named "<name> (copy)" or the next free number, opened once made. Never asks: the name is chosen to already be free. */
-  duplicate(): Promise<void>
+  /** Resolves to a notice when a panel could not be given back its ordinary size in the copy, or null. */
+  duplicate(): Promise<string | null>
   /**
    * Saves the open board as a file. An Images panel showing an online
    * collection takes along the one picture it is showing, unless
    * `wholeCollections` asks for every picture in it.
    */
-  exportActive(options?: { wholeCollections?: boolean }): Promise<void>
+  /** Resolves to a notice when a panel could not be given back its ordinary size in the file, or null. */
+  exportActive(options?: { wholeCollections?: boolean }): Promise<string | null>
   prepareShareArchive(): Promise<Blob>
   importShared(file: File, shareId: string): Promise<void>
   /**
@@ -64,7 +69,7 @@ interface BoardsState {
    */
   importFile(file: File, name?: string): Promise<string | null>
   /** The canvas has changed; this is the whole of what a board persists about it. */
-  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera): void
+  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: import('./presentationRecovery').LocalPresentationRecovery, onCommitted?: () => void): void
   /** Last successfully read/written board, including its document. React's activeBoard is not updated on every document save. */
   getActiveBoardRecord(): Board | null
   registerCanvasFlush(flush: () => void | Promise<void>): () => void
@@ -151,20 +156,29 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await notes.flush()
         await boardCore.flush()
         const name = nextDuplicateName(current.name, boardCore.boards.map((summary) => summary.name))
-        const duplicated = await duplicateStoredBoard(current.id, name)
+        // The copy is a board of its own, in ordinary presentation: no full
+        // screen, focus view or put-away search carried over without what
+        // undoes them (Step 5, portable content).
+        let incomplete = false
+        const duplicated = await duplicateStoredBoard(current.id, name, { presentation: 'ordinary', onIncomplete: () => { incomplete = true } })
         await boardCore.refreshSummaries()
         await boardCore.open(duplicated.id)
+        return incomplete ? INCOMPLETE_ORDINARY_NOTICE : null
       }),
       exportActive: (options) => boardCore.operation.run(async () => {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        let incomplete = false
         const blob = await exportBoardArchive(boardCore.activeBoard.id, {
+          presentation: 'ordinary',
+          onIncomplete: () => { incomplete = true },
           curated: options?.wholeCollections
             ? { scope: 'all' }
             : { scope: 'visible', visibleItemIds: shownCuratedItemIds(slideshowRef.current, panelsRef.current.all) },
         })
         downloadBoardArchive(blob, boardCore.activeBoard.name)
+        return incomplete ? INCOMPLETE_ORDINARY_NOTICE : null
       }),
       prepareShareArchive: () => boardCore.operation.run(async () => {
         await notes.flush()

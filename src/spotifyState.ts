@@ -39,6 +39,8 @@ export interface SpotifyState {
   /** Takes the panel's music off the board: no playlist and no song. Undo brings it back. */
   /** Clears the music. With `stateOnly`, only what this hook holds (the held song): the board was already changed by the caller. */
   removeMusic(panelId?: string, options?: { stateOnly?: boolean }): void
+  /** The Music panel's music changed (by any route, undo and redo included): a playlist link still waiting is overtaken. */
+  invalidatePendingSelection(): void
 }
 
 // One page of results, so a search is one request. Paging further used to
@@ -283,7 +285,10 @@ export function useSpotifyState(board: Board | null, panels: PanelsState): Spoti
     setError(null)
   }, [])
 
+  const invalidatePendingSelection = useCallback(() => { selectionRef.current += 1 }, [])
+
   return {
+    invalidatePendingSelection,
     playlists, tracks, selectedTrack, error, clearSearchResults, removeMusic,
     searchPlaylists, searchTracks, loadPlaylistFromUrl, selectPlaylist, selectTrack,
     playlistsHaveMore, loadMorePlaylists,

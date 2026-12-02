@@ -5,6 +5,7 @@ import {
   createBoard as createStoredBoard,
   deleteBoard as deleteStoredBoard,
   getBoard,
+  withRecoveryOf,
   getBoardSummaries,
   initializeBoards,
   renameBoard,
@@ -19,6 +20,7 @@ import { forgetFullScreen } from './fullScreenMemory'
 import { createSaveStatusStore } from './saveStatus'
 import { deleteSavedWordGraph } from './wordGraph/wordGraphStorage'
 import { BoardOperation } from './boardOperation'
+import type { LocalPresentationRecovery } from './presentationRecovery'
 
 /** The open board and the board list: loading, saving the canvas, and the operations that change which board is open. */
 export function useBoardState() {
@@ -132,13 +134,23 @@ export function useBoardState() {
     // Input is paused by the enclosing board operation. Take one final
     // snapshot before committing the active preference and ref handoff.
     if (flushCurrent) await flush()
-    await setActiveBoardId(boardId)
-    activeBoardRef.current = board
     // Finish the editor handoff while the operation still owns the input
     // pause, not in a later React effect after input has been released.
-    restore?.()
+    // The incoming board becomes the active one -- here, in React and as the
+    // board a reload opens -- only once it is on the canvas: a restore that
+    // fails (App.tsx restoreCanvas) leaves the outgoing board active, so the
+    // canvas and the board its saves go to never disagree.
+    const previous = activeBoardRef.current
+    activeBoardRef.current = board
+    try {
+      restore?.()
+    } catch (error) {
+      activeBoardRef.current = previous
+      throw error
+    }
     setActiveBoard(board)
     setError(null)
+    await setActiveBoardId(boardId)
   }, [flush])
 
   const open = useCallback(async (boardId: string) => {
@@ -160,8 +172,8 @@ export function useBoardState() {
     saveQueue.enqueue(`name:${current.id}`, async () => {
       const saved = await renameBoard(current.id, name)
       if (activeBoardRef.current?.id === saved.id) {
-        activeBoardRef.current = { ...activeBoardRef.current, name: saved.name, updatedAt: saved.updatedAt }
-        setActiveBoard((active) => active?.id === saved.id ? { ...active, name: saved.name, updatedAt: saved.updatedAt } : active)
+        activeBoardRef.current = withRecoveryOf({ ...activeBoardRef.current, name: saved.name, updatedAt: saved.updatedAt }, activeBoardRef.current)
+        setActiveBoard((active) => active?.id === saved.id ? withRecoveryOf({ ...active, name: saved.name, updatedAt: saved.updatedAt }, active) : active)
       }
     })
     await saveQueue.flush()
@@ -175,11 +187,11 @@ export function useBoardState() {
       const saved = await setBoardTheme(current.id, themeId)
       if (activeBoardRef.current?.id !== saved.id) return
       const { themeId: _previous, ...rest } = activeBoardRef.current
-      activeBoardRef.current = { ...rest, ...(saved.themeId ? { themeId: saved.themeId } : {}), updatedAt: saved.updatedAt }
+      activeBoardRef.current = withRecoveryOf({ ...rest, ...(saved.themeId ? { themeId: saved.themeId } : {}), updatedAt: saved.updatedAt }, activeBoardRef.current)
       setActiveBoard((active) => {
         if (active?.id !== saved.id) return active
         const { themeId: _stale, ...kept } = active
-        return { ...kept, ...(saved.themeId ? { themeId: saved.themeId } : {}), updatedAt: saved.updatedAt }
+        return withRecoveryOf({ ...kept, ...(saved.themeId ? { themeId: saved.themeId } : {}), updatedAt: saved.updatedAt }, active)
       })
     })
     await saveQueue.flush()
@@ -213,12 +225,18 @@ export function useBoardState() {
   // The document changes on every drag and every edit, so it is kept on the
   // ref and in the database and not in React state: nothing renders from it,
   // and a state update here would re-render every panel on each change.
-  const updateDocument = useCallback((boardId: string, document: TLStoreSnapshot, camera: CanvasCamera) => {
+  // One captured state per write: the document, the camera and the board's
+  // local presentation recovery were taken together (App.tsx saveNow) and
+  // travel in one closure, so coalescing keeps a newer capture whole and a
+  // retry writes the same coherent payload. `onCommitted` runs only after the
+  // IndexedDB transaction has committed -- not when the write is queued.
+  const updateDocument = useCallback((boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: LocalPresentationRecovery, onCommitted?: () => void) => {
     // A delayed listener from the outgoing canvas must not save into the
     // destination, or resurrect a board the user has just removed.
     if (activeBoardRef.current?.id !== boardId) return
     saveQueue.enqueue(`document:${boardId}`, async () => {
-      const saved = await saveBoardDocument(boardId, document, camera)
+      const saved = await saveBoardDocument(boardId, document, camera, localPresentation)
+      onCommitted?.()
       // This ref describes committed storage, not an optimistic snapshot.
       // The queue retains unsaved snapshots independently for retry.
       if (activeBoardRef.current?.id === saved.id) activeBoardRef.current = saved

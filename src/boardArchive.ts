@@ -9,8 +9,11 @@ import {
   boardLimits,
   type ImportedBoardContent,
   type ThemeImportOutcome,
+  storedRecoveryOf,
 } from './storage'
 import { draftFromDocument } from './panelStore'
+import { projectOrdinaryDocument, restorablePanelsOfDocument as draftRestorablePanels, type PortableProjection } from './presentationRecovery'
+import { readHydratedRestorationState } from './presentationRestoration'
 import { normalizeDraftPanel } from './panelInput'
 import { configuredImageCollectionsBaseUrl, loadCuratedCollectionCatalog, type CuratedCollectionItem } from './curatedImageCollections'
 import { isBuiltInThemeId } from './themes/registry'
@@ -101,19 +104,57 @@ interface BoardManifest {
  * that could become a different board"; `exportBoardArchive` packages it
  * into a zip, `duplicateBoard` hands it straight back to storage.
  */
+/**
+ * How a board's panels go into its portable content.
+ *
+ * - 'ordinary' (export, duplication): every temporary presentation -- full
+ *   screen, focus view, the Music search put away -- undone, from the
+ *   recovery saved with this very document (presentationRecovery.ts). What
+ *   could not be undone exactly is reported through `onIncomplete`.
+ * - 'as-saved' (the default; share links, unchanged in Step 5): the panels
+ *   exactly as saved.
+ *
+ * Either way nothing local to this device (the recovery itself, sizes set by
+ * hand) goes into the content.
+ */
+export interface PortablePresentation {
+  presentation?: 'ordinary' | 'as-saved'
+  onIncomplete?: (incomplete: PortableProjection['incomplete']) => void
+}
+
+/** The saved document in ordinary presentation, with what is known about it. Reads only. */
+function ordinaryDocument(board: Board): PortableProjection {
+  let recovery = storedRecoveryOf(board)
+  if (recovery.status === 'absent') {
+    // A board saved before Step 5: the browser's old full-screen memory is
+    // the only record of what its full-screen rectangle goes back to.
+    const legacy = readHydratedRestorationState(board.id, draftRestorablePanels(board.document))
+    recovery = { status: 'valid', recovery: { version: 1, facts: legacy.state } }
+    if (legacy.status !== 'hydrated') return projectOrdinaryDocument(board.document, { status: 'absent' })
+  }
+  return projectOrdinaryDocument(board.document, recovery)
+}
+
 async function buildBoardContent(
   boardId: string,
   snapshotCurated = false,
   fetcher: typeof fetch = fetch,
   curatedBaseUrl: string | null = configuredImageCollectionsBaseUrl,
   curatedExport: CuratedExportChoice = { scope: 'visible' },
+  portable: PortablePresentation = {},
 ): Promise<{ board: Board; content: ImportedBoardContent }> {
   const [board, notes, assets] = await Promise.all([getBoard(boardId), getNotes(boardId), getBoardAssets(boardId)])
   if (!board) throw new Error('The selected board no longer exists.')
+  let document = board.document
+  if (portable.presentation === 'ordinary') {
+    const projection = ordinaryDocument(board)
+    document = projection.document
+    if (!projection.exact) portable.onIncomplete?.(projection.incomplete)
+  }
   // The archive carries a board as a draft, in the app's own terms: the
   // tldraw document is the app's persistence format, not its interchange
   // format, so a change to tldraw's is not a change to the file.
-  const { panels: draftPanels, canvas } = draftFromDocument(board.document, board.camera)
+  const { panels: draftPanels, canvas } = draftFromDocument(document, board.camera)
   const noteIds = new Set(notes.map((note) => note.id))
   // A Notes panel can be left pointing at a note that no longer exists (a
   // second panel showing a note deleted through a different one). Import
@@ -327,7 +368,7 @@ async function fetchCuratedImage(item: CuratedCollectionItem, fetcher: typeof fe
 
 export async function exportBoardArchive(
   boardId: string,
-  options: { fetcher?: typeof fetch; curatedBaseUrl?: string | null; curated?: CuratedExportChoice } = {},
+  options: { fetcher?: typeof fetch; curatedBaseUrl?: string | null; curated?: CuratedExportChoice } & PortablePresentation = {},
 ) {
   const { board, content } = await buildBoardContent(
     boardId,
@@ -335,6 +376,7 @@ export async function exportBoardArchive(
     options.fetcher ?? fetch,
     options.curatedBaseUrl === undefined ? configuredImageCollectionsBaseUrl : options.curatedBaseUrl,
     options.curated,
+    { presentation: options.presentation, onIncomplete: options.onIncomplete },
   )
   const theme = board.themeId ? await themeForArchive(board.themeId) : undefined
 
@@ -402,8 +444,8 @@ export async function exportBoardArchive(
  * id, the same as a file import -- and the name the caller gives it, which
  * is expected to already be free of collisions (see `nextDuplicateName`).
  */
-export async function duplicateBoard(boardId: string, name: string) {
-  const { content } = await buildBoardContent(boardId)
+export async function duplicateBoard(boardId: string, name: string, portable: PortablePresentation = { presentation: 'ordinary' }) {
+  const { content } = await buildBoardContent(boardId, false, fetch, configuredImageCollectionsBaseUrl, { scope: 'visible' }, portable)
   return importBoardContent({ ...content, name })
 }
 

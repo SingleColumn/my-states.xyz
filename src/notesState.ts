@@ -5,7 +5,7 @@ import { createId } from './utils'
 import { SaveQueue } from './saveQueue'
 import type { SaveStatusStore } from './saveStatus'
 import { persistNoteSnapshot } from './notePersistence'
-import { CANVAS_PAUSED_MESSAGE, canChangeCanvas } from './canvasSafety'
+import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
 import { BoardOperation } from './boardOperation'
 import type { NotesEditorHandle } from './panels/NotesEditor'
 import { markdownHeadingForText, noteTitleFromMarkdown } from './noteTitle'
@@ -97,8 +97,8 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     // and a stopped canvas (see canvasSafety.ts) cannot record it: the note
     // would be made but never shown. Writing in the open note carries on.
     if (!canChangeCanvas()) {
-      setError(CANVAS_PAUSED_MESSAGE)
-      return Promise.reject(new Error(CANVAS_PAUSED_MESSAGE))
+      setError(canvasPausedMessage())
+      return Promise.reject(new Error(canvasPausedMessage()))
     }
     return operation.run(work).catch((caught) => {
       setError(caught instanceof Error ? caught.message : 'Could not finish the note operation. Your unsaved draft has been kept.')

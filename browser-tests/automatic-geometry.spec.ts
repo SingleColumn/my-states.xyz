@@ -88,6 +88,14 @@ const expectFills = async (page: Page, panelId: string) => {
   expect(panel).toEqual(window)
 }
 const R = (s: Snap) => ({ x: s.rect[0], y: s.rect[1], w: s.rect[2], h: s.rect[3], rotation: 0 })
+/** The presentation recovery saved with the board (Step 5), or undefined. */
+const storedRecovery = (page: Page, boardId: string) => page.evaluate((b) => new Promise<any>((resolve) => {
+  const open = indexedDB.open('my-states')
+  open.onsuccess = () => {
+    const get = open.result.transaction('boards').objectStore('boards').get(b)
+    get.onsuccess = () => { open.result.close(); resolve(get.result?.local?.presentationRecovery) }
+  }
+}), boardId)
 /** A redo branch to keep an eye on: an unrelated recorded move, undone. */
 const makeRedoBranch = async (page: Page, panelId: string) => {
   const before = (await describeCanvas(page)).panels.find((p) => p.panelId === panelId)!
@@ -369,28 +377,25 @@ test.describe('Music search put away', () => {
     expect(await read(page, ids.music)).toMatchObject({ rect: C.rect, collapsed: true })
   })
 
-  test('reload, and switching boards A to B to A: the remembered height is a session fact (known Step 5 limitation)', async ({ page }) => {
+  test('reload, and switching boards A to B to A: the search stays put away with its remembered height (Step 5)', async ({ page }) => {
     const ids = await withMusic(page)
     const r = await read(page, ids.music)
     await hide(page, ids.music); await settle(page, 900)
     const C = await read(page, ids.music)
     await page.reload(); await waitForCanvas(page); await settle(page, 1200)
-    // The search shows at the saved height; nothing invented; Restore default size is the way back.
-    expect(await read(page, ids.music)).toMatchObject({ rect: C.rect, collapsed: false, facts: {} })
-    await expect(await searchField(page, ids.music)).toBeVisible()
-    await command(page, 'showSearch', ids.music).then((o) => expect(o).toMatchObject({ ok: false, reason: 'not-applicable' }))
-    // Collapse again, then A → B → A.
-    await hide(page, ids.music); await settle(page, 900)
+    // The collapse and its remembered height come back with the board; no undo step.
+    expect(await read(page, ids.music)).toMatchObject({ rect: C.rect, collapsed: true, facts: C.facts, canUndo: false })
+    await expect(await findMusic(page, ids.music)).toBeVisible()
+    // A to B to A: the same.
     const boardA = (await describeCanvas(page)).board!.name
     await createBoardFromToolbar(page, 'Board B'); await settle(page)
     const bMusic = (await describeCanvas(page)).panels.find((p) => p.type === 'spotify')!.panelId
     expect(await read(page, bMusic)).toMatchObject({ collapsed: false, facts: {} })
     await switchBoard(page, boardA); await settle(page, 1200)
-    const back = await read(page, ids.music)
-    expect(back).toMatchObject({ collapsed: false, facts: {} })
-    expect(back.rect[3]).toBeLessThan(r.rect[3])
-    await command(page, 'restorePanelDefaultSize', ids.music); await settle(page)
-    expect((await read(page, ids.music)).rect[3]).toBe(720)
+    expect(await read(page, ids.music)).toMatchObject({ rect: C.rect, collapsed: true, facts: C.facts })
+    // Showing the search gives back the height it had before.
+    await command(page, 'showSearch', ids.music); await settle(page)
+    expect(await read(page, ids.music)).toMatchObject({ rect: r.rect, collapsed: false, facts: {} })
   })
 
   test('malformed search facts are refused; Reset layout recovers', async ({ page }) => {
@@ -490,7 +495,10 @@ test.describe('fitted heights', () => {
   test('the measured height when containment itself fails: canvas stopped, the board as it was saved, writing kept', async ({ page }) => {
     const ids = await setUp(page)
     await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track } }); await settle(page, 1200)
-    // A valid change not yet saved, just before.
+    // Valid changes not yet saved, just before: a move, and (Step 5) a
+    // presentation fact -- the notes panel in full screen.
+    await page.waitForTimeout(900)
+    await page.evaluate((notes) => { (window.__presentation!.commands()! as any).togglePanelFullScreen(notes) }, ids.notes)
     await dispatch(page, { kind: 'panel.move', panelId: ids.images, x: -760, y: -300 })
     const result = await page.evaluate((music) => {
       const e = (window as any).__spike.editor
@@ -505,6 +513,9 @@ test.describe('fitted heights', () => {
     const stored = await readStorage(page, ids.boardId)
     expect(stored.panels.find((x) => x.panelId === ids.images)!.x).toBe(-760)
     expect(stored.panels.find((x) => x.panelId === ids.music)!.h).toBe(720)
+    // The facts of that same valid moment were saved with it (Step 5).
+    expect((await storedRecovery(page, ids.boardId)).facts.fullScreen.panelId).toBe(ids.notes)
+    expect(stored.panels.find((x) => x.panelId === ids.notes)!.w).toBe((await read(page, ids.notes)).rect[2])
     const body = (await shapeLocator(page, ids.notes)).locator('.notes-editor-content').first()
     await body.click()
     await page.keyboard.type('still writing')
@@ -785,6 +796,8 @@ test.describe('maintenance writes: saving and failures', () => {
 
   test('a maintenance failure that cannot be shown to be rolled back stops the canvas; the last valid board is saved; writing goes on', async ({ page }) => {
     const ids = await setUp(page)
+    // A Music size set by hand earlier (Step 5: its provenance is saved with the board).
+    await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: 460, h: 760 }); await settle(page)
     await command(page, 'togglePanelFullScreen', ids.notes); await settle(page, 900)
     // A valid maintenance write, not yet saved, then a failing one straight after.
     await page.setViewportSize({ width: 1300, height: 820 })
@@ -804,6 +817,10 @@ test.describe('maintenance writes: saving and failures', () => {
     await page.setViewportSize({ width: 1180, height: 760 }); await settle(page, 1200)
     expect(await page.evaluate(() => window.__presentation!.safety())).toMatchObject({ status: 'unsafe', reason: 'maintenance-not-restored', persistenceSuspended: true })
     expect(await stored(page, ids.boardId, ids.notes)).toEqual(valid.rect)
+    // With the facts and provenance of that same valid moment (Step 5).
+    const recovery = await storedRecovery(page, ids.boardId)
+    expect(recovery.facts).toEqual(valid.facts)
+    expect(recovery.provenance[ids.music].current.h).toBe(760)
     // No more maintenance; writing still works.
     await page.setViewportSize({ width: 1100, height: 700 }); await settle(page, 800)
     expect(await stored(page, ids.boardId, ids.notes)).toEqual(valid.rect)

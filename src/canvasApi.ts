@@ -5,7 +5,7 @@ import { PANEL_TYPES, getPanelDefinition, isPanelType } from './panelRegistry'
 import { getPanelMinimumSize } from './panelLayout'
 import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, updatePanelConfig, writePanelShape } from './panelStore'
 import { isSelectableVideoId } from './videoCatalog'
-import { CANVAS_PAUSED_MESSAGE, canChangeCanvas } from './canvasSafety'
+import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
 
 /**
  * The canvas for something that is not a person at the pointer: an agent, a
@@ -182,7 +182,7 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue, g
       // A stopped canvas (see canvasSafety.ts) refuses every command that
       // would change the board or a panel's settings. Writing in the open
       // note, slideshow playback and appearance carry on.
-      if (!canChangeCanvas() && !commandsAllowedWhileCanvasStopped.has(command.kind)) throw new Error(CANVAS_PAUSED_MESSAGE)
+      if (!canChangeCanvas() && !commandsAllowedWhileCanvasStopped.has(command.kind)) throw new Error(canvasPausedMessage())
       switch (command.kind) {
         case 'panel.update': {
           const shape = requirePanel(command.panelId)

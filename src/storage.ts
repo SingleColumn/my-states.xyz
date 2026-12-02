@@ -14,6 +14,7 @@ import { getPanelDefinition } from './panelRegistry'
 import { normalizeDraftPanel } from './panelInput'
 import { documentFromDraft } from './panelStore'
 import { BOARD_SCHEMA_VERSION } from './boardSchema'
+import { emptyLocalPresentationRecovery, parseLocalPresentationRecovery, type LocalPresentationRecovery, type StoredRecoveryRead } from './presentationRecovery'
 import { DEFAULT_MODE_PREFERENCE, DEFAULT_THEME_ID, isBuiltInThemeId } from './themes/registry'
 import type { AppearanceSettings, StoredTheme, ThemeDefinition, ThemeModePreference } from './themes/types'
 export { BOARD_SCHEMA_VERSION } from './boardSchema'
@@ -90,10 +91,66 @@ export interface ImportedBoardContent {
   assets: Array<Omit<BoardImage, 'boardId'> & { blob: Blob }>
 }
 
+/**
+ * A board as this browser stores it: the application's `Board` plus what is
+ * local to this device (Stage 1, Step 5). `local` never leaves storage.ts as
+ * part of a `Board`: reads strip it at run time (a structural type alone
+ * would not), and the board's portable content (archives, duplicates) is
+ * built from the document, not from this record.
+ */
+interface StoredBoardRecord extends Board {
+  local?: {
+    /**
+     * The board's temporary presentation, captured with the document it goes
+     * with and written in the same put (presentationRecovery.ts). Absent on a
+     * board saved before Step 5 (not yet migrated); a valid value with no
+     * facts means nothing is active.
+     */
+    presentationRecovery?: unknown
+  }
+}
+
+/** The application-facing board: the stored record without what is local to this device. */
+function toBoard(record: StoredBoardRecord): Board {
+  const { local: _local, ...board } = record
+  return board
+}
+
+/**
+ * What was stored beside each board as it was read, for the code that opens
+ * it (App.tsx restoreCanvas). Keyed by the returned board object, so it
+ * belongs to exactly that read; it is never written back from here.
+ */
+const recoveryByBoard = new WeakMap<Board, StoredRecoveryRead>()
+
+/** The local presentation recovery stored with this board when it was read, or 'absent' for a board not read by getBoard. */
+export function storedRecoveryOf(board: Board): StoredRecoveryRead {
+  return recoveryByBoard.get(board) ?? { status: 'absent' }
+}
+
+function withStoredRecovery(record: StoredBoardRecord): Board {
+  const board = toBoard(record)
+  recoveryByBoard.set(board, parseLocalPresentationRecovery(record.local?.presentationRecovery))
+  return board
+}
+
+/**
+ * The same board with only metadata changed (a new name, a theme): it was
+ * read from, and so goes with, the same stored document and recovery as
+ * `source`. For the copies boardState.ts makes of the active board, so that
+ * an object spread does not lose the association (storedRecoveryOf would
+ * otherwise read 'absent': not migrated).
+ */
+export function withRecoveryOf<T extends Board>(copy: T, source: Board): T {
+  const read = recoveryByBoard.get(source)
+  if (read) recoveryByBoard.set(copy, read)
+  return copy
+}
+
 interface MyStatesDb extends DBSchema {
   boards: {
     key: string
-    value: Board
+    value: StoredBoardRecord
     indexes: {
       'by-updated': number
     }
@@ -199,10 +256,14 @@ function discardPreviousGeneration() {
  * tldraw document directly, with no editor and no intermediate stored
  * shape. The canvas loads it exactly as it would one of its own saves.
  */
-function makeBoard(name: string, draft: BoardDraft = { panels: createDefaultPanels(), canvas: null }, themeId?: string): Board {
+function makeBoard(name: string, draft: BoardDraft = { panels: createDefaultPanels(), canvas: null }, themeId?: string): StoredBoardRecord {
   const now = Date.now()
   const normalized = { ...draft, panels: draft.panels.map(normalizeDraftPanel) }
   return {
+    // A new board (created, imported, duplicated or received) starts with
+    // nothing temporary, said explicitly so it is never read as a board
+    // saved before Step 5.
+    local: { presentationRecovery: emptyLocalPresentationRecovery() },
     id: createId('board'),
     name: normalizeBoardName(name),
     schemaVersion: BOARD_SCHEMA_VERSION,
@@ -261,15 +322,15 @@ async function runInitialization() {
 
 export async function getBoard(boardId: string) {
   const db = await dbPromise
-  const board = await db.get('boards', boardId)
-  return board ? checkBoardSchema(board) : undefined
+  const record = await db.get('boards', boardId)
+  return record ? withStoredRecovery(checkBoardSchema(record) as StoredBoardRecord) : undefined
 }
 
 export async function createBoard(name: string) {
   const db = await dbPromise
-  const board = makeBoard(name)
-  await db.put('boards', board)
-  return board
+  const record = makeBoard(name)
+  await db.put('boards', record)
+  return withStoredRecovery(record)
 }
 
 /**
@@ -277,7 +338,14 @@ export async function createBoard(name: string) {
  * job. Read and replace in one transaction so a slow save cannot overwrite a
  * rename or a deletion that landed in between.
  */
-export async function saveBoardDocument(boardId: string, document: Board['document'], camera: Board['camera']) {
+/**
+ * `localPresentation` is the board's presentation recovery captured with this
+ * document (App.tsx saveNow): written in the same record put, so the stored
+ * document and what it needs to be read correctly never disagree. Undefined
+ * keeps whatever the record has (a recovery written by a newer build is not
+ * replaced).
+ */
+export async function saveBoardDocument(boardId: string, document: Board['document'], camera: Board['camera'], localPresentation?: LocalPresentationRecovery) {
   const db = await dbPromise
   const tx = db.transaction('boards', 'readwrite')
   // Observe tx.done even if an individual request rejects first.
@@ -288,14 +356,16 @@ export async function saveBoardDocument(boardId: string, document: Board['docume
   if (current.schemaVersion > BOARD_SCHEMA_VERSION) throw new Error('This board needs a newer version of my-states.')
   // Every field the record has is named here: a field left out would be
   // dropped by the next canvas save, silently, 300 ms after any drag.
-  const next: Board = {
+  const local = localPresentation ? { ...current.local, presentationRecovery: localPresentation } : current.local
+  const next: StoredBoardRecord = {
     id: current.id, name: current.name, createdAt: current.createdAt,
     schemaVersion: BOARD_SCHEMA_VERSION, document, camera, updatedAt: Date.now(),
     ...withThemeId(current.themeId),
+    ...(local ? { local } : {}),
   }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 /** Rename only metadata, in the same transaction as its read. A slow rename
@@ -310,7 +380,7 @@ export async function renameBoard(boardId: string, name: string) {
   const next = { ...current, name: normalizeBoardName(name), updatedAt: Date.now() }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 /**
@@ -326,10 +396,10 @@ export async function setBoardTheme(boardId: string, themeId: string | null) {
   const current = await tx.store.get(boardId)
   if (!current) throw new Error('This board no longer exists.')
   const { themeId: _previous, ...rest } = current
-  const next: Board = { ...rest, ...withThemeId(themeId), updatedAt: Date.now() }
+  const next: StoredBoardRecord = { ...rest, ...withThemeId(themeId), updatedAt: Date.now() }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 export async function setActiveBoardId(boardId: string) {
@@ -414,11 +484,12 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
       importedTheme = { name: theme.name, outcome }
     }
   }
-  const board = makeBoard(content.name, { panels, canvas: remapLayouts(content.canvas, panelIdMap) }, themeId)
+  const record = makeBoard(content.name, { panels, canvas: remapLayouts(content.canvas, panelIdMap) }, themeId)
+  const board = toBoard(record)
   // The unique share ID and board are committed together. A concurrent tab's
   // duplicate add aborts this entire transaction, including its new board.
   if (shareId) await tx.objectStore('shareImports').add({ shareId, boardId: board.id })
-  await tx.objectStore('boards').put(board)
+  await tx.objectStore('boards').put(record)
 
   for (const note of content.notes) {
     await tx.objectStore('notes').put({

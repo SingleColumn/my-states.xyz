@@ -1,4 +1,6 @@
-import type { RecordsDiff, TLRecord, TLStore } from 'tldraw'
+import type { RecordsDiff, TLInstancePageState, TLRecord, TLStore } from 'tldraw'
+import { PRESENTATION_META_KEY } from './presentationRestoration'
+import { deepEqual } from './utils'
 
 /** What a board keeps: every document record (shapes, pages, bindings,
  * assets, the document itself) plus the camera. The camera is session-scoped
@@ -24,6 +26,20 @@ export function diffChangesBoard(store: TLStore, diff: RecordsDiff<TLRecord>): b
 }
 
 /**
+ * Whether a change touched the board's presentation facts (the page's
+ * restoration metadata). Since Step 5 they are saved with the board, so a
+ * change to them alone -- the search put away with no geometry change, its
+ * undo -- is a change to save. Other session state (selection, hover) is not.
+ */
+export function presentationFactsChanged(previous: TLInstancePageState, next: TLInstancePageState): boolean {
+  return !deepEqual(previous.meta[PRESENTATION_META_KEY], next.meta[PRESENTATION_META_KEY])
+}
+
+export function diffChangesPresentation(diff: RecordsDiff<TLRecord>): boolean {
+  return Object.values(diff.updated).some(([previous, next]) => next.typeName === 'instance_page_state' && presentationFactsChanged(previous as TLInstancePageState, next as TLInstancePageState))
+}
+
+/**
  * Whether the board has changed since it was last saved, known at once.
  *
  * The saver hears about changes a frame late (see below), so it cannot say
@@ -45,6 +61,10 @@ export function createUnsavedCanvasTracker(store: TLStore) {
       store.sideEffects.registerAfterChangeHandler(typeName, markUnsaved),
       store.sideEffects.registerAfterDeleteHandler(typeName, markUnsaved),
     ])
+  // The presentation facts are saved with the board (Step 5).
+  unregister.push(store.sideEffects.registerAfterChangeHandler('instance_page_state', (previous, next) => {
+    if (presentationFactsChanged(previous, next)) unsaved = true
+  }))
   return {
     hasUnsavedChanges: () => unsaved,
     markSaved: () => { unsaved = false },
@@ -74,6 +94,9 @@ export function registerHiddenCanvasPersistence(
       store.sideEffects.registerAfterChangeHandler(typeName, markChanged),
       store.sideEffects.registerAfterDeleteHandler(typeName, markChanged),
     ])
+  unregisterChanges.push(store.sideEffects.registerAfterChangeHandler('instance_page_state', (previous, next) => {
+    if (presentationFactsChanged(previous, next)) changed = true
+  }))
   const unregister = store.sideEffects.registerOperationCompleteHandler(() => {
     const touchedBoard = changed
     changed = false

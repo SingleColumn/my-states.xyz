@@ -351,7 +351,9 @@ test('browser memory follows the facts, survives a refused write, and reloads th
   await undo(page)
   expect(JSON.parse((await memory())!)).toEqual(written)
 
-  // Reload: the existing board-open step reads this memory and opens the panel full screen, as before.
+  // Reload: since Step 5 the board keeps its own presentation facts, saved with its document
+  // (the browser memory above is no longer what opens it); full screen comes back.
+  await page.waitForTimeout(900)
   await page.reload()
   await waitForCanvas(page)
   await expect(page.locator('.is-full-screen')).toHaveCount(1)
@@ -365,7 +367,9 @@ test('browser memory follows the facts, survives a refused write, and reloads th
 
 test('memory written by today\'s full-screen command hydrates; damaged or foreign memory does not', async ({ page }) => {
   const ids = await setUp(page)
-  // Today's command writes the memory itself.
+  // The memory as the old full-screen projection wrote it (Step 5 retired that writer from the
+  // app; the reader stays, for boards saved before Step 5).
+  await page.evaluate((boardId) => { (window as any).__stopProjection = window.__presentation!.restoration.startProjectionHere(boardId) }, ids.boardId)
   await (await shapeOf(page, ids.notes)).getByRole('button', { name: 'Writing panel actions' }).click()
   await page.getByRole('menuitem', { name: 'Expand panel to full screen' }).click()
   await expect(page.locator('.is-full-screen')).toHaveCount(1)
@@ -414,13 +418,13 @@ test('facts stay with their board: opening another board starts clean and nothin
   expect(onB.facts).toEqual({ status: 'valid', state: {} })
   expect(onB.active).toBeNull()
   expect(onB.afterUndoingAll).toEqual({ facts: { status: 'valid', state: {} }, board: 'Board B' })
-  // A change on Board B does not reach Board A's memory. Since Step 3, Board B has its own
-  // projection, which writes B's memory for B's own panel.
+  // A change on Board B does not reach Board A's memory. Since Step 5 the app writes no browser
+  // memory at all: each board keeps its facts with its own saved document.
   // (The page-side shorthands read whatever board is open, so they work on Board B too.)
   const bIds = await page.evaluate(() => window.myStates!.describe().panels.find((p) => p.type === 'notes')!.panelId)
   await run(page, 'enterFullScreen', bIds, FULL)
   expect(await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), ids.boardId)).toBe(memoryA)
-  expect(JSON.parse((await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), onB.boardId))!).panelId).toBe(bIds)
+  expect(await page.evaluate((boardId) => localStorage.getItem(`mic:full-screen:${boardId}`), onB.boardId)).toBeNull()
 
   // Back to Board A, following the lifecycle contract the next step wires in: the
   // projection stops before another board opens, and the board's facts are
