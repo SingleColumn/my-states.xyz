@@ -26,6 +26,7 @@ import { CANVAS_PAUSED_MESSAGE, NEWER_VERSION_HOLD_MESSAGE, canChangeCanvas, can
 import { isPresentationWriteInProgress, preparePresentation, publishPresentation, type PreparedPresentation, type PresentationRuntime } from './presentationPublication'
 import * as restoration from './presentationRestoration'
 import { useActiveFullScreenPanelId } from './presentationRestoration'
+import { planArrangement, type ArrangementAssignment, type ArrangementDefinition, type ArrangementOutcome } from './arrangement'
 import { planClearMusic, planFocusToggle, planFullScreenToggle, planHide, planHideSearch, planResetLayout, planRestoreDefault, planShow, planShowSearch, planStartingExpansion, readCommandInputs, type CommandInputs, type CommandPlan, type CommandRefusal } from './presentationCommands'
 import { publishMeasuredHeight, type MeasuredHeightResult } from './presentationAmendment'
 import { startFullScreenMaintenance, writeMaintainedGeometry, type MaintenanceContext } from './presentationMaintenance'
@@ -207,25 +208,49 @@ function AppContent() {
     if (!token) { token = {}; musicIntentRef.current.set(record, token) }
     return token
   }, [])
-  // Protection released by a command that left the panel's record exactly as
-  // it was (Show search at the same height; a default size equal to the
-  // current one). tldraw keeps the very same record object for a write of
-  // equal values, so the release cannot be told apart by the record: it is
-  // kept with the page state's meta object instead (where the restoration
-  // facts live), which the same step does replace, which selection and hover
-  // leave as it is, and which history puts back as the very same object (the
-  // page state record around it is re-created by undo; its meta is not). A
-  // meta object that is not one history put back takes over its
-  // predecessor's list; nothing already recorded is ever changed, and no
-  // mark is taken off a record.
-  const releasedUnderRef = useRef(new WeakMap<object, readonly object[]>())
+  // Protection decided by a step that left the Music record exactly as it
+  // was: released (Show search at the same height; a default size equal to
+  // the current one) or established (a layout arrangement that gives Music
+  // the rectangle it already has). tldraw keeps the very same record object
+  // for a write of equal values, so such a decision cannot be told apart by
+  // the record -- the earlier history state refers to the same object. It is
+  // kept instead with objects the same step does replace and history puts
+  // back exactly: the page state's meta object (where the restoration facts
+  // live; selection and hover leave it as it is, undo puts the very same
+  // object back though it re-creates the page state record around it), and,
+  // for an arrangement, the panel records the step wrote. Either kind of
+  // witness that is not one history put back takes over its predecessor's
+  // decisions as later ordinary changes replace it. Each decision has a
+  // sequence number, and the latest one present wins; with none, the record's
+  // own mark (composedRef) stands. Nothing already recorded is ever changed,
+  // no mark is taken off a record, and nothing here is saved: capture saves
+  // the outcome (composedMarks), and opening a board starts afresh.
+  const decisionsRef = useRef(new WeakMap<object, ReadonlyMap<object, { seq: number; composed: boolean }>>())
+  const decisionSeqRef = useRef(0)
   const seenMetasRef = useRef(new WeakSet<object>())
-  // The protection test used everywhere: marked, and not released beneath the page state as it is now.
+  const seenWitnessRecordsRef = useRef(new WeakSet<object>())
+  const decide = useCallback((witnesses: readonly object[], records: readonly object[], composed: boolean) => {
+    const seq = ++decisionSeqRef.current
+    for (const witness of witnesses) {
+      const next = new Map(decisionsRef.current.get(witness) ?? [])
+      for (const record of records) next.set(record, { seq, composed })
+      decisionsRef.current.set(witness, next)
+    }
+  }, [])
+  // The protection test used everywhere: the latest decision present for the record, else its own mark.
   const composedMarks = useMemo(() => ({
     has: (record: object) => {
-      if (!composedRef.current.has(record)) return false
       const editor = editorRef.current
-      return !(editor && releasedUnderRef.current.get(editor.getCurrentPageState().meta)?.includes(record))
+      let latest: { seq: number; composed: boolean } | undefined
+      const consider = (witness: object) => {
+        const decision = decisionsRef.current.get(witness)?.get(record)
+        if (decision && (!latest || decision.seq > latest.seq)) latest = decision
+      }
+      if (editor) {
+        consider(editor.getCurrentPageState().meta)
+        for (const shape of editor.getCurrentPageShapes()) consider(shape)
+      }
+      return latest ? latest.composed : composedRef.current.has(record)
     },
     add: (record: object) => { composedRef.current.add(record) },
   }), [])
@@ -613,17 +638,25 @@ function AppContent() {
       // Resized, or its music changed: the person's own intent from now on.
       if (!resized && composedMarks.has(previous) && musicIdentity(previous as PanelShape) === musicIdentity(next as PanelShape)) composedRef.current.add(next)
     })
-    // Releases kept with the page state (releasedUnderRef) follow it through
-    // ordinary changes -- selection, hover, the next command -- and stay with
-    // the objects history puts back.
+    // Decisions kept with a witness (decisionsRef) follow it through ordinary
+    // changes -- the next command's facts, a panel moved -- and stay with the
+    // objects history puts back.
     const removeReleaseTracker = editor.sideEffects.registerAfterChangeHandler('instance_page_state', (previous, next) => {
       if (previous.meta === next.meta) return
       const seen = seenMetasRef.current
       seen.add(previous.meta)
       if (seen.has(next.meta)) return
       seen.add(next.meta)
-      const released = releasedUnderRef.current.get(previous.meta)
-      if (released) releasedUnderRef.current.set(next.meta, released)
+      const decisions = decisionsRef.current.get(previous.meta)
+      if (decisions) decisionsRef.current.set(next.meta, decisions)
+    })
+    const removeWitnessTracker = editor.sideEffects.registerAfterChangeHandler('shape', (previous, next) => {
+      const seen = seenWitnessRecordsRef.current
+      seen.add(previous)
+      if (seen.has(next)) return
+      seen.add(next)
+      const decisions = decisionsRef.current.get(previous)
+      if (decisions) decisionsRef.current.set(next, decisions)
     })
     // A playlist link still waiting for Spotify is overtaken when the Music
     // panel's music changes by any route -- a choice, clearing, undo, redo --
@@ -679,6 +712,7 @@ function AppContent() {
       stopFitMaintenance()
       removeHandSizeTracker()
       removeReleaseTracker()
+      removeWitnessTracker()
       removeMusicIdentityWatch()
       maintenanceContextRef.current = null
       removeCanvasSafetyGuard()
@@ -772,21 +806,41 @@ function AppContent() {
   // After a command: hand-set sizes (handSizedRef) and protected composition
   // (composedRef) follow their rectangles through it the same way -- see
   // carryMarks below the component.
-  const carryHandSizes = useCallback((prepared: PreparedPresentation, releasesComposition: boolean) => {
-    carryMarks(prepared, handSizedRef.current, seenRecordsRef.current)
-    const released = new Set(releasesComposition ? prepared.shapes.map((shape) => shape.props.panelId) : [])
-    carryMarks(prepared, composedMarks, seenRecordsRef.current, { identities: composedIdentityRef.current, released, intentOf })
-    // A released panel whose record the step left as it was: released beneath
-    // the step's page state (releasedUnderRef). Undo puts the earlier page
-    // state back, and the protection with it; redo the later one.
+  const carryHandSizes = useCallback((prepared: PreparedPresentation, plan: Extract<CommandPlan, { status: 'ready' }>) => {
+    const arranged = new Set(plan.arrangement?.participants ?? [])
+    carryMarks(prepared, handSizedRef.current, seenRecordsRef.current, undefined, arranged)
+    const released = new Set([...(plan.releasesComposition ? prepared.shapes.map((shape) => shape.props.panelId) : []), ...arranged])
+    carryMarks(prepared, composedMarks, seenRecordsRef.current, { identities: composedIdentityRef.current, released, intentOf }, arranged)
     const editor = editorRef.current
-    if (!editor || !releasesComposition) return
-    const unchanged = prepared.shapes.map((shape) => prepared.originals.get(shape.id)!).filter((original) => editor.store.get(original.id) === original && composedMarks.has(original))
+    if (!editor) return
     const meta = editor.getCurrentPageState().meta
-    // A step that left the meta object as it was could not be undone apart from what came before: nothing recorded.
-    if (!unchanged.length || meta === prepared.originalPageState.meta) return
-    releasedUnderRef.current.set(meta, [...(releasedUnderRef.current.get(meta) ?? []), ...unchanged])
-  }, [composedMarks, intentOf])
+    const metaReplaced = meta !== prepared.originalPageState.meta
+    // A released panel whose record the step left as it was: released beneath
+    // the step's meta object (decisionsRef). Undo puts the earlier meta back,
+    // and the protection with it; redo the later one. A step that left the
+    // meta object as it was could not be undone apart from what came before:
+    // nothing recorded.
+    if (plan.releasesComposition && metaReplaced) {
+      const unchanged = prepared.shapes.map((shape) => prepared.originals.get(shape.id)!).filter((original) => editor.store.get(original.id) === original && composedMarks.has(original))
+      if (unchanged.length) decide([meta], unchanged, false)
+    }
+    // An arrangement's Music becomes protected composition (Policy B): the
+    // arrangement chose its rectangle. A new record is marked directly -- no
+    // earlier history state refers to it. A record the arrangement left as it
+    // was (its rectangle already the target) is protected by a decision kept
+    // with this step's own new objects, so undoing the arrangement gives back
+    // the record as it was classified before. Never marked as set by hand.
+    for (const panelId of plan.arrangement?.establishesComposition ?? []) {
+      const current = getPanelShape(editor, panelId)
+      if (!current || current.props.panel.type !== 'spotify') continue
+      const original = prepared.originals.get(current.id)
+      if (current !== original) { composedRef.current.add(current); continue }
+      if (composedMarks.has(current)) continue
+      const written = prepared.shapes.map((shape) => editor.store.get(shape.id)).filter((live): live is NonNullable<typeof live> => !!live && live !== prepared.originals.get(live.id))
+      const witnesses: object[] = [...(metaReplaced ? [meta] : []), ...written]
+      if (witnesses.length) decide(witnesses, [current], true)
+    }
+  }, [composedMarks, intentOf, decide])
 
   // One presentation command: worked out from the board's records as they
   // are now (presentationCommands.ts), then published as one undo step with
@@ -805,7 +859,7 @@ function AppContent() {
     }
     const prepared = preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options)
     const result = publishPresentation(editor, prepared, plan.name, runtime)
-    if (result.status === 'published') carryHandSizes(prepared, plan.releasesComposition === true)
+    if (result.status === 'published') carryHandSizes(prepared, plan)
     if (result.status === 'rejected') {
       const message = presentationRefusalMessage(result.reason)
       if (message) setCallbackStatus(message)
@@ -1072,6 +1126,25 @@ function AppContent() {
     return runPresentationCommand((inputs) => planRestoreDefault(inputs, panelId, 'in-place'))
   }, [runPresentationCommand])
 
+  // A layout arrangement (Stage 2A; arrangement.ts): an explicit choice of
+  // panels placed by a layout definition, every other panel hidden, as one
+  // undo step. Planned from the board as it is at this moment, so a choice
+  // made earlier (in a picker, say) is checked against fresh records, then
+  // published like every command. The camera is not touched. Not offered in
+  // the interface yet (the catalogue and picker come later).
+  const applyArrangement = useCallback((definition: ArrangementDefinition, assignment: ArrangementAssignment): ArrangementOutcome => {
+    let refusal: ArrangementOutcome | null = null
+    const outcome = runPresentationCommand((inputs) => {
+      const result = planArrangement(inputs, assignment, definition)
+      if (result.status === 'refused') {
+        refusal = { ok: false, reason: result.reason, ...(result.panelIds ? { panelIds: result.panelIds } : {}), ...(result.detail ? { detail: result.detail } : {}) }
+        return { status: 'refused', reason: 'not-applicable' }
+      }
+      return result.plan
+    })
+    return refusal ?? { ok: outcome.ok, reason: outcome.reason }
+  }, [runPresentationCommand])
+
   const resetPanelLayout = useCallback(() => {
     // A board held for a newer version (canvasSafety.ts) may be reset: that
     // is the deliberate way to edit it here. Nothing else lifts the hold.
@@ -1122,7 +1195,7 @@ function AppContent() {
     setVisible: (panelId, visible) => (visible ? restorePanel(panelId) : hidePanel(panelId)),
   }
   if (import.meta.env.DEV) {
-    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout, hideSearch, showSearch, clearMusic, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, isCompositionProtected }
+    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout, hideSearch, showSearch, clearMusic, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, isCompositionProtected, applyArrangement }
   }
 
   const togglePanMode = useCallback(() => {
@@ -1396,6 +1469,7 @@ function carryMarks(
   hand: { has(record: object): boolean; add(record: object): unknown },
   seen: WeakSet<object>,
   composition?: { identities: WeakMap<object, object>; released: ReadonlySet<string>; intentOf: (record: object) => object },
+  arranged: ReadonlySet<string> = new Set(),
 ) {
     const restoresOf = (meta: unknown, panelId: string): object[] => {
       const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
@@ -1438,6 +1512,13 @@ function carryMarks(
       if (next.props.panel.type !== 'spotify') continue
       const previous = prepared.originals.get(next.id)!
       seen.add(next)
+      // A panel a layout arrangement placed has a rectangle the arrangement
+      // chose, not one given back: a size set by hand stays only where the
+      // arrangement kept that same size; nothing remembered is given back.
+      if (arranged.has(next.props.panelId)) {
+        if (!composition && next.props.w === previous.props.w && next.props.h === previous.props.h && hand.has(previous)) hand.add(next)
+        continue
+      }
       if (released.has(next.props.panelId)) continue
       // Composition protection ends with the music it was composed with (a
       // command that clears the music); a size set by hand does not.

@@ -227,11 +227,16 @@ export function validatePresentation(editor: Editor, prepared: PreparedPresentat
       if (shape.x !== original.x || shape.y !== original.y || shape.rotation !== original.rotation || shape.props.w !== original.props.w || shape.props.h !== original.props.h || shape.props.focusView !== original.props.focusView) return 'nested'
       if (editor.isShapeOrAncestorLocked(editor.getShape(shape.parentId))) return 'locked'
     }
-    if (prepared.mode === 'arrangement' && (shape.rotation !== 0 || original.rotation !== 0)) return 'rotated'
+    // An arrangement writes upright rectangles only. Hiding a rotated panel
+    // (a layout hides every panel it does not place) changes no geometry.
+    const geometryChanged = shape.x !== original.x || shape.y !== original.y || shape.rotation !== original.rotation || shape.props.w !== original.props.w || shape.props.h !== original.props.h
+    if (prepared.mode === 'arrangement' && geometryChanged && (shape.rotation !== 0 || original.rotation !== 0)) return 'rotated'
     // A presentation command gives back or fits geometry the app produced, which
     // for Music may be a height fitted below the hand-resizing minimum; an
     // arrangement (layout preset) keeps every minimum.
-    if (checkPanelGeometry(shape.props.panel.type, shape.props.focusView, { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h }, { allowFittedHeight: prepared.mode === 'presentation' })) return 'invalid-geometry'
+    // (A panel an arrangement only hides keeps the size it has, fitted or not.)
+    const sizeChanged = shape.props.w !== original.props.w || shape.props.h !== original.props.h
+    if (checkPanelGeometry(shape.props.panel.type, shape.props.focusView, { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h }, { allowFittedHeight: prepared.mode === 'presentation' || (prepared.mode === 'arrangement' && !sizeChanged) })) return 'invalid-geometry'
     // The app locks a panel only to hide it. A shown panel that is locked
     // was locked on purpose and is left alone; a hidden one that is not
     // locked is inconsistent and is reported rather than quietly repaired.

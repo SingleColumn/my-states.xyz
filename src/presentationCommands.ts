@@ -45,6 +45,10 @@ export interface CommandPanel extends RestorablePanel {
   onPage: boolean
   /** The index that brings it to the front, or undefined when it already is in front. */
   frontIndex: IndexKey | undefined
+  /** The record's own lock (the app locks a panel only to hide it). Optional: commands that do not need it leave it out of fixtures. */
+  locked?: boolean
+  /** Inside a group that is locked, or whose ancestor is. Publication refuses to write such a panel. */
+  ancestorLocked?: boolean
 }
 
 export interface CommandInputs {
@@ -80,6 +84,14 @@ export type CommandPlan =
        * equal it (App.tsx, carryMarks). A size set by hand is unaffected.
        */
       releasesComposition?: true
+      /**
+       * A layout arrangement (arrangement.ts). `participants` get new ordinary
+       * rectangles the arrangement chose: no size set by hand or composition
+       * is given back to them from a remembered rectangle. The Music panels in
+       * `establishesComposition` (panel ids) become protected composition once
+       * the change is published (App.tsx, establishComposition).
+       */
+      arrangement?: { participants: readonly string[]; establishesComposition: readonly string[] }
     }
   | { status: 'refused'; reason: CommandRefusal }
 
@@ -95,6 +107,8 @@ export function readCommandInputs(editor: Editor): CommandInputs {
       shapeId: panel.id,
       onPage: panel.parentId === pageId,
       frontIndex: atFront ? undefined : editor.getHighestIndexForParent(panel.parentId),
+      locked: panel.isLocked,
+      ancestorLocked: panel.parentId !== pageId && editor.isShapeOrAncestorLocked(editor.getShape(panel.parentId)),
     }
   })
   return { facts: readPresentationRestoration(editor), panels }
