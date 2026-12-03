@@ -220,8 +220,13 @@ export function validatePresentation(editor: Editor, prepared: PreparedPresentat
     const original = prepared.originals.get(shape.id)!
     if (editor.getShape(shape.id) !== original) return 'stale'
     if (!isPanelShape(shape)) return 'invalid-record'
-    // Coordinates of a grouped or rotated panel are not page coordinates.
-    if (shape.parentId !== prepared.pageId && prepared.mode !== 'reset') return 'nested'
+    // Coordinates of a grouped panel are its group's, not page coordinates: a
+    // change that writes them is refused. Visibility, lock and stacking alone
+    // (Hide and Show) are allowed, unless the group is locked.
+    if (shape.parentId !== prepared.pageId && prepared.mode !== 'reset') {
+      if (shape.x !== original.x || shape.y !== original.y || shape.rotation !== original.rotation || shape.props.w !== original.props.w || shape.props.h !== original.props.h || shape.props.focusView !== original.props.focusView) return 'nested'
+      if (editor.isShapeOrAncestorLocked(editor.getShape(shape.parentId))) return 'locked'
+    }
     if (prepared.mode === 'arrangement' && (shape.rotation !== 0 || original.rotation !== 0)) return 'rotated'
     // A presentation command gives back or fits geometry the app produced, which
     // for Music may be a height fitted below the hand-resizing minimum; an

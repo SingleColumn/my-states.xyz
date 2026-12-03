@@ -269,13 +269,20 @@ export function planResetLayout(inputs: CommandInputs): CommandPlan {
  * could not be the full-screen panel while nobody can see it, and showing
  * it again should show the ordinary panel); a focus view stays, and its
  * remembered rectangle with it. Nothing stays selected, as before.
+ *
+ * A panel inside a group can be hidden (Step 6C): hiding writes only its
+ * visibility and lock, never its coordinates, which are its group's. Leaving
+ * full screen would write a rectangle, so a grouped full-screen panel is
+ * still refused; a locked group is refused at publication.
  */
 export function planHide(inputs: CommandInputs, panelId: string): CommandPlan {
-  const target = eligiblePanel(inputs, panelId)
-  if (typeof target === 'string') return refused(target)
+  const target = inputs.panels.find((candidate) => candidate.panelId === panelId)
+  if (!target) return refused('missing-panel')
+  if (!target.visible) return refused('hidden')
   const state = startingFacts(inputs)
   if (!state) return refused('invalid-restoration-state')
   if (state.fullScreen?.panelId === panelId) {
+    if (!target.onPage) return refused('nested')
     const exit = resolveFullScreenExit(state, target)
     if (exit.status !== 'resolved') return refused('restore-unavailable')
     return { status: 'ready', name: 'hide panel', changes: [{ ...rectChange(panelId, exit.rect), visible: false }], meta: meta(exit.state), options: { mode: 'presentation', selectedShapeIds: [] } }
@@ -283,11 +290,13 @@ export function planHide(inputs: CommandInputs, panelId: string): CommandPlan {
   return { status: 'ready', name: 'hide panel', changes: [{ panelId, visible: false }], meta: undefined, options: { mode: 'presentation', selectedShapeIds: [] } }
 }
 
-/** Showing a hidden panel: shown, unlocked and in front, as before. */
+/**
+ * Showing a hidden panel: shown, unlocked and in front, as before. In a group,
+ * in front of the group's other shapes; its coordinates are not touched.
+ */
 export function planShow(inputs: CommandInputs, panelId: string): CommandPlan {
   const panel = inputs.panels.find((candidate) => candidate.panelId === panelId)
   if (!panel) return refused('missing-panel')
-  if (!panel.onPage) return refused('nested')
   if (inputs.facts.status !== 'valid') return refused('invalid-restoration-state')
   return { status: 'ready', name: 'show panel', changes: [{ panelId, visible: true, index: panel.frontIndex }], meta: undefined, options: { mode: 'presentation' } }
 }

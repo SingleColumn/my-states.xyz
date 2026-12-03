@@ -650,3 +650,345 @@ test('Clear Music beneath focus view releases the remembered composition; undo b
   expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
   await context.close()
 })
+
+// ------------------------------------------------------------------------
+// Stage 1, Step 6C: history compatibility and resource intent
+
+test.describe('tldraw object identity the classifications rely on (run before any tldraw upgrade)', () => {
+  test('equal writes keep the record; undo and redo put back the very record objects and page-state meta objects; selection keeps the meta object', async ({ page }) => {
+    await openApp(page)
+    const facts = await page.evaluate(() => {
+      const e = (window as any).__spike.editor
+      const shape = e.getCurrentPageShapes().find((s: any) => s.props?.panel?.type === 'spotify')
+      const out: Record<string, boolean> = {}
+      // 1. A write of equal values leaves the stored object as it was (handSizedRef, composedRef: no new record to mark).
+      e.store.put([{ ...shape, props: { ...shape.props } }])
+      out.equalWriteKeepsRecord = e.store.get(shape.id) === shape
+      // 2. A changed record is a new object; undo puts the original object back, redo the changed one.
+      e.markHistoryStoppingPoint('compat-1')
+      e.store.put([{ ...shape, x: shape.x + 10 }])
+      const moved = e.store.get(shape.id)
+      out.changeIsNewRecord = moved !== shape
+      e.undo()
+      out.undoRestoresRecordObject = e.store.get(shape.id) === shape
+      e.redo()
+      out.redoRestoresRecordObject = e.store.get(shape.id) === moved
+      e.undo()
+      // 3. Page-state meta: undo re-creates the page-state record around it but puts back the same meta object (releasedUnderRef).
+      const ps0 = e.getCurrentPageState()
+      e.markHistoryStoppingPoint('compat-2')
+      e.store.put([{ ...ps0, meta: { ...ps0.meta, compat: 1 } }])
+      const ps1 = e.getCurrentPageState()
+      out.metaChangeIsNewMetaObject = ps1.meta !== ps0.meta
+      e.undo()
+      out.undoRestoresMetaObject = e.getCurrentPageState().meta === ps0.meta
+      e.redo()
+      out.redoRestoresMetaObject = e.getCurrentPageState().meta === ps1.meta
+      // 4. Selection and hover leave the meta object as it is.
+      const before = e.getCurrentPageState().meta
+      e.setSelectedShapes([shape.id]); e.selectNone()
+      out.selectionKeepsMetaObject = e.getCurrentPageState().meta === before
+      e.undo()
+      return out
+    })
+    expect(facts).toEqual({
+      equalWriteKeepsRecord: true,
+      changeIsNewRecord: true,
+      undoRestoresRecordObject: true,
+      redoRestoresRecordObject: true,
+      metaChangeIsNewMetaObject: true,
+      undoRestoresMetaObject: true,
+      redoRestoresMetaObject: true,
+      selectionKeepsMetaObject: true,
+    })
+  })
+})
+
+/** Received Music, search put away and tall enough (set by hand) for Show search to change only the facts. */
+async function receivedTallPutAway(page: Page, browser: Browser) {
+  const ids = await sender(page)
+  await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track } })
+  await playerReady(page); await settle(page, 1200)
+  await command(page, 'hideSearch', ids.music); await settle(page, 1500)
+  await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: 460, h: 760 }); await settle(page); await saved(page)
+  const shared = await share(page)
+  const { context, page: recipient } = await receive(browser, shared)
+  const before = await music(recipient)
+  const notes = (await describeCanvas(recipient)).panels.find((p) => p.type === 'notes')!.panelId
+  return { context, recipient, id: before.panelId, notes, before }
+}
+const state = async (page: Page, id: string) => {
+  const m = await music(page)
+  return { rect: m.rect, protected: m.protected, collapsed: !!m.facts.searchCollapse?.[id], active: m.active }
+}
+
+test.describe('releases that leave the record unchanged, through history (6C, sequences A-E)', () => {
+  test('A: Show search, then another panel in and out of full screen; undo and redo through all of it', async ({ page, browser }) => {
+    const { context, recipient, id, notes, before } = await receivedTallPutAway(page, browser)
+    const start = { rect: before.rect, protected: true, collapsed: true, active: null }
+    await command(recipient, 'showSearch', id); await settle(recipient, 1000)
+    const shown = { rect: before.rect, protected: false, collapsed: false, active: null }
+    expect(await state(recipient, id)).toEqual(shown)
+    await command(recipient, 'togglePanelFullScreen', notes); await settle(recipient, 1000)
+    expect(await state(recipient, id)).toEqual({ ...shown, active: notes })
+    await command(recipient, 'togglePanelFullScreen', notes); await settle(recipient, 1000)
+    expect(await state(recipient, id)).toEqual(shown)
+    await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toEqual({ ...shown, active: notes })
+    await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toEqual(shown)
+    await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toEqual(start)
+    await saved(recipient)
+    expect((await record(recipient)).local.presentationRecovery.composition[id]).toMatchObject({ current: { h: before.rect[3] } })
+    await redo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toEqual(shown)
+    await redo(recipient); await redo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toEqual(shown)
+    await saved(recipient)
+    const stored = (await record(recipient)).local.presentationRecovery
+    expect(stored.composition?.[id]?.current).toBeUndefined()
+    expect(stored.provenance[id]).toMatchObject({ current: { h: 760 } })
+    await context.close()
+  })
+
+  test('B: a release, then moving Music (a new record of the same size); undo and redo of each', async ({ page, browser }) => {
+    const { context, recipient, id, before } = await receivedTallPutAway(page, browser)
+    await command(recipient, 'showSearch', id); await settle(recipient, 1000)
+    await dispatch(recipient, { kind: 'panel.move', panelId: id, x: before.rect[0] + 50, y: before.rect[1] + 30 }); await settle(recipient)
+    const moved = [before.rect[0] + 50, before.rect[1] + 30, before.rect[2], before.rect[3]]
+    expect(await state(recipient, id)).toMatchObject({ rect: moved, protected: false })
+    await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: false, collapsed: false })
+    await redo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: moved, protected: false })
+    await undo(recipient); await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: true, collapsed: true })
+    await redo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: false, collapsed: false })
+    await redo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: moved, protected: false })
+    await context.close()
+  })
+
+  test('C: a release undone, then a different step: the abandoned redo is gone and cannot release anything', async ({ page, browser }) => {
+    const { context, recipient, id, notes, before } = await receivedTallPutAway(page, browser)
+    await command(recipient, 'showSearch', id); await settle(recipient, 1000)
+    await undo(recipient); await settle(recipient)
+    await command(recipient, 'togglePanelFocusView', notes); await settle(recipient, 1000)
+    expect(await recipient.evaluate(() => (window as any).__spike.editor.getCanRedo())).toBe(false)
+    expect(await state(recipient, id)).toEqual({ rect: before.rect, protected: true, collapsed: true, active: null })
+    await command(recipient, 'togglePanelFocusView', notes); await settle(recipient, 1000)
+    await undo(recipient); await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ protected: true, collapsed: true })
+    await saved(recipient)
+    expect((await record(recipient)).local.presentationRecovery.composition[id]).toMatchObject({ current: { h: before.rect[3] } })
+    await context.close()
+  })
+
+  test('D: several commands after a release, each replacing the facts, and back again', async ({ page, browser }) => {
+    const { context, recipient, id, before } = await receivedTallPutAway(page, browser)
+    await command(recipient, 'showSearch', id); await settle(recipient, 1000)
+    expect((await state(recipient, id)).protected).toBe(false)
+    await command(recipient, 'hideSearch', id); await settle(recipient, 1500)
+    await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500)
+    await command(recipient, 'togglePanelFullScreen', id); await settle(recipient, 1500)
+    expect(await state(recipient, id)).toMatchObject({ protected: false, active: id })
+    await command(recipient, 'togglePanelFullScreen', id); await settle(recipient, 1500)
+    await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500)
+    expect(await state(recipient, id)).toMatchObject({ protected: false, collapsed: true })
+    for (let i = 0; i < 5; i++) { await undo(recipient); await settle(recipient, 500) }
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: false, collapsed: false })
+    await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: true, collapsed: true })
+    for (let i = 0; i < 6; i++) { await redo(recipient); await settle(recipient, 500) }
+    expect(await state(recipient, id)).toMatchObject({ protected: false, collapsed: true })
+    await command(recipient, 'restorePanelDefaultSize', id); await settle(recipient, 1000)
+    recipient.once('dialog', (dialog) => void dialog.accept())
+    await command(recipient, 'resetPanelLayout'); await settle(recipient, 1000)
+    await undo(recipient); await undo(recipient); await settle(recipient)
+    expect(await state(recipient, id)).toMatchObject({ protected: false, collapsed: true })
+    await context.close()
+  })
+
+  test('E: released and protected states across saving, switching boards and reloading', async ({ page, browser }) => {
+    const { context, recipient, id, before } = await receivedTallPutAway(page, browser)
+    recipient.once('dialog', (dialog) => void dialog.accept('Received tall board'))
+    await chooseBoardMenuItem(recipient, 'Rename board')
+    const name = 'Received tall board'
+    await expect.poll(async () => (await describeCanvas(recipient)).board?.name).toBe(name)
+    await command(recipient, 'showSearch', id); await settle(recipient, 1000)
+    await saved(recipient)
+    expect((await record(recipient)).local.presentationRecovery.composition?.[id]?.current).toBeUndefined()
+    await createBoardFromToolbar(recipient, 'Elsewhere'); await settle(recipient)
+    await switchBoard(recipient, name); await settle(recipient, 1500)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: false, collapsed: false })
+    await reopen(recipient)
+    expect(await state(recipient, id)).toMatchObject({ rect: before.rect, protected: false, collapsed: false })
+    expect(await recipient.evaluate(() => (window as any).__spike.editor.getCanUndo())).toBe(false)
+    await context.close()
+  })
+})
+
+test.describe('a new choice of the same music is new intent, not undo (6C, A -> B -> A)', () => {
+  async function receivedUnder(page: Page, browser: Browser, over: 'focus' | 'full screen' | 'nested') {
+    const { S } = await composedMusic(page, 'put-away')
+    const shared = await share(page)
+    sharedRect(shared, S)
+    const r = await receive(browser, shared)
+    const id = (await music(r.page)).panelId
+    if (over !== 'full screen') { await command(r.page, 'togglePanelFocusView', id); await settle(r.page, 1500) }
+    if (over !== 'focus') { await command(r.page, 'togglePanelFullScreen', id); await settle(r.page, 1500) }
+    return { ...r, id, S }
+  }
+  const leave = async (page: Page, id: string, over: 'focus' | 'full screen' | 'nested') => {
+    if (over !== 'focus') { await command(page, 'togglePanelFullScreen', id); await settle(page, 1500) }
+    if (over !== 'full screen') { await command(page, 'togglePanelFocusView', id); await settle(page, 1500) }
+  }
+  const choose = async (page: Page, id: string, chosen: typeof track | null) => {
+    await dispatch(page, { kind: 'panel.update', panelId: id, config: { track: chosen } }); await settle(page, 1500)
+  }
+
+  for (const over of ['focus', 'full screen', 'nested'] as const) {
+    test(`beneath ${over}: A -> B -> A chosen again gives the rectangle back unprotected; A -> B -> undo gives it back protected`, async ({ page, browser }) => {
+      const { context, page: recipient, id, S } = await receivedUnder(page, browser, over)
+      await choose(recipient, id, track2)
+      await choose(recipient, id, track)
+      await leave(recipient, id, over)
+      const again = await music(recipient)
+      expect(again.rect.slice(0, 3)).toEqual(S.rect.slice(0, 3))
+      expect(again.protected).toBe(false)
+      await saved(recipient)
+      expect((await record(recipient)).local.presentationRecovery.composition?.[id]).toBeUndefined()
+      // The app's fitting applies to it again.
+      const h = again.rect[3]
+      await zoomBy(recipient, 0.6); await settle(recipient, 1500)
+      expect((await music(recipient)).rect[3]).not.toBe(h)
+      await context.close()
+    })
+  }
+
+  test('A -> B, then undo: the composition comes back protected (the history case, for comparison)', async ({ page, browser }) => {
+    const { context, page: recipient, id, S } = await receivedUnder(page, browser, 'nested')
+    await choose(recipient, id, track2)
+    await undo(recipient); await settle(recipient, 1200)
+    await leave(recipient, id, 'nested')
+    expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
+    await context.close()
+  })
+
+  test('set by hand beneath focus: A -> B -> A gives back the person\'s size, still set by hand, not protected', async ({ page, browser }) => {
+    const { R } = await handSetUnder(page, 'focus')
+    const shared = await share(page)
+    const { context, page: recipient } = await receive(browser, shared)
+    const id = (await music(recipient)).panelId
+    await choose(recipient, id, track2)
+    await choose(recipient, id, track)
+    await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500)
+    expect(await music(recipient)).toMatchObject({ rect: R.rect, protected: false })
+    const stored = await saveAndRead(recipient)
+    expect(stored.provenance[id]).toMatchObject({ current: { h: R.rect[3] } })
+    expect(stored.composition?.[id]).toBeUndefined()
+    await context.close()
+  })
+
+  test('Clear Music beneath focus, then A chosen again: not protected; undo of the clear instead: protected', async ({ page, browser }) => {
+    const { context, page: recipient, id, S } = await receivedUnder(page, browser, 'focus')
+    expect(await command(recipient, 'clearMusic', id)).toMatchObject({ ok: true }); await settle(recipient, 1500)
+    if (!(await music(recipient)).focusView) { await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500) }
+    await choose(recipient, id, track)
+    if ((await music(recipient)).focusView) { await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500) }
+    expect((await music(recipient)).protected).toBe(false)
+    await context.close()
+  })
+
+  test('A -> B, reload, then A chosen again: treated the same as without the reload', async ({ page, browser }) => {
+    const { context, page: recipient, id, S } = await receivedUnder(page, browser, 'focus')
+    await choose(recipient, id, track2)
+    await saved(recipient)
+    await reopen(recipient)
+    await choose(recipient, id, track)
+    await leave(recipient, id, 'focus')
+    const back = await music(recipient)
+    expect(back.rect.slice(0, 3)).toEqual(S.rect.slice(0, 3))
+    expect(back.protected).toBe(false)
+    await context.close()
+  })
+})
+
+test('native gestures on received Music (6C): drags and rotation keep protection, cancelled ones change nothing, several panels move as one step, Hide during a drag is refused', async ({ page, browser }) => {
+  const { S } = await composedMusic(page, 'put-away')
+  const shared = await share(page)
+  sharedRect(shared, S)
+  const { context, page: r } = await receive(browser, shared)
+  const id = (await music(r)).panelId
+  const notes = (await describeCanvas(r)).panels.find((p) => p.type === 'notes')!.panelId
+  const shapeId = (panelId: string) => r.evaluate((p) => (window as any).__spike.editor.getCurrentPageShapes().find((x: any) => x.props.panelId === p).id, panelId)
+  const rectOf = (panelId: string) => r.evaluate((p) => { const s = (window as any).__spike.editor.getCurrentPageShapes().find((x: any) => x.props.panelId === p); return [s.x, s.y, s.props.w, s.props.h, s.rotation].map((n: number) => Math.round(n * 1000) / 1000) }, panelId)
+  const header = async () => r.locator(`.tl-shape[data-shape-id="${await shapeId(id)}"] .card-header`).first()
+  const gesture = async (from: { x: number; y: number }, by: { dx: number; dy: number }, finish: 'release' | 'Escape', during?: () => Promise<unknown>) => {
+    await r.mouse.move(from.x, from.y)
+    await r.mouse.down()
+    await r.mouse.move(from.x + by.dx, from.y + by.dy, { steps: 8 })
+    const result = during ? await during() : undefined
+    if (finish === 'Escape') await r.keyboard.press('Escape')
+    await r.mouse.up()
+    await settle(r, 1000)
+    return result
+  }
+  const headerPoint = async () => { const b = (await (await header()).boundingBox())!; return { x: b.x + 40, y: b.y + b.height / 2 } }
+
+  // A drag cancelled with Escape: nothing changes. (tldraw keeps the stopping point it set when the drag
+  // began; it holds no change, so undoing past it changes nothing either.)
+  await gesture(await headerPoint(), { dx: 90, dy: 50 }, 'Escape')
+  expect(await music(r)).toMatchObject({ rect: S.rect, protected: true })
+  // Hide pressed during a drag is refused; the drag itself completes: moved, same size, still protected.
+  const during = await gesture(await headerPoint(), { dx: 90, dy: 50 }, 'release', () => command(r, 'hidePanel', id))
+  expect(during).toEqual({ ok: false, reason: 'busy' })
+  const moved = await music(r)
+  expect(moved.rect[0]).not.toBe(S.rect[0])
+  expect(moved.rect.slice(2)).toEqual(S.rect.slice(2))
+  expect(moved.protected).toBe(true)
+  expect((await describeCanvas(r)).panels.find((p) => p.panelId === id)!.visible).toBe(true)
+  await undo(r); await settle(r)
+  expect(await music(r)).toMatchObject({ rect: S.rect, protected: true })
+  await redo(r); await settle(r)
+  expect(await music(r)).toMatchObject({ rect: moved.rect, protected: true })
+  // Two panels selected and dragged: one step for both; Music still protected.
+  const notesBefore = await rectOf(notes)
+  await r.evaluate(({ a, b }) => { const e = (window as any).__spike.editor; e.setSelectedShapes([a, b]) }, { a: await shapeId(id), b: await shapeId(notes) })
+  await gesture(await headerPoint(), { dx: -60, dy: 40 }, 'release')
+  const together = { music: await music(r), notes: await rectOf(notes) }
+  expect(together.music.protected).toBe(true)
+  expect(together.music.rect.slice(2)).toEqual(S.rect.slice(2))
+  expect(together.notes[0] - notesBefore[0]).toBeCloseTo(together.music.rect[0] - moved.rect[0], 3)
+  await undo(r); await settle(r)
+  expect({ music: (await music(r)).rect, notes: await rectOf(notes) }).toEqual({ music: moved.rect, notes: notesBefore })
+  // Rotation by tldraw's handle: cancelled changes nothing; completed keeps the size and the protection.
+  // Music in the middle of the window, so its corner handles are on screen (the camera is not history).
+  await r.evaluate((a) => { const e = (window as any).__spike.editor; e.setSelectedShapes([a]); e.centerOnPoint(e.getShapePageBounds(a).center) }, await shapeId(id))
+  await settle(r)
+  const rotateHandle = r.getByTestId('selection.rotate.top-right')
+  await expect(rotateHandle).toBeVisible()
+  const hb = (await rotateHandle.boundingBox())!
+  const centre = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }
+  await gesture(centre, { dx: 40, dy: 60 }, 'Escape')
+  expect((await rectOf(id))[4]).toBe(0)
+  expect((await music(r)).protected).toBe(true)
+  // Releasing after the cancel lands on the empty canvas beside the corner, which clears the selection.
+  await r.evaluate((a) => { (window as any).__spike.editor.setSelectedShapes([a]) }, await shapeId(id))
+  await expect(rotateHandle).toBeVisible()
+  await gesture(centre, { dx: 40, dy: 60 }, 'release')
+  const rotated = await rectOf(id)
+  expect(rotated[4]).not.toBe(0)
+  expect(rotated.slice(2, 4)).toEqual(S.rect.slice(2))
+  expect((await music(r)).protected).toBe(true)
+  await saved(r)
+  const kept = (await record(r)).local.presentationRecovery.composition[id].current
+  expect(kept).toMatchObject({ w: S.rect[2], h: S.rect[3] })
+  expect(kept.rotation).toBeCloseTo(rotated[4], 3)
+  await undo(r); await settle(r)
+  expect((await rectOf(id))[4]).toBe(0)
+  expect((await music(r)).protected).toBe(true)
+  await context.close()
+})

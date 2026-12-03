@@ -56,6 +56,11 @@ describe('full screen', () => {
   it('refuses hidden, grouped, missing panels and malformed facts', () => {
     expect(planFullScreenToggle(inputs({}, [{ ...notes, visible: false }]), 'notes-1', window)).toEqual({ status: 'refused', reason: 'hidden' })
     expect(planFullScreenToggle(inputs({}, [{ ...notes, onPage: false }]), 'notes-1', window)).toEqual({ status: 'refused', reason: 'nested' })
+    // Hide and Show write only visibility, lock and stacking, so a grouped panel can be hidden and shown (Step 6C);
+    // hiding a grouped panel that is full screen would write a rectangle, and is refused.
+    expect(planHide(inputs({}, [{ ...notes, onPage: false }]), 'notes-1')).toMatchObject({ status: 'ready', changes: [{ panelId: 'notes-1', visible: false }], meta: undefined })
+    expect(planShow(inputs({}, [{ ...notes, onPage: false, visible: false }]), 'notes-1')).toMatchObject({ status: 'ready', changes: [{ panelId: 'notes-1', visible: true }] })
+    expect(planHide(inputs({ fullScreen: { panelId: 'notes-1', restore: R(notes) } }, [{ ...notes, onPage: false }]), 'notes-1')).toEqual({ status: 'refused', reason: 'nested' })
     expect(planFullScreenToggle(inputs({}), 'nope', window)).toEqual({ status: 'refused', reason: 'missing-panel' })
     expect(planFullScreenToggle({ facts: { status: 'invalid', problems: [] }, panels: [notes] }, 'notes-1', window)).toEqual({ status: 'refused', reason: 'invalid-restoration-state' })
   })

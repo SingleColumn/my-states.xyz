@@ -347,7 +347,6 @@ test('a panel inside a group is refused full screen with a message, and is left 
   expect(await command(page, 'togglePanelFullScreen', ids.notes)).toEqual({ ok: false, reason: 'nested' })
   await expect(page.getByText(/inside a group/)).toBeVisible()
   expect(await command(page, 'togglePanelFocusView', ids.images)).toEqual({ ok: false, reason: 'nested' })
-  expect(await command(page, 'hidePanel', ids.images)).toEqual({ ok: false, reason: 'nested' })
   await settle(page)
   expect({ notes: await read(page, ids.notes), images: await read(page, ids.images), music: await read(page, ids.music) }).toEqual(before)
   expect(await history(page)).toEqual(historyBefore)
@@ -810,4 +809,57 @@ test('a full-screen change adds no board write of its own', async ({ page }) => 
   await page.waitForTimeout(1200)
   // The debounced save, and possibly one more for the refit to the window: never one before the change.
   expect(await page.evaluate(() => (window as unknown as { __boardWrites: number }).__boardWrites)).toBeLessThanOrEqual(2)
+})
+
+test('a panel inside a group can be hidden and shown: visibility, lock and stacking only, its group coordinates untouched (Step 6C)', async ({ page }) => {
+  const ids = await setUp(page)
+  // A rotated, moved group of Writing and Images: their coordinates are the group's.
+  const grouped = await page.evaluate(({ notes, images }) => {
+    const e = (window as any).__spike.editor
+    const id = (p: string) => e.getCurrentPageShapes().find((x: any) => x.props.panelId === p).id
+    e.markHistoryStoppingPoint('group'); e.groupShapes([id(notes), id(images)])
+    const group = e.getShape(e.getShape(id(notes)).parentId)
+    e.markHistoryStoppingPoint('move group'); e.updateShapes([{ id: group.id, type: group.type, x: group.x + 240, y: group.y + 90, rotation: 0.2 }])
+    return { groupId: group.id }
+  }, ids)
+  const local = (panelId: string) => page.evaluate(({ panelId, groupId }) => {
+    const e = (window as any).__spike.editor
+    const s = e.getCurrentPageShapes().find((x: any) => x.props.panelId === panelId)
+    const group = e.getShape(groupId)
+    const b = e.getShapePageBounds(s.id)
+    return { parent: s.parentId === groupId, local: [s.x, s.y, s.props.w, s.props.h, s.rotation], page: [Math.round(b.x), Math.round(b.y)], group: [group.x, group.y, group.rotation], visible: s.props.visible, locked: s.isLocked, selected: e.getSelectedShapeIds().includes(s.id) }
+  }, { panelId, groupId: grouped.groupId })
+  const before = { images: await local(ids.images), notes: await local(ids.notes) }
+  await page.evaluate((images) => { const e = (window as any).__spike.editor; e.setSelectedShapes([e.getCurrentPageShapes().find((x: any) => x.props.panelId === images).id]) }, ids.images)
+  expect(await command(page, 'hidePanel', ids.images)).toMatchObject({ ok: true })
+  await settle(page)
+  const hidden = await local(ids.images)
+  expect(hidden).toEqual({ ...before.images, visible: false, locked: true, selected: false })
+  expect(await local(ids.notes)).toEqual(before.notes)
+  await page.waitForTimeout(700)
+  // Shown again: the same group coordinates, the same place on the page.
+  expect(await command(page, 'restorePanel', ids.images)).toMatchObject({ ok: true })
+  await settle(page)
+  expect(await local(ids.images)).toMatchObject({ parent: true, local: before.images.local, page: before.images.page, group: before.images.group, visible: true, locked: false })
+  // One step each: undo the show, then the hide.
+  await page.evaluate(() => { (window as any).__spike.editor.undo() }); await settle(page)
+  expect(await local(ids.images)).toMatchObject({ local: before.images.local, visible: false, locked: true })
+  await page.evaluate(() => { (window as any).__spike.editor.undo() }); await settle(page)
+  expect(await local(ids.images)).toMatchObject({ local: before.images.local, page: before.images.page, visible: true, locked: false })
+  await page.evaluate(() => { (window as any).__spike.editor.redo() }); await settle(page)
+  expect(await local(ids.images)).toMatchObject({ local: before.images.local, visible: false, locked: true })
+  // Saved and reopened: still hidden, still in its group, same coordinates.
+  await page.waitForTimeout(900)
+  await page.reload(); await waitForCanvas(page); await settle(page)
+  expect(await local(ids.images)).toMatchObject({ parent: true, local: before.images.local, page: before.images.page, visible: false, locked: true })
+  expect(await command(page, 'restorePanel', ids.images)).toMatchObject({ ok: true })
+  await settle(page)
+  // A locked group: hiding and showing its panels is refused, nothing changes.
+  await page.evaluate((groupId) => { const e = (window as any).__spike.editor; e.markHistoryStoppingPoint('lock'); e.updateShapes([{ id: groupId, type: 'group', isLocked: true }]) }, grouped.groupId)
+  const lockedBefore = await local(ids.notes)
+  expect(await command(page, 'hidePanel', ids.notes)).toEqual({ ok: false, reason: 'locked' })
+  expect(await local(ids.notes)).toEqual(lockedBefore)
+  // Geometry stays refused for grouped panels.
+  expect(await command(page, 'togglePanelFullScreen', ids.images)).toEqual({ ok: false, reason: 'nested' })
+  expect(await command(page, 'togglePanelFocusView', ids.images)).toEqual({ ok: false, reason: 'nested' })
 })

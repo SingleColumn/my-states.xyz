@@ -187,12 +187,26 @@ function AppContent() {
   // size or its music. Saved with the board (presentationRecovery.ts,
   // CompositionProtection).
   const composedRef = useRef(new WeakSet<object>())
-  // The music each protected remembered rectangle was composed with. A
-  // rectangle beneath focus view or full screen is kept unchanged while the
-  // music changes above it (history may still put that music back), so its
-  // protection holds only while the panel still has the same music: given
-  // back, saved and reported by that test, never by changing the rectangle.
-  const composedIdentityRef = useRef(new WeakMap<object, string>())
+  // The choice of music each protected remembered rectangle was composed
+  // with. A rectangle beneath focus view or full screen is kept unchanged
+  // while the music changes above it (history may still put that music
+  // back), so its protection holds only while the panel still has the same
+  // choice: given back, saved and reported by that test, never by changing
+  // the rectangle.
+  //
+  // A choice is the music as chosen once, not the track or playlist alone
+  // (musicIntentRef): each Music record carries a token, kept by every
+  // change that leaves its music as it was (a move, a fit, artwork filled
+  // in) and new whenever the music changes. History puts back records with
+  // the token they had, so undoing a change of music brings the composition
+  // back; choosing the same track again later is a new choice, and does not.
+  const composedIdentityRef = useRef(new WeakMap<object, object>())
+  const musicIntentRef = useRef(new WeakMap<object, object>())
+  const intentOf = useCallback((record: object) => {
+    let token = musicIntentRef.current.get(record)
+    if (!token) { token = {}; musicIntentRef.current.set(record, token) }
+    return token
+  }, [])
   // Protection released by a command that left the panel's record exactly as
   // it was (Show search at the same height; a default size equal to the
   // current one). tldraw keeps the very same record object for a write of
@@ -590,6 +604,8 @@ function AppContent() {
       seen.add(previous)
       if (seen.has(next)) return
       seen.add(next)
+      // The choice of music follows every new record, the app's own writes included.
+      musicIntentRef.current.set(next, musicIdentity(previous as PanelShape) === musicIdentity(next as PanelShape) ? intentOf(previous) : {})
       if (isPresentationWriteInProgress() || restoringCanvasRef.current) return
       const resized = next.props.h !== (previous as PanelShape).props.h || next.props.w !== (previous as PanelShape).props.w
       if (resized || handSizedRef.current.has(previous)) handSizedRef.current.add(next)
@@ -704,14 +720,14 @@ function AppContent() {
     const document = getSnapshot(editor.store).document
     const camera = boardCameraRef.current?.() ?? editor.getCamera()
     const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
-    const classify = (marks: Pick<WeakSet<object>, 'has'>, identities?: WeakMap<object, string>) => {
+    const classify = (marks: Pick<WeakSet<object>, 'has'>, identities?: WeakMap<object, object>) => {
       const out: Record<string, PanelProvenance> = {}
       for (const shape of editor.getCurrentPageShapes()) {
         if (!isPanelShape(shape) || shape.props.panel.type !== 'spotify') continue
         const panelId = shape.props.panelId
         const entry: PanelProvenance = {}
         // A protected remembered rectangle counts only for the music it was composed with.
-        const marked = (rect: object) => marks.has(rect) && (!identities || identities.get(rect) === musicIdentity(shape as PanelShape))
+        const marked = (rect: object) => marks.has(rect) && (!identities || identities.get(rect) === intentOf(shape))
         if (marks.has(shape)) entry.current = { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h, rotation: shape.rotation }
         if (raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore && marked(raw.fullScreen.restore)) entry.fullScreenRestore = true
         const focusRestore = raw?.focus?.[panelId]?.restore
@@ -733,7 +749,7 @@ function AppContent() {
     reassociateMarks(editor, provenance, handSizedRef.current)
     reassociateMarks(editor, composition, composedRef.current, composedIdentityRef.current)
   }, [])
-  const reassociateMarks = (editor: Editor, provenance: Record<string, PanelProvenance>, hand: WeakSet<object>, identities?: WeakMap<object, string>) => {
+  const reassociateMarks = (editor: Editor, provenance: Record<string, PanelProvenance>, hand: WeakSet<object>, identities?: WeakMap<object, object>) => {
     const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
     for (const [panelId, entry] of Object.entries(provenance)) {
       const shape = getPanelShape(editor, panelId)
@@ -741,8 +757,8 @@ function AppContent() {
       seenRecordsRef.current.add(shape)
       const current = entry.current
       if (current && current.x === shape.x && current.y === shape.y && current.w === shape.props.w && current.h === shape.props.h && current.rotation === shape.rotation) hand.add(shape)
-      // Saved for the music the panel has now (captureBoardSave), so composed with it.
-      const mark = (rect: object) => { hand.add(rect); identities?.set(rect, musicIdentity(shape)) }
+      // Saved only for the choice of music the panel had then (captureBoardSave), which is the one it opens with.
+      const mark = (rect: object) => { hand.add(rect); identities?.set(rect, intentOf(shape)) }
       if (entry.fullScreenRestore && raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore) mark(raw.fullScreen.restore)
       const focusRestore = raw?.focus?.[panelId]?.restore
       if (entry.focusRestore && focusRestore) mark(focusRestore)
@@ -759,7 +775,7 @@ function AppContent() {
   const carryHandSizes = useCallback((prepared: PreparedPresentation, releasesComposition: boolean) => {
     carryMarks(prepared, handSizedRef.current, seenRecordsRef.current)
     const released = new Set(releasesComposition ? prepared.shapes.map((shape) => shape.props.panelId) : [])
-    carryMarks(prepared, composedMarks, seenRecordsRef.current, { identities: composedIdentityRef.current, released })
+    carryMarks(prepared, composedMarks, seenRecordsRef.current, { identities: composedIdentityRef.current, released, intentOf })
     // A released panel whose record the step left as it was: released beneath
     // the step's page state (releasedUnderRef). Undo puts the earlier page
     // state back, and the protection with it; redo the later one.
@@ -770,7 +786,7 @@ function AppContent() {
     // A step that left the meta object as it was could not be undone apart from what came before: nothing recorded.
     if (!unchanged.length || meta === prepared.originalPageState.meta) return
     releasedUnderRef.current.set(meta, [...(releasedUnderRef.current.get(meta) ?? []), ...unchanged])
-  }, [composedMarks])
+  }, [composedMarks, intentOf])
 
   // One presentation command: worked out from the board's records as they
   // are now (presentationCommands.ts), then published as one undo step with
@@ -863,8 +879,8 @@ function AppContent() {
     if (composedMarks.has(shape)) return true
     const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object } } | undefined
     const restore = raw?.fullScreen?.panelId === panelId ? raw.fullScreen.restore : undefined
-    return !!restore && composedRef.current.has(restore) && composedIdentityRef.current.get(restore) === musicIdentity(shape)
-  }, [composedMarks])
+    return !!restore && composedRef.current.has(restore) && composedIdentityRef.current.get(restore) === intentOf(shape)
+  }, [composedMarks, intentOf])
 
   const runMeasuredCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan, panelId: string, expect: (editor: Editor) => FitExpectation | null): PresentationCommandOutcome => {
     const outcome = runPresentationCommand(makePlan)
@@ -1371,15 +1387,15 @@ function fitBoundsInUsableViewport(editor: Editor, bounds: ReturnType<typeof get
  *
  * For composition (`composition` given): protection does not survive the
  * panel's music changing, by a command or beneath it; a remembered rectangle
- * is given back protected only for the music it was composed with
- * (`composition.identities`); and nothing is carried onto the panels of a
+ * is given back protected only for the choice of music it was composed
+ * with (`composition.identities`, `composition.intentOf`); and nothing is carried onto the panels of a
  * command that sets a new size on the person's request (`released`).
  */
 function carryMarks(
   prepared: PreparedPresentation,
   hand: { has(record: object): boolean; add(record: object): unknown },
   seen: WeakSet<object>,
-  composition?: { identities: WeakMap<object, string>; released: ReadonlySet<string> },
+  composition?: { identities: WeakMap<object, object>; released: ReadonlySet<string>; intentOf: (record: object) => object },
 ) {
     const restoresOf = (meta: unknown, panelId: string): object[] => {
       const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
@@ -1431,7 +1447,7 @@ function carryMarks(
       if (hand.has(previous)) for (const rect of after) {
         if (before.includes(rect)) continue
         hand.add(rect)
-        composition?.identities.set(rect, musicIdentity(previous))
+        composition?.identities.set(rect, composition.intentOf(previous))
       }
       const sameSize = next.props.w === previous.props.w && next.props.h === previous.props.h
       const givenBack = before.filter((rect) => !after.includes(rect)).some((rect) => {
@@ -1439,7 +1455,7 @@ function carryMarks(
         // Composition: only for the music it was composed with. Music changed
         // beneath the presentation leaves the rectangle as it was, for undo,
         // and gives it back unprotected.
-        if (composition && composition.identities.get(rect) !== musicIdentity(next)) return false
+        if (composition && composition.identities.get(rect) !== composition.intentOf(next)) return false
         return hand.has(rect) && r.x === next.x && r.y === next.y && r.w === next.props.w && r.h === next.props.h
       })
       if ((sameSize && hand.has(previous)) || givenBack) hand.add(next)
