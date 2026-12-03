@@ -15,6 +15,13 @@ import {
   setActiveBoardId,
 } from './storage'
 import { SaveQueue } from './saveQueue'
+import type { PortableFraming } from './presentationRecovery'
+
+/** See registerCanvasFraming. Both null when the view cannot be measured. */
+export interface CanvasFraming {
+  regionFor(camera: CanvasCamera | null): PortableFraming | null
+  cameraFor(framing: PortableFraming): CanvasCamera | null
+}
 import { assertBoardsCanChange } from './canvasSafety'
 import { forgetFullScreen } from './fullScreenMemory'
 import { createSaveStatusStore } from './saveStatus'
@@ -104,6 +111,15 @@ export function useBoardState() {
     return () => {
       cancelled = true
     }
+  }, [])
+
+  // The open canvas's view, for a board shared as composed (Step 6B): the
+  // region a saved camera shows in this window, and the camera that shows a
+  // received region here. Set by App.tsx while its editor is mounted.
+  const canvasFramingRef = useRef<CanvasFraming | null>(null)
+  const registerCanvasFraming = useCallback((framing: CanvasFraming) => {
+    canvasFramingRef.current = framing
+    return () => { if (canvasFramingRef.current === framing) canvasFramingRef.current = null }
   }, [])
 
   const registerCanvasFlush = useCallback((flush: () => void | Promise<void>) => {
@@ -261,6 +277,8 @@ export function useBoardState() {
     getActiveBoardRecord: () => activeBoardRef.current,
     registerCanvasFlush,
     registerCanvasRestore,
+    registerCanvasFraming,
+    canvasFraming: () => canvasFramingRef.current,
     flush,
   }
 }

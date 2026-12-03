@@ -30,6 +30,12 @@ export interface PanelCommands {
   /** Music: whether the search is put away, as the records say (undo and redo follow it). */
   isSearchCollapsed?(panelId: string): boolean
   /**
+   * Music: whether the panel's current size is part of a composition the app
+   * must not change on its own (Policy B; App.tsx composedRef): a received
+   * board's Music, as it arrived, until the person changes its size or music.
+   */
+  isCompositionProtected?(panelId: string): boolean
+  /**
    * Music: how the canvas copy of a panel measures the height it needs for
    * its player. Optional: Editor windows have their own size and leave it
    * out, so nothing they measure resizes the canvas shape.

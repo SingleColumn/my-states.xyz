@@ -23,6 +23,7 @@ export function SpotifyEmbedStrip({
   keepAs,
   entity,
   height,
+  budget,
   hidden,
   onStatus,
   onInteract,
@@ -36,6 +37,13 @@ export function SpotifyEmbedStrip({
   keepAs: { panelId: string; generation: number }
   entity: string
   height: SpotifyEmbedHeight
+  /**
+   * The room the panel has for the player, in the panel's own pixels, when
+   * the panel's size is part of a composition the app does not change
+   * (Policy B). The player is then drawn to fit it: at screen size while
+   * that fits, otherwise in its compact layout at the panel's own scale.
+   */
+  budget?: number
   /** Kept playing but not drawn: the screenshot view shows the cover instead. */
   hidden: boolean
   onStatus(status: SpotifyEmbedStatus): void
@@ -161,15 +169,22 @@ export function SpotifyEmbedStrip({
   }, [])
 
   const stripRef = useRef<HTMLDivElement | null>(null)
-  const sharp = sharpEmbedEnabled()
-  const zoom = useCanvasZoom(stripRef, !hidden && sharp)
+  const sharpWanted = sharpEmbedEnabled()
+  const zoom = useCanvasZoom(stripRef, !hidden && sharpWanted)
   // Spotify chooses its layout from the iframe's height in screen pixels, and
   // between its documented sizes it leaves part of the frame blank. So the
   // player is always exactly 152 or 80 screen pixels tall, whatever the zoom,
   // and the strip in the panel is sized to give it that. Zoomed out far enough
   // that 152 would take over the panel, it drops to the 80 strip.
-  const screenHeight: SpotifyEmbedHeight = height === 80 || 152 * zoom < 116 ? 80 : 152
-  const stripHeight = sharp ? screenHeight / zoom : height
+  let screenHeight: SpotifyEmbedHeight = height === 80 || 152 * zoom < 116 ? 80 : 152
+  // A composed panel keeps its size (Policy B): the player fits the room it
+  // has. At screen size if that fits -- the compact 80 strip before the 152
+  // one -- and otherwise drawn at the panel's own scale, in the compact
+  // layout: softer when the canvas is zoomed far out, but whole.
+  if (budget !== undefined && screenHeight === 152 && 152 / zoom > budget + 0.5) screenHeight = 80
+  const fitsAtScreenSize = budget === undefined || screenHeight / zoom <= budget + 0.5
+  const sharp = sharpWanted && fitsAtScreenSize
+  const stripHeight = sharp ? screenHeight / zoom : budget !== undefined ? 80 : height
   // The player's corner, in the panel's own pixels, handed to whatever frames
   // the player so that frame's corner can follow the same curve one padding
   // further out. The corner is 12 screen pixels at every zoom (see

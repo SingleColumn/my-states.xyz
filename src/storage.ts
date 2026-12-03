@@ -1,5 +1,6 @@
 import { DBSchema, deleteDB, openDB } from 'idb'
 import type {
+  CanvasCamera,
   CanvasState,
   Board,
   BoardDraft,
@@ -14,7 +15,18 @@ import { getPanelDefinition } from './panelRegistry'
 import { normalizeDraftPanel } from './panelInput'
 import { documentFromDraft } from './panelStore'
 import { BOARD_SCHEMA_VERSION } from './boardSchema'
-import { emptyLocalPresentationRecovery, parseLocalPresentationRecovery, type LocalPresentationRecovery, type StoredRecoveryRead } from './presentationRecovery'
+import {
+  emptyLocalPresentationRecovery,
+  parseLocalPresentationRecovery,
+  protectReceivedComposition,
+  remapPortablePresentation,
+  restorablePanelsOfDocument,
+  validateRecoveryForPanels,
+  type LocalPresentationRecovery,
+  type PortableFraming,
+  type PortablePresentation,
+  type StoredRecoveryRead,
+} from './presentationRecovery'
 import { DEFAULT_MODE_PREFERENCE, DEFAULT_THEME_ID, isBuiltInThemeId } from './themes/registry'
 import type { AppearanceSettings, StoredTheme, ThemeDefinition, ThemeModePreference } from './themes/types'
 export { BOARD_SCHEMA_VERSION } from './boardSchema'
@@ -89,7 +101,32 @@ export interface ImportedBoardContent {
   canvas: CanvasState | null
   notes: Array<Pick<Note, 'id' | 'title' | 'content' | 'createdAt' | 'updatedAt'>>
   assets: Array<Omit<BoardImage, 'boardId'> & { blob: Blob }>
+  /**
+   * How the board was presented, under this content's own panel ids: carried
+   * by a board shared as composed (Step 6B). Turned into the new board's
+   * local recovery when it is imported; never stored as such.
+   */
+  presentation?: PortablePresentation
 }
+
+export interface ImportOptions {
+  /**
+   * The camera the new board opens with, from the sender's framing, worked
+   * out for the viewport the board is received in (App.tsx). Written with
+   * the board, so it is used exactly once: from then on the board's own
+   * saved camera is the person's.
+   */
+  initialCamera?: (framing: PortableFraming) => CanvasCamera | null
+}
+
+/** What became of a received presentation. */
+export type ImportedPresentation =
+  /** Nothing was carried. */
+  | 'none'
+  /** Everything carried was restored. */
+  | 'complete'
+  /** Some of it could not be used; the rest was. */
+  | 'partial'
 
 /**
  * A board as this browser stores it: the application's `Board` plus what is
@@ -428,7 +465,7 @@ export async function deleteBoard(boardId: string) {
   await tx.done
 }
 
-async function importBoardContentAtomic(content: ImportedBoardContent, shareId?: string, embeddedTheme?: ThemeDefinition) {
+async function importBoardContentAtomic(content: ImportedBoardContent, shareId?: string, embeddedTheme?: ThemeDefinition, options: ImportOptions = {}) {
   if (shareId !== undefined && !/^[a-f0-9]{48}$/.test(shareId)) throw new Error('Invalid share ID.')
   validateAssets(content.assets)
   const sourceNoteIds = new Set<string>()
@@ -485,7 +522,28 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
     }
   }
   const record = makeBoard(content.name, { panels, canvas: remapLayouts(content.canvas, panelIdMap) }, themeId)
-  const board = toBoard(record)
+  // A board shared as composed brings how it was presented: put under the
+  // new panel ids with the importer's own map (a panel left out has its
+  // facts dropped, never moved), checked against the document just built,
+  // and stored as the new board's recovery in this same put -- so the board
+  // never exists without what undoes its presentation.
+  let presentation: ImportedPresentation = 'none'
+  if (content.presentation) {
+    const remapped = remapPortablePresentation(content.presentation, panelIdMap)
+    const checked = validateRecoveryForPanels(remapped.recovery, restorablePanelsOfDocument(record.document))
+    const recovery: LocalPresentationRecovery = { version: 1, facts: checked.facts }
+    if (Object.keys(checked.provenance).length) recovery.provenance = checked.provenance
+    // Its Music arrives as composed, and stays so until the person changes
+    // its size or its music (Policy B): protected from the app's own refits,
+    // from the first moment the board exists.
+    const composition = protectReceivedComposition(record.document, checked)
+    if (Object.keys(composition).length) recovery.composition = composition
+    record.local = { presentationRecovery: recovery }
+    presentation = remapped.unmapped.length || checked.dropped.length ? 'partial' : 'complete'
+    const camera = remapped.framing ? options.initialCamera?.(remapped.framing) : null
+    if (camera && [camera.x, camera.y, camera.z].every(Number.isFinite) && camera.z > 0) record.camera = { x: camera.x, y: camera.y, z: camera.z }
+  }
+  const board = withStoredRecovery(record)
   // The unique share ID and board are committed together. A concurrent tab's
   // duplicate add aborts this entire transaction, including its new board.
   if (shareId) await tx.objectStore('shareImports').add({ shareId, boardId: board.id })
@@ -512,7 +570,7 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
   }
 
   await done
-  return { board, importedTheme }
+  return { board, importedTheme, presentation }
   } catch (error) {
     try { tx.abort() } catch { /* The transaction may already have aborted. */ }
     throw error
@@ -523,8 +581,13 @@ export async function importBoardContent(content: ImportedBoardContent, shareId?
   return (await importBoardContentAtomic(content, shareId)).board
 }
 
-export async function importBoardContentWithTheme(content: ImportedBoardContent, shareId: string | undefined, embeddedTheme: ThemeDefinition) {
-  return importBoardContentAtomic(content, shareId, embeddedTheme)
+/** The same import, saying what became of a received presentation (Step 6B). */
+export async function importBoardContentWithPresentation(content: ImportedBoardContent, shareId?: string, options: ImportOptions = {}) {
+  return importBoardContentAtomic(content, shareId, undefined, options)
+}
+
+export async function importBoardContentWithTheme(content: ImportedBoardContent, shareId: string | undefined, embeddedTheme: ThemeDefinition, options: ImportOptions = {}) {
+  return importBoardContentAtomic(content, shareId, embeddedTheme, options)
 }
 
 export async function getSharedBoardId(shareId: string): Promise<string | null> {

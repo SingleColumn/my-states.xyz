@@ -5,14 +5,17 @@ import {
   getBoardAssets,
   getStoredTheme,
   importBoardContent,
+  importBoardContentWithPresentation,
   importBoardContentWithTheme,
+  type ImportOptions,
+  type ImportedPresentation,
   boardLimits,
   type ImportedBoardContent,
   type ThemeImportOutcome,
   storedRecoveryOf,
 } from './storage'
 import { draftFromDocument } from './panelStore'
-import { projectOrdinaryDocument, restorablePanelsOfDocument as draftRestorablePanels, type PortableProjection } from './presentationRecovery'
+import { captureSharedPresentation, parsePortablePresentation, projectOrdinaryDocument, restorablePanelsOfDocument as draftRestorablePanels, type PortableFraming, type PortableProjection } from './presentationRecovery'
 import { readHydratedRestorationState } from './presentationRestoration'
 import { normalizeDraftPanel } from './panelInput'
 import { configuredImageCollectionsBaseUrl, loadCuratedCollectionCatalog, type CuratedCollectionItem } from './curatedImageCollections'
@@ -74,6 +77,13 @@ interface BoardManifest {
   theme?: { id: string; definition?: ThemeDefinition }
   /** The board's draft: panels and their layout, in the app's own terms. */
   panels: Panel[]
+  /**
+   * Optional, versioned on its own (presentationRecovery.ts,
+   * PortablePresentation): how a board shared as composed was presented.
+   * Builds that do not know it ignore it -- every importer and the share
+   * server accept unknown manifest keys -- and get the panels as they look.
+   */
+  presentation?: unknown
   canvas: CanvasState | null
   notes: Array<{
     id: string
@@ -118,8 +128,21 @@ interface BoardManifest {
  * hand) goes into the content.
  */
 export interface PortablePresentation {
-  presentation?: 'ordinary' | 'as-saved'
+  /**
+   * - 'ordinary': export and duplication (unchanged in Step 6B).
+   * - 'as-saved' (the default): the panels exactly as saved, nothing else.
+   * - 'composition' (sharing, Step 6B): the panels exactly as saved -- a
+   *   full-screen panel at the sender's full-screen size, which a recipient
+   *   that understands the presentation fits to their own window -- plus the
+   *   board's presentation: what undoes each temporary presentation, which
+   *   sizes were set by hand, and the sender's framing. Panels left in a
+   *   presentation with nothing to undo it are reported through
+   *   `onIncomplete`.
+   */
+  presentation?: 'ordinary' | 'as-saved' | 'composition'
   onIncomplete?: (incomplete: PortableProjection['incomplete']) => void
+  /** For 'composition': the Canvas region the sender sees with this camera (the board's saved one). */
+  framing?: (camera: Board['camera']) => PortableFraming | null
 }
 
 /** The saved document in ordinary presentation, with what is known about it. Reads only. */
@@ -146,10 +169,24 @@ async function buildBoardContent(
   const [board, notes, assets] = await Promise.all([getBoard(boardId), getNotes(boardId), getBoardAssets(boardId)])
   if (!board) throw new Error('The selected board no longer exists.')
   let document = board.document
+  let sharedPresentation: ImportedBoardContent['presentation']
   if (portable.presentation === 'ordinary') {
     const projection = ordinaryDocument(board)
     document = projection.document
     if (!projection.exact) portable.onIncomplete?.(projection.incomplete)
+  } else if (portable.presentation === 'composition') {
+    // From the stored record alone: the document and the recovery saved with
+    // it in one put (Step 5), and the framing worked out from the camera of
+    // that same record. A board saved before Step 5 has only the browser's
+    // old full-screen memory, read here without changing anything.
+    let stored = storedRecoveryOf(board)
+    if (stored.status === 'absent') {
+      const legacy = readHydratedRestorationState(board.id, draftRestorablePanels(board.document))
+      stored = { status: 'valid', recovery: { version: 1, facts: legacy.status === 'hydrated' ? legacy.state : {} } }
+    }
+    const capture = captureSharedPresentation(board.document, stored, portable.framing?.(board.camera) ?? undefined)
+    sharedPresentation = capture.presentation
+    if (capture.incomplete.length || capture.unreadable) portable.onIncomplete?.(Object.fromEntries(capture.incomplete.map((panelId) => [panelId, capture.unreadable ? 'invalid' as const : 'missing' as const])))
   }
   // The archive carries a board as a draft, in the app's own terms: the
   // tldraw document is the app's persistence format, not its interchange
@@ -185,6 +222,7 @@ async function buildBoardContent(
     canvas,
     notes: notes.map(({ id, title, content: body, createdAt, updatedAt }) => ({ id, title, content: body, createdAt, updatedAt })),
     assets: exportedAssets,
+    ...(sharedPresentation ? { presentation: sharedPresentation } : {}),
   }
   return { board, content }
 }
@@ -376,7 +414,7 @@ export async function exportBoardArchive(
     options.fetcher ?? fetch,
     options.curatedBaseUrl === undefined ? configuredImageCollectionsBaseUrl : options.curatedBaseUrl,
     options.curated,
-    { presentation: options.presentation, onIncomplete: options.onIncomplete },
+    { presentation: options.presentation, onIncomplete: options.onIncomplete, framing: options.framing },
   )
   const theme = board.themeId ? await themeForArchive(board.themeId) : undefined
 
@@ -393,6 +431,7 @@ export async function exportBoardArchive(
     canvas: content.canvas,
     notes: [],
     images: [],
+    ...(content.presentation ? { presentation: content.presentation } : {}),
   }
 
   const usedNotePaths = new Set<string>()
@@ -473,9 +512,15 @@ export interface BoardArchiveImport {
   board: Awaited<ReturnType<typeof importBoardContent>>
   /** Set when the archive carried a theme definition: what happened to it. */
   theme?: { name: string; outcome: ThemeImportOutcome }
+  /**
+   * What became of a presentation the archive carried (Step 6B). 'partial'
+   * when any of it -- a panel's facts, sizing, the framing, or the whole of
+   * it in a form this build cannot read -- could not be used.
+   */
+  presentation: ImportedPresentation
 }
 
-export async function importBoardArchive(file: File, supportsCssValue: SupportsCssValue = acceptEveryValue, shareId?: string): Promise<BoardArchiveImport> {
+export async function importBoardArchive(file: File, supportsCssValue: SupportsCssValue = acceptEveryValue, shareId?: string, options: ImportOptions = {}): Promise<BoardArchiveImport> {
   if (file.size > boardLimits.maxArchiveBytes) {
     throw new Error('The selected archive exceeds the 260 MB limit.')
   }
@@ -509,6 +554,9 @@ export async function importBoardArchive(file: File, supportsCssValue: SupportsC
     blob: new Blob([toArrayBuffer(files.get(image.path)!)], { type: image.mimeType }),
   }))
 
+  // The optional presentation is read strictly and never blocks the board:
+  // an unreadable one is left out, as a build that does not know it would.
+  const read = parsePortablePresentation(manifest.presentation)
   const content = {
     name: manifest.board.name,
     ...(manifest.theme?.id ? { themeId: manifest.theme.id } : {}),
@@ -516,18 +564,23 @@ export async function importBoardArchive(file: File, supportsCssValue: SupportsC
     canvas: manifest.canvas,
     notes,
     assets,
+    ...(read.status === 'valid' ? { presentation: read.presentation } : {}),
   }
-  // The embedded theme, board, assets, notes and share mapping must commit
-  // together so a failed import cannot leave a stray theme in the library.
+  // The embedded theme, board, assets, notes, presentation and share mapping
+  // commit together so a failed import cannot leave a stray theme in the
+  // library or a board without its recovery.
   const imported = manifest.theme?.definition
-    ? await importBoardContentWithTheme(content, shareId, manifest.theme.definition)
-    : { board: await importBoardContent(content, shareId), importedTheme: undefined }
+    ? await importBoardContentWithTheme(content, shareId, manifest.theme.definition, options)
+    : await importBoardContentWithPresentation(content, shareId, options)
   const { board, importedTheme: theme } = imported
-  return { board, ...(theme ? { theme } : {}) }
+  const presentation: ImportedPresentation = read.status === 'malformed' || read.status === 'unsupported-version' || (read.status === 'valid' && read.problems.length)
+    ? 'partial'
+    : imported.presentation
+  return { board, ...(theme ? { theme } : {}), presentation }
 }
 
-export function importSharedBoardArchive(file: File, shareId: string): Promise<BoardArchiveImport> {
-  return importBoardArchive(file, acceptEveryValue, shareId)
+export function importSharedBoardArchive(file: File, shareId: string, options: ImportOptions = {}): Promise<BoardArchiveImport> {
+  return importBoardArchive(file, acceptEveryValue, shareId, options)
 }
 
 async function themeForArchive(themeId: string): Promise<BoardManifest['theme']> {

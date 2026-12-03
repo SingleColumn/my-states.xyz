@@ -121,6 +121,10 @@ describe('restore, reset, hide and show', () => {
     const state = { fullScreen: { panelId: 'notes-1', restore: R(notes) }, focus: { 'music-1': { restore: R(music) } } }
     expect(planRestoreDefault(inputs(state), 'images-1', 'in-place')).toMatchObject({ changes: [{ panelId: 'images-1', x: -720, y: -300, w: 460, h: 720, focusView: false }], meta: state })
     expect(planRestoreDefault(inputs(state), 'music-1', 'canonical')).toMatchObject({ meta: { fullScreen: state.fullScreen } })
+    // A default size is the person's new size: a received composition is not carried onto it (section R.3).
+    expect(planRestoreDefault(inputs(state), 'music-1', 'canonical')).toMatchObject({ releasesComposition: true })
+    expect(planRestoreDefault(inputs(state), 'images-1', 'in-place')).toMatchObject({ releasesComposition: true })
+    expect(planResetLayout(inputs(state))).toMatchObject({ releasesComposition: true })
   })
 
   it('resetting the layout clears all facts, selection and rotation, in reset mode', () => {
@@ -154,9 +158,11 @@ describe('Music search, expansion and clearing (Step 4)', () => {
 
   it('show search gives back the larger height in one step; under full screen, to the rectangle it gives back', () => {
     expect(planShowSearch(inputs(entry, [collapsed]), 'music-1')).toMatchObject({ changes: [{ panelId: 'music-1', h: 720 }], meta: {} })
-    expect(planShowSearch(inputs(entry, [{ ...collapsed, h: 800 }]), 'music-1')).toMatchObject({ changes: [], meta: {} })
+    // Already tall enough: the height is written unchanged, so the step releases a received composition
+    // the same way whether or not the panel grows (section R.4).
+    expect(planShowSearch(inputs(entry, [{ ...collapsed, h: 800 }]), 'music-1')).toMatchObject({ changes: [{ panelId: 'music-1', h: 800 }], meta: {}, releasesComposition: true })
     const full = panel('music-1', 'spotify', window.x, { ...window })
-    expect(planShowSearch(inputs({ ...entry, fullScreen: { panelId: 'music-1', restore: R(collapsed) } }, [full]), 'music-1')).toMatchObject({ changes: [], meta: { fullScreen: { panelId: 'music-1', restore: { ...R(collapsed), h: 720 } } } })
+    expect(planShowSearch(inputs({ ...entry, fullScreen: { panelId: 'music-1', restore: R(collapsed) } }, [full]), 'music-1')).toMatchObject({ changes: [{ panelId: 'music-1', h: window.h }], meta: { fullScreen: { panelId: 'music-1', restore: { ...R(collapsed), h: 720 } } }, releasesComposition: true })
     expect(planShowSearch(inputs({}, [collapsed]), 'music-1')).toEqual({ status: 'refused', reason: 'not-applicable' })
   })
 

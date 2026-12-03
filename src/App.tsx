@@ -6,7 +6,7 @@ import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
 import { BoardShareReceiver } from './BoardShareReceiver'
-import { fitEditorToBounds, getChromeAwareInsets, getPanelBounds, getSelectedPanelPageBounds } from './canvasView'
+import { calculateFitCamera, fitEditorToBounds, getChromeAwareInsets, getPanelBounds, getSelectedPanelPageBounds, getUsableViewport } from './canvasView'
 import { createCanvasApi } from './canvasApi'
 import { PanelShape, PanelShapeUtil } from './PanelShape'
 import { documentSchemaMatchesEditor } from './panelShapeSchema'
@@ -180,6 +180,41 @@ function AppContent() {
   // by history is recognised for what it was, and a height that happens to
   // equal a fitted one is not mistaken for it. Maintenance never refits these.
   const handSizedRef = useRef(new WeakSet<object>())
+  // Music rectangles that are part of a composition the app must not refit on
+  // its own (Policy B, Step 6B): a received board's Music, as it arrived. Kept
+  // by object like handSizedRef, so history puts the protection back with the
+  // rectangle. Not "set by hand"; ended by the person changing the panel's
+  // size or its music. Saved with the board (presentationRecovery.ts,
+  // CompositionProtection).
+  const composedRef = useRef(new WeakSet<object>())
+  // The music each protected remembered rectangle was composed with. A
+  // rectangle beneath focus view or full screen is kept unchanged while the
+  // music changes above it (history may still put that music back), so its
+  // protection holds only while the panel still has the same music: given
+  // back, saved and reported by that test, never by changing the rectangle.
+  const composedIdentityRef = useRef(new WeakMap<object, string>())
+  // Protection released by a command that left the panel's record exactly as
+  // it was (Show search at the same height; a default size equal to the
+  // current one). tldraw keeps the very same record object for a write of
+  // equal values, so the release cannot be told apart by the record: it is
+  // kept with the page state's meta object instead (where the restoration
+  // facts live), which the same step does replace, which selection and hover
+  // leave as it is, and which history puts back as the very same object (the
+  // page state record around it is re-created by undo; its meta is not). A
+  // meta object that is not one history put back takes over its
+  // predecessor's list; nothing already recorded is ever changed, and no
+  // mark is taken off a record.
+  const releasedUnderRef = useRef(new WeakMap<object, readonly object[]>())
+  const seenMetasRef = useRef(new WeakSet<object>())
+  // The protection test used everywhere: marked, and not released beneath the page state as it is now.
+  const composedMarks = useMemo(() => ({
+    has: (record: object) => {
+      if (!composedRef.current.has(record)) return false
+      const editor = editorRef.current
+      return !(editor && releasedUnderRef.current.get(editor.getCurrentPageState().meta)?.includes(record))
+    },
+    add: (record: object) => { composedRef.current.add(record) },
+  }), [])
   const seenRecordsRef = useRef(new WeakSet<object>())
   const maintenanceContextRef = useRef<MaintenanceContext | null>(null)
   // Panels that asked to grow while the canvas was paused for a board
@@ -276,7 +311,7 @@ function AppContent() {
         if (stored.status === 'valid') {
           const hydrated = validateRecoveryForPanels(stored.recovery, panels)
           restoration.initialiseRestorationState(editor, hydrated.facts)
-          reassociateHandSizes(editor, hydrated.provenance)
+          reassociateHandSizes(editor, hydrated.provenance, hydrated.composition)
           degraded = hydrated.dropped.length > 0 || hydrated.unreadable
         } else if (stored.status === 'absent') {
           restoration.initialiseRestorationState(editor, restoration.readHydratedRestorationState(board.id, panels).state)
@@ -388,6 +423,38 @@ function AppContent() {
     const unregisterCanvasFlush = boards.registerCanvasFlush(() => {
       persist.cancel()
       saveNow()
+    })
+    // A board shared as composed (Step 6B) carries the part of the Canvas the
+    // sender could see: the usable area below the toolbar, the same area
+    // fitBoundsInUsableViewport fits panels into, in Canvas units. tldraw
+    // maps page to screen as screen = (page + camera) * zoom, relative to the
+    // viewport; so a region seen with a camera is the usable screen area run
+    // back through that. A received region is fitted the same way, uniformly
+    // and within the camera's zoom limits, so a window of the same size
+    // gives back the sender's own camera.
+    const usableArea = () => {
+      const bounds = editor.getViewportScreenBounds()
+      const viewport = { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h }
+      const insets = getChromeAwareInsets(chromeRectRef.current?.bottom, viewport)
+      return { viewport, insets, usable: getUsableViewport(viewport, insets) }
+    }
+    const unregisterCanvasFraming = boards.registerCanvasFraming({
+      regionFor: (camera) => {
+        const { viewport, usable } = usableArea()
+        if (!camera || !usable || !(camera.z > 0)) return null
+        return { region: {
+          x: (usable.x - viewport.x) / camera.z - camera.x,
+          y: (usable.y - viewport.y) / camera.z - camera.y,
+          w: usable.w / camera.z,
+          h: usable.h / camera.z,
+        } }
+      },
+      cameraFor: (framing) => {
+        const { viewport, insets } = usableArea()
+        const options = editor.getCameraOptions()
+        const base = editor.getBaseZoom()
+        return calculateFitCamera(framing.region, viewport, insets, options.zoomSteps[0] * base, options.zoomSteps[options.zoomSteps.length - 1] * base)
+      },
     })
     const unregisterCanvasPause = boards.registerCanvasPause((paused) => {
       editor.updateInstanceState({ isReadonly: paused })
@@ -526,6 +593,21 @@ function AppContent() {
       if (isPresentationWriteInProgress() || restoringCanvasRef.current) return
       const resized = next.props.h !== (previous as PanelShape).props.h || next.props.w !== (previous as PanelShape).props.w
       if (resized || handSizedRef.current.has(previous)) handSizedRef.current.add(next)
+      // Moved, rotated, shown, its artwork filled in: still the composition.
+      // Resized, or its music changed: the person's own intent from now on.
+      if (!resized && composedMarks.has(previous) && musicIdentity(previous as PanelShape) === musicIdentity(next as PanelShape)) composedRef.current.add(next)
+    })
+    // Releases kept with the page state (releasedUnderRef) follow it through
+    // ordinary changes -- selection, hover, the next command -- and stay with
+    // the objects history puts back.
+    const removeReleaseTracker = editor.sideEffects.registerAfterChangeHandler('instance_page_state', (previous, next) => {
+      if (previous.meta === next.meta) return
+      const seen = seenMetasRef.current
+      seen.add(previous.meta)
+      if (seen.has(next.meta)) return
+      seen.add(next.meta)
+      const released = releasedUnderRef.current.get(previous.meta)
+      if (released) releasedUnderRef.current.set(next.meta, released)
     })
     // A playlist link still waiting for Spotify is overtaken when the Music
     // panel's music changes by any route -- a choice, clearing, undo, redo --
@@ -580,6 +662,7 @@ function AppContent() {
       stopFullScreenMaintenance()
       stopFitMaintenance()
       removeHandSizeTracker()
+      removeReleaseTracker()
       removeMusicIdentityWatch()
       maintenanceContextRef.current = null
       removeCanvasSafetyGuard()
@@ -590,6 +673,7 @@ function AppContent() {
       unsavedCanvasRef.current = null
       if (import.meta.env.DEV) delete window.__presentation
       unregisterCanvasFlush()
+      unregisterCanvasFraming()
       unregisterCanvasPause()
       unregisterCanvasRestore()
       inputEvents.forEach((name) => window.removeEventListener(name, blockInputWhileSaving, true))
@@ -619,20 +703,24 @@ function AppContent() {
   const captureBoardSave = useCallback((editor: Editor): { document: TLStoreSnapshot; camera: CanvasCamera; localPresentation: LocalPresentationRecovery } => {
     const document = getSnapshot(editor.store).document
     const camera = boardCameraRef.current?.() ?? editor.getCamera()
-    const hand = handSizedRef.current
     const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
-    const provenance: Record<string, PanelProvenance> = {}
-    for (const shape of editor.getCurrentPageShapes()) {
-      if (!isPanelShape(shape) || shape.props.panel.type !== 'spotify') continue
-      const panelId = shape.props.panelId
-      const entry: PanelProvenance = {}
-      if (hand.has(shape)) entry.current = { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h, rotation: shape.rotation }
-      if (raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore && hand.has(raw.fullScreen.restore)) entry.fullScreenRestore = true
-      const focusRestore = raw?.focus?.[panelId]?.restore
-      if (focusRestore && hand.has(focusRestore)) entry.focusRestore = true
-      if (Object.keys(entry).length) provenance[panelId] = entry
+    const classify = (marks: Pick<WeakSet<object>, 'has'>, identities?: WeakMap<object, string>) => {
+      const out: Record<string, PanelProvenance> = {}
+      for (const shape of editor.getCurrentPageShapes()) {
+        if (!isPanelShape(shape) || shape.props.panel.type !== 'spotify') continue
+        const panelId = shape.props.panelId
+        const entry: PanelProvenance = {}
+        // A protected remembered rectangle counts only for the music it was composed with.
+        const marked = (rect: object) => marks.has(rect) && (!identities || identities.get(rect) === musicIdentity(shape as PanelShape))
+        if (marks.has(shape)) entry.current = { x: shape.x, y: shape.y, w: shape.props.w, h: shape.props.h, rotation: shape.rotation }
+        if (raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore && marked(raw.fullScreen.restore)) entry.fullScreenRestore = true
+        const focusRestore = raw?.focus?.[panelId]?.restore
+        if (focusRestore && marked(focusRestore)) entry.focusRestore = true
+        if (Object.keys(entry).length) out[panelId] = entry
+      }
+      return out
     }
-    const localPresentation = captureLocalPresentationRecovery(restoration.readPresentationRestoration(editor), restoration.readRestorablePanels(editor), provenance)
+    const localPresentation = captureLocalPresentationRecovery(restoration.readPresentationRestoration(editor), restoration.readRestorablePanels(editor), classify(handSizedRef.current), classify(composedMarks, composedIdentityRef.current))
     return { document, camera, localPresentation }
   }, [])
 
@@ -641,8 +729,11 @@ function AppContent() {
   // hand as such from the first moment. A current-size mark attaches only
   // when the loaded record has exactly the captured rectangle: that check is
   // what ties the mark to the state it was captured from.
-  const reassociateHandSizes = useCallback((editor: Editor, provenance: Record<string, PanelProvenance>) => {
-    const hand = handSizedRef.current
+  const reassociateHandSizes = useCallback((editor: Editor, provenance: Record<string, PanelProvenance>, composition: Record<string, PanelProvenance> = {}) => {
+    reassociateMarks(editor, provenance, handSizedRef.current)
+    reassociateMarks(editor, composition, composedRef.current, composedIdentityRef.current)
+  }, [])
+  const reassociateMarks = (editor: Editor, provenance: Record<string, PanelProvenance>, hand: WeakSet<object>, identities?: WeakMap<object, string>) => {
     const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
     for (const [panelId, entry] of Object.entries(provenance)) {
       const shape = getPanelShape(editor, panelId)
@@ -650,41 +741,36 @@ function AppContent() {
       seenRecordsRef.current.add(shape)
       const current = entry.current
       if (current && current.x === shape.x && current.y === shape.y && current.w === shape.props.w && current.h === shape.props.h && current.rotation === shape.rotation) hand.add(shape)
-      if (entry.fullScreenRestore && raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore) hand.add(raw.fullScreen.restore)
+      // Saved for the music the panel has now (captureBoardSave), so composed with it.
+      const mark = (rect: object) => { hand.add(rect); identities?.set(rect, musicIdentity(shape)) }
+      if (entry.fullScreenRestore && raw?.fullScreen?.panelId === panelId && raw.fullScreen.restore) mark(raw.fullScreen.restore)
       const focusRestore = raw?.focus?.[panelId]?.restore
-      if (entry.focusRestore && focusRestore) hand.add(focusRestore)
+      if (entry.focusRestore && focusRestore) mark(focusRestore)
     }
-  }, [])
+  }
 
   // After a command: a Music record it wrote stays set by hand when it kept
   // the size of one that was (hide, show, stacking), or when it gave back a
   // remembered rectangle taken from one (leaving focus view or full screen).
   // A rectangle a command remembers from such a record is marked too.
-  const carryHandSizes = useCallback((prepared: PreparedPresentation) => {
-    const hand = handSizedRef.current
-    const restoresOf = (meta: unknown, panelId: string): object[] => {
-      const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
-      const found: object[] = []
-      if (facts?.fullScreen?.panelId === panelId && facts.fullScreen.restore) found.push(facts.fullScreen.restore)
-      const focus = facts?.focus?.[panelId]?.restore
-      if (focus) found.push(focus)
-      return found
-    }
-    for (const next of prepared.shapes) {
-      if (next.props.panel.type !== 'spotify') continue
-      const previous = prepared.originals.get(next.id)!
-      seenRecordsRef.current.add(next)
-      const before = restoresOf(prepared.originalPageState.meta, next.props.panelId)
-      const after = restoresOf(prepared.pageState.meta, next.props.panelId)
-      if (hand.has(previous)) for (const rect of after) if (!before.includes(rect)) hand.add(rect)
-      const sameSize = next.props.w === previous.props.w && next.props.h === previous.props.h
-      const givenBack = before.filter((rect) => !after.includes(rect)).some((rect) => {
-        const r = rect as { x: number; y: number; w: number; h: number }
-        return hand.has(rect) && r.x === next.x && r.y === next.y && r.w === next.props.w && r.h === next.props.h
-      })
-      if ((sameSize && hand.has(previous)) || givenBack) hand.add(next)
-    }
-  }, [])
+  // After a command: hand-set sizes (handSizedRef) and protected composition
+  // (composedRef) follow their rectangles through it the same way -- see
+  // carryMarks below the component.
+  const carryHandSizes = useCallback((prepared: PreparedPresentation, releasesComposition: boolean) => {
+    carryMarks(prepared, handSizedRef.current, seenRecordsRef.current)
+    const released = new Set(releasesComposition ? prepared.shapes.map((shape) => shape.props.panelId) : [])
+    carryMarks(prepared, composedMarks, seenRecordsRef.current, { identities: composedIdentityRef.current, released })
+    // A released panel whose record the step left as it was: released beneath
+    // the step's page state (releasedUnderRef). Undo puts the earlier page
+    // state back, and the protection with it; redo the later one.
+    const editor = editorRef.current
+    if (!editor || !releasesComposition) return
+    const unchanged = prepared.shapes.map((shape) => prepared.originals.get(shape.id)!).filter((original) => editor.store.get(original.id) === original && composedMarks.has(original))
+    const meta = editor.getCurrentPageState().meta
+    // A step that left the meta object as it was could not be undone apart from what came before: nothing recorded.
+    if (!unchanged.length || meta === prepared.originalPageState.meta) return
+    releasedUnderRef.current.set(meta, [...(releasedUnderRef.current.get(meta) ?? []), ...unchanged])
+  }, [composedMarks])
 
   // One presentation command: worked out from the board's records as they
   // are now (presentationCommands.ts), then published as one undo step with
@@ -703,7 +789,7 @@ function AppContent() {
     }
     const prepared = preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options)
     const result = publishPresentation(editor, prepared, plan.name, runtime)
-    if (result.status === 'published') carryHandSizes(prepared)
+    if (result.status === 'published') carryHandSizes(prepared, plan.releasesComposition === true)
     if (result.status === 'rejected') {
       const message = presentationRefusalMessage(result.reason)
       if (message) setCallbackStatus(message)
@@ -765,6 +851,21 @@ function AppContent() {
   // measured height published into the same undo step
   // (presentationAmendment.ts). The command's own change stands whatever
   // happens to the height; what happened is reported, never hidden.
+  // Whether playing music may reshape this Music panel (SpotifyPanel). Its
+  // rectangle is protected; or it fills the window in full screen -- that
+  // rectangle follows the window and is never itself protected -- over a
+  // protected rectangle, composed with the music it has now, that leaving
+  // full screen gives back.
+  const isCompositionProtected = useCallback((panelId: string) => {
+    const editor = editorRef.current
+    const shape = editor ? getPanelShape(editor, panelId) : undefined
+    if (!editor || !shape) return false
+    if (composedMarks.has(shape)) return true
+    const raw = editor.getCurrentPageState().meta[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object } } | undefined
+    const restore = raw?.fullScreen?.panelId === panelId ? raw.fullScreen.restore : undefined
+    return !!restore && composedRef.current.has(restore) && composedIdentityRef.current.get(restore) === musicIdentity(shape)
+  }, [composedMarks])
+
   const runMeasuredCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan, panelId: string, expect: (editor: Editor) => FitExpectation | null): PresentationCommandOutcome => {
     const outcome = runPresentationCommand(makePlan)
     const editor = editorRef.current
@@ -858,7 +959,7 @@ function AppContent() {
     if (!shape || target === undefined || shape.props.panel.type !== 'spotify') return
     const treatment = shape.props.focusView || restoration.getSearchCollapsedPanelIds(editor).has(panelId)
     if (!treatment || restoration.getActiveFullScreenPanelId(editor) === panelId || shape.props.h === target) return
-    if (handSizedRef.current.has(shape)) return
+    if (handSizedRef.current.has(shape) || composedMarks.has(shape)) return
     // Not retried for the same record and height after a contained failure
     // (the rollback would wake it again: a loop); any new input tries again.
     const failed = failedFitRef.current.get(panelId)
@@ -1005,7 +1106,7 @@ function AppContent() {
     setVisible: (panelId, visible) => (visible ? restorePanel(panelId) : hidePanel(panelId)),
   }
   if (import.meta.env.DEV) {
-    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout, hideSearch, showSearch, clearMusic, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId }
+    panelCommandsForTestsRef.current = { togglePanelFullScreen, togglePanelFocusView, hidePanel, restorePanel, deletePanel, restorePanelDefaultSize: restorePanelDefaultSizeForId, resetSelectedPanel, resetPanelLayout, hideSearch, showSearch, clearMusic, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, isCompositionProtected }
   }
 
   const togglePanMode = useCallback(() => {
@@ -1205,7 +1306,7 @@ function AppContent() {
       data-panel-full-screen={fullScreenPanelId ? 'true' : undefined}
       style={{ '--app-chrome-height': `${chromeHeight}px` } as CSSProperties}
     >
-      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => panelId === fullScreenPanelId, togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, hideSearch, showSearch, clearMusic, isSearchCollapsed: (panelId) => collapsedSearches.has(panelId), registerFitMeasurer, reportPanelFit: maintainPanelFit, menuLayer: canvasMenuLayer }}>
+      <PanelCommandsProvider commands={{ hidePanel, deletePanel, togglePanelFullScreen, restorePanelDefaultSize: restorePanelDefaultSizeForId, isPanelFullScreen: (panelId) => panelId === fullScreenPanelId, togglePanelFocusView, expandPanelFromStartingHeight: expandPanelFromStartingHeightForId, hideSearch, showSearch, clearMusic, isSearchCollapsed: (panelId) => collapsedSearches.has(panelId), isCompositionProtected, registerFitMeasurer, reportPanelFit: maintainPanelFit, menuLayer: canvasMenuLayer }}>
         <AppChromePropsProvider value={appChromeProps}>
           <MomentViewProvider value={momentView.isOn}>
             <WordGraphProvider boardId={boards.activeBoard.id}>
@@ -1258,4 +1359,89 @@ function fitBoundsInUsableViewport(editor: Editor, bounds: ReturnType<typeof get
     bounds,
     getChromeAwareInsets(chromeRect?.bottom, { x: viewport.x, y: viewport.y, w: viewport.w, h: viewport.h }),
   )
+}
+
+/**
+ * After a command, a classification of Music rectangles -- set by hand
+ * (handSizedRef) or protected composition (composedRef) -- follows each
+ * rectangle through it: onto a remembered rectangle taken from a marked
+ * record; onto a record that keeps a marked record's size, or is given back
+ * a marked remembered rectangle; and onto a remembered rectangle the command
+ * re-created unchanged.
+ *
+ * For composition (`composition` given): protection does not survive the
+ * panel's music changing, by a command or beneath it; a remembered rectangle
+ * is given back protected only for the music it was composed with
+ * (`composition.identities`); and nothing is carried onto the panels of a
+ * command that sets a new size on the person's request (`released`).
+ */
+function carryMarks(
+  prepared: PreparedPresentation,
+  hand: { has(record: object): boolean; add(record: object): unknown },
+  seen: WeakSet<object>,
+  composition?: { identities: WeakMap<object, string>; released: ReadonlySet<string> },
+) {
+    const restoresOf = (meta: unknown, panelId: string): object[] => {
+      const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
+      const found: object[] = []
+      if (facts?.fullScreen?.panelId === panelId && facts.fullScreen.restore) found.push(facts.fullScreen.restore)
+      const focus = facts?.focus?.[panelId]?.restore
+      if (focus) found.push(focus)
+      return found
+    }
+    // A command reads the facts afresh (parseRestorationState), so an entry it
+    // did not change is published as a new object holding the same rectangle:
+    // a hand-set rectangle beneath focus view, re-created when full screen is
+    // entered on top, for example. The mark follows the remembered rectangle
+    // in its place -- the same kind of entry, for the same panel, with the
+    // same values -- never a different rectangle and never one never marked.
+    const slotsOf = (meta: unknown) => {
+      const facts = (meta as Record<string, unknown> | undefined)?.[restoration.PRESENTATION_META_KEY] as { fullScreen?: { panelId?: string; restore?: object }; focus?: Record<string, { restore?: object }> } | undefined
+      const slots = new Map<string, object>()
+      if (facts?.fullScreen?.panelId && facts.fullScreen.restore) slots.set(`full-screen:${facts.fullScreen.panelId}`, facts.fullScreen.restore)
+      for (const [panelId, entry] of Object.entries(facts?.focus ?? {})) if (entry?.restore) slots.set(`focus:${panelId}`, entry.restore)
+      return slots
+    }
+    const sameRect = (left: object, right: object) => {
+      const a = left as Record<string, unknown>
+      const b = right as Record<string, unknown>
+      return (['x', 'y', 'w', 'h', 'rotation'] as const).every((key) => a[key] === b[key])
+    }
+    const released = composition?.released ?? new Set<string>()
+    const beforeSlots = slotsOf(prepared.originalPageState.meta)
+    for (const [slot, rect] of slotsOf(prepared.pageState.meta)) {
+      if (released.has(slot.slice(slot.indexOf(':') + 1))) continue
+      const earlier = beforeSlots.get(slot)
+      if (earlier && earlier !== rect && hand.has(earlier) && sameRect(earlier, rect)) {
+        hand.add(rect)
+        const identity = composition?.identities.get(earlier)
+        if (identity !== undefined) composition!.identities.set(rect, identity)
+      }
+    }
+    for (const next of prepared.shapes) {
+      if (next.props.panel.type !== 'spotify') continue
+      const previous = prepared.originals.get(next.id)!
+      seen.add(next)
+      if (released.has(next.props.panelId)) continue
+      // Composition protection ends with the music it was composed with (a
+      // command that clears the music); a size set by hand does not.
+      if (composition && musicIdentity(previous) !== musicIdentity(next)) continue
+      const before = restoresOf(prepared.originalPageState.meta, next.props.panelId)
+      const after = restoresOf(prepared.pageState.meta, next.props.panelId)
+      if (hand.has(previous)) for (const rect of after) {
+        if (before.includes(rect)) continue
+        hand.add(rect)
+        composition?.identities.set(rect, musicIdentity(previous))
+      }
+      const sameSize = next.props.w === previous.props.w && next.props.h === previous.props.h
+      const givenBack = before.filter((rect) => !after.includes(rect)).some((rect) => {
+        const r = rect as { x: number; y: number; w: number; h: number }
+        // Composition: only for the music it was composed with. Music changed
+        // beneath the presentation leaves the rectangle as it was, for undo,
+        // and gives it back unprotected.
+        if (composition && composition.identities.get(rect) !== musicIdentity(next)) return false
+        return hand.has(rect) && r.x === next.x && r.y === next.y && r.w === next.props.w && r.h === next.props.h
+      })
+      if ((sameSize && hand.has(previous)) || givenBack) hand.add(next)
+    }
 }

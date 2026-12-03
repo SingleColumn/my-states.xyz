@@ -67,7 +67,20 @@ export type CommandRefusal =
   | 'not-applicable'
 
 export type CommandPlan =
-  | { status: 'ready'; name: string; changes: PresentationChange[]; meta: JsonValue | undefined; options: PrepareOptions }
+  | {
+      status: 'ready'
+      name: string
+      changes: PresentationChange[]
+      meta: JsonValue | undefined
+      options: PrepareOptions
+      /**
+       * The person has asked for a new size for these panels (Restore default
+       * size, Reset panel layout, Show search): a received composition is not
+       * carried onto what the command writes, even where the result happens to
+       * equal it (App.tsx, carryMarks). A size set by hand is unaffected.
+       */
+      releasesComposition?: true
+    }
   | { status: 'refused'; reason: CommandRefusal }
 
 /** A snapshot of what the commands need, read from the editor. Reads only. */
@@ -234,6 +247,7 @@ export function planRestoreDefault(inputs: CommandInputs, panelId: string, place
     changes: [{ panelId, ...rect, w: size.w, h: size.h, focusView: false }],
     meta: meta(withoutPanels(start, [panelId])),
     options: { mode: 'presentation' },
+    releasesComposition: true,
   }
 }
 
@@ -247,7 +261,7 @@ export function planResetLayout(inputs: CommandInputs): CommandPlan {
     const layout = getCanonicalPanelLayout(panel.type)
     return { panelId: panel.panelId, x: layout.x, y: layout.y, w: layout.w, h: layout.h, rotation: 0, visible: true, focusView: false }
   })
-  return { status: 'ready', name: 'reset panel layout', changes, meta: null, options: { mode: 'reset', selectedShapeIds: [] } }
+  return { status: 'ready', name: 'reset panel layout', changes, meta: null, options: { mode: 'reset', selectedShapeIds: [] }, releasesComposition: true }
 }
 
 /**
@@ -311,8 +325,12 @@ export function planShowSearch(inputs: CommandInputs, panelId: string): CommandP
   if (!state) return refused('invalid-restoration-state')
   const shown = resolveSearchShow(state, target)
   if (shown.status !== 'resolved') return refused('not-applicable')
-  const changes: PresentationChange[] = shown.rect.h === target.h ? [] : [{ panelId, h: shown.rect.h }]
-  return { status: 'ready', name: 'show search', changes, meta: meta(shown.state), options: { mode: 'presentation' } }
+  // The height is written even when it does not change, so the panel's record
+  // is a new one in this step whether or not the panel grows: what the step
+  // releases (a received composition) is then released the same way in both
+  // cases, and undo puts the earlier record, and what it carried, back.
+  const changes: PresentationChange[] = [{ panelId, h: shown.rect.h }]
+  return { status: 'ready', name: 'show search', changes, meta: meta(shown.state), options: { mode: 'presentation' }, releasesComposition: true }
 }
 
 /**

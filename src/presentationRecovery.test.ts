@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { documentFromDraft } from './panelStore'
 import {
   captureLocalPresentationRecovery,
+  captureSharedPresentation,
+  protectReceivedComposition,
+  parsePortablePresentation,
+  remapPortablePresentation,
   emptyLocalPresentationRecovery,
   parseLocalPresentationRecovery,
   projectOrdinaryDocument,
@@ -75,7 +79,7 @@ describe('checking recovery against the opened document', () => {
     const focused = { ...music, focusView: true, ...big }
     const facts = { fullScreen: { panelId: 'music-1', restore: { x: 280, y: -300, w: 520, h: 210, rotation: 0 } }, focus: { 'music-1': { restore: { ...R, h: 260 } } }, searchCollapse: { 'music-1': { restoreHeight: 720 } } }
     const result = validateRecoveryForPanels({ version: 1, facts }, [focused, notes])
-    expect(result).toEqual({ facts, provenance: {}, dropped: [], unreadable: false })
+    expect(result).toEqual({ facts, provenance: {}, composition: {}, dropped: [], unreadable: false })
   })
 
   it('drops every entry of a panel with one bad layer, keeps other panels, and drops its provenance', () => {
@@ -174,5 +178,197 @@ describe('projecting a saved board into its ordinary presentation', () => {
     expect(projection).toMatchObject({ exact: true, incomplete: {} })
     expect(projection.document.store).toEqual(document.store)
     expect(restorablePanelsOfDocument(document)).toHaveLength(Object.values(document.store).filter((r) => (r as PanelShape).type === 'music-panel').length)
+  })
+})
+
+// ------------------------------------------------------ shared presentation
+
+describe('reading a received presentation', () => {
+  const rect = { x: 280, y: -300, w: 460, h: 720, rotation: 0 }
+  const nested = {
+    version: 1,
+    facts: {
+      fullScreen: { panelId: 'music-1', restore: { x: 224, y: -300, w: 520, h: 720, rotation: 0 } },
+      focus: { 'music-1': { restore: { ...rect, h: 800 } } },
+      searchCollapse: { 'music-1': { restoreHeight: 720 } },
+    },
+    sizing: { 'music-1': { focusRestore: true } },
+    framing: { region: { x: -737, y: -380, w: 1460, h: 840 } },
+  }
+
+  it('reads a complete nested presentation exactly, without changing its input', () => {
+    const input = JSON.parse(JSON.stringify(nested))
+    const before = JSON.stringify(input)
+    expect(parsePortablePresentation(input)).toEqual({ status: 'valid', presentation: nested, problems: [] })
+    expect(JSON.stringify(input)).toBe(before)
+  })
+
+  it('tells absent, explicitly empty, unsupported and malformed apart', () => {
+    expect(parsePortablePresentation(undefined)).toEqual({ status: 'absent' })
+    expect(parsePortablePresentation({ version: 1, facts: {} })).toEqual({ status: 'valid', presentation: { version: 1, facts: {} }, problems: [] })
+    expect(parsePortablePresentation({ version: 2, facts: {} })).toEqual({ status: 'unsupported-version', version: 2 })
+    for (const value of [null, 'x', [], { version: 0, facts: {} }, { version: 1 }, { version: 1, facts: [] }, { version: 1, facts: {}, extra: 1 }, { version: 1, facts: { other: {} } }]) {
+      expect(parsePortablePresentation(value)).toEqual({ status: 'malformed' })
+    }
+  })
+
+  it('drops every entry of a panel with one unreadable layer, and keeps other panels', () => {
+    const read = parsePortablePresentation({
+      version: 1,
+      facts: {
+        focus: { 'music-1': { restore: { ...rect, w: -1 } }, 'notes-1': { restore: rect } },
+        searchCollapse: { 'music-1': { restoreHeight: 720 } },
+      },
+      sizing: { 'music-1': { focusRestore: true }, 'notes-1': { current: rect } },
+    })
+    expect(read).toEqual({
+      status: 'valid',
+      presentation: { version: 1, facts: { focus: { 'notes-1': { restore: rect } } }, sizing: { 'notes-1': { current: rect } } },
+      problems: [{ kind: 'panel', panelId: 'music-1' }],
+    })
+  })
+
+  it('keeps the facts when only the framing or one sizing entry is unreadable', () => {
+    const read = parsePortablePresentation({ ...nested, sizing: { 'music-1': { focusRestore: 'yes' } }, framing: { region: { x: 0, y: 0, w: 0, h: 10 } } })
+    expect(read).toMatchObject({ status: 'valid', presentation: { facts: nested.facts }, problems: [{ kind: 'sizing', panelId: 'music-1' }, { kind: 'framing' }] })
+    expect((read as any).presentation.sizing).toBeUndefined()
+    expect((read as any).presentation.framing).toBeUndefined()
+    for (const framing of [{ region: { x: Infinity, y: 0, w: 1, h: 1 } }, { region: { x: 0, y: 0, w: 2e6, h: 1 } }, { region: { x: 0, y: 0, w: 1, h: 1, z: 1 } }, { other: 1 }]) {
+      expect(parsePortablePresentation({ version: 1, facts: {}, framing })).toMatchObject({ problems: [{ kind: 'framing' }] })
+    }
+  })
+
+  it('never lets an archive key name an inherited property', () => {
+    for (const key of ['__proto__', 'constructor', 'prototype', 'has space', '']) {
+      const value = JSON.parse(`{"version":1,"facts":{"focus":{${JSON.stringify(key)}:{"restore":${JSON.stringify(rect)}}}}}`)
+      expect(parsePortablePresentation(value)).toEqual({ status: 'malformed' })
+    }
+    const sizing = JSON.parse(`{"version":1,"facts":{},"sizing":{"__proto__":{"focusRestore":true}}}`)
+    const read = parsePortablePresentation(sizing)
+    expect(read).toMatchObject({ status: 'valid', problems: [{ kind: 'sizing', panelId: '*' }] })
+    expect(({} as any).focusRestore).toBeUndefined()
+  })
+})
+
+describe('putting a received presentation under the new panel ids', () => {
+  const rect = { x: 280, y: -300, w: 460, h: 720, rotation: 0 }
+  const presentation = {
+    version: 1 as const,
+    facts: {
+      fullScreen: { panelId: 'src-music', restore: { ...rect, w: 520 } },
+      focus: { 'src-music': { restore: rect }, 'src-video-a': { restore: rect } },
+      searchCollapse: { 'src-music': { restoreHeight: 720 } },
+    },
+    sizing: { 'src-music': { focusRestore: true as const }, 'src-video-b': { current: rect } },
+    framing: { region: { x: 1, y: 2, w: 3, h: 4 } },
+  }
+
+  it('moves every reference by the exact map, panels of one type kept apart, and leaves the input alone', () => {
+    const before = JSON.stringify(presentation)
+    const map = new Map([['src-music', 'new-music'], ['src-video-a', 'new-video-a'], ['src-video-b', 'new-video-b']])
+    const out = remapPortablePresentation(presentation, map)
+    expect(out).toEqual({
+      recovery: {
+        version: 1,
+        facts: {
+          fullScreen: { panelId: 'new-music', restore: { ...rect, w: 520 } },
+          focus: { 'new-music': { restore: rect }, 'new-video-a': { restore: rect } },
+          searchCollapse: { 'new-music': { restoreHeight: 720 } },
+        },
+        provenance: { 'new-music': { focusRestore: true }, 'new-video-b': { current: rect } },
+      },
+      framing: { region: { x: 1, y: 2, w: 3, h: 4 } },
+      unmapped: [],
+    })
+    expect(JSON.stringify(presentation)).toBe(before)
+    out.recovery.facts.focus!['new-music'].restore.w = 1
+    expect(presentation.facts.focus['src-music'].restore.w).toBe(460)
+  })
+
+  it('drops what belongs to a panel left out of the import (a second singleton), and never moves it to another panel', () => {
+    const map = new Map([['src-music', 'new-music'], ['src-video-a', 'new-video-a']])
+    const out = remapPortablePresentation(presentation, map)
+    expect(out.unmapped).toEqual(['src-video-b'])
+    expect(out.recovery.provenance).toEqual({ 'new-music': { focusRestore: true } })
+    const none = remapPortablePresentation(presentation, new Map())
+    expect(none.recovery).toEqual({ version: 1, facts: {} })
+    expect(none.unmapped.sort()).toEqual(['src-music', 'src-video-a', 'src-video-b'])
+  })
+
+  it('is the identity for a board reopened under its own ids', () => {
+    const ids = ['src-music', 'src-video-a', 'src-video-b']
+    const out = remapPortablePresentation(presentation, new Map(ids.map((id) => [id, id])))
+    expect(out.recovery.facts).toEqual(presentation.facts)
+    expect(out.recovery.provenance).toEqual(presentation.sizing)
+  })
+})
+
+describe('capturing a saved board\'s presentation for sharing', () => {
+  it('takes the facts and sizing saved with the document, adds the framing, and reports a focus with nothing to undo it', () => {
+    const { document, music: shape } = documentWith((shapes) => {
+      const target = shapes.find((s) => s.props.panel.type === 'spotify')!
+      target.props = { ...target.props, w: 520, h: 210, focusView: true }
+    })
+    const framing = { region: { x: 0, y: 0, w: 100, h: 100 } }
+    const missing = captureSharedPresentation(document, { status: 'valid', recovery: { version: 1, facts: {} } }, framing)
+    expect(missing).toEqual({ presentation: { version: 1, facts: {}, framing }, incomplete: [shape.props.panelId] })
+    const restore = { x: 280, y: -300, w: 460, h: 720, rotation: 0 }
+    const facts = { focus: { [shape.props.panelId]: { restore } } }
+    const kept = captureSharedPresentation(document, { status: 'valid', recovery: { version: 1, facts, provenance: { [shape.props.panelId]: { focusRestore: true } } } })
+    expect(kept).toEqual({ presentation: { version: 1, facts, sizing: { [shape.props.panelId]: { focusRestore: true } } }, incomplete: [] })
+  })
+
+  it('shares no presentation for a recovery it cannot read, and says which panels that leaves', () => {
+    const { document, music: shape } = documentWith((shapes) => {
+      const target = shapes.find((s) => s.props.panel.type === 'spotify')!
+      target.props = { ...target.props, w: 520, h: 210, focusView: true }
+    })
+    expect(captureSharedPresentation(document, { status: 'unsupported-version', version: 7 })).toEqual({ incomplete: [shape.props.panelId], unreadable: true })
+    expect(captureSharedPresentation(document, { status: 'malformed' })).toEqual({ incomplete: [shape.props.panelId], unreadable: true })
+  })
+})
+
+// ------------------------------------------------ composition protection
+
+describe('protected composition in the local recovery (Policy B)', () => {
+  const rect = { x: 280, y: -300, w: 460, h: 320, rotation: 0 }
+
+  it('is read beside provenance, strictly, and absent means nothing protected', () => {
+    const value = { version: 1, facts: {}, provenance: { 'music-1': { focusRestore: true } }, composition: { 'music-1': { current: rect, fullScreenRestore: true } } }
+    expect(parseLocalPresentationRecovery(value)).toEqual({ status: 'valid', recovery: value })
+    expect(parseLocalPresentationRecovery({ version: 1, facts: {} })).toEqual({ status: 'valid', recovery: { version: 1, facts: {} } })
+    for (const composition of ['x', { 'music-1': { current: { x: 1 } } }, { 'music-1': { other: true } }, { 'music-1': { focusRestore: 'yes' } }]) {
+      expect(parseLocalPresentationRecovery({ version: 1, facts: {}, composition })).toEqual({ status: 'malformed' })
+    }
+    expect(parseLocalPresentationRecovery(JSON.parse('{"version":1,"facts":{},"composition":{"__proto__":{"focusRestore":true}}}'))).toEqual({ status: 'malformed' })
+  })
+
+  it('is captured with the facts, for present panels only, and kept by validation only for panels whose facts fit', () => {
+    const music = { panelId: 'music-1', type: 'spotify' as const, focusView: false, ...rect, visible: true }
+    const captured = captureLocalPresentationRecovery({ status: 'valid', state: {} }, [music], {}, { 'music-1': { current: rect }, 'gone-1': { current: rect } })
+    expect(captured).toEqual({ version: 1, facts: {}, composition: { 'music-1': { current: rect } } })
+    const checked = validateRecoveryForPanels({ version: 1, facts: { focus: { 'music-1': { restore: rect } } }, composition: { 'music-1': { current: rect, focusRestore: true } } }, [music])
+    // A focus entry for a panel not in focus view does not fit: the panel's protection goes with it.
+    expect(checked).toMatchObject({ dropped: ['music-1'], composition: {} })
+  })
+
+  it('a received board protects each Music panel\'s rectangles, set by hand or not, except full screen\'s own and panels whose facts were dropped', () => {
+    const { document, music: shape } = documentWith((shapes) => {
+      const target = shapes.find((s) => s.props.panel.type === 'spotify')!
+      target.props = { ...target.props, w: 520, h: 163, focusView: true }
+    })
+    const id = shape.props.panelId
+    const current = rectOf(document.store[shape.id] as PanelShape)
+    const facts = { focus: { [id]: { restore: rect } } }
+    expect(protectReceivedComposition(document, { facts, provenance: {}, dropped: [] })).toEqual({ [id]: { current, focusRestore: true } })
+    // Set by hand as well (R.2): still protected -- the mark set by hand stops the app's fitting; protection also keeps
+    // playing music from reshaping the rectangle once given back. Both are kept.
+    expect(protectReceivedComposition(document, { facts, provenance: { [id]: { focusRestore: true } }, dropped: [] })).toEqual({ [id]: { current, focusRestore: true } })
+    expect(protectReceivedComposition(document, { facts, provenance: { [id]: { current, focusRestore: true } }, dropped: [] })).toEqual({ [id]: { current, focusRestore: true } })
+    expect(protectReceivedComposition(document, { facts: {}, provenance: {}, dropped: [id] })).toEqual({})
+    // In full screen (R.7): the window-filling rectangle is never protected; the ones beneath are, set by hand or not.
+    const fullScreen = { fullScreen: { panelId: id, restore: big }, focus: { [id]: { restore: rect } } }
+    expect(protectReceivedComposition(document, { facts: fullScreen, provenance: { [id]: { fullScreenRestore: true } }, dropped: [] })).toEqual({ [id]: { focusRestore: true, fullScreenRestore: true } })
+    expect(protectReceivedComposition(document, { facts: { fullScreen: { panelId: id, restore: rect } }, provenance: {}, dropped: [] })).toEqual({ [id]: { fullScreenRestore: true } })
   })
 })

@@ -659,3 +659,80 @@ test('after a rename and a theme change the board still goes with its own saved 
   expect(await live(page, copyNotes)).toMatchObject({ active: null, facts: {} })
   expect((await live(page, copyNotes)).rect.slice(2)).toEqual(R.rect.slice(2))
 })
+
+// ------------------------------------------------------------------------
+
+test.describe('sizes set by hand beneath more than one presentation (Step 6B, Phase 0)', () => {
+  const provenanceOf = async (page: Page, boardId: string, panelId: string) => (await record(page, boardId)).local.presentationRecovery.provenance?.[panelId] ?? null
+
+  async function nested(page: Page, byHand: 'api' | 'native' | 'none') {
+    const ids = await setUp(page)
+    await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track } }); await settle(page, 1200)
+    await command(page, 'hideSearch', ids.music); await settle(page)
+    const C = await live(page, ids.music)
+    if (byHand === 'api') await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: 460, h: C.rect[3] + 80 })
+    if (byHand === 'native') await nativeResize(page, ids.music, 70)
+    await settle(page)
+    const M = await live(page, ids.music)
+    await command(page, 'togglePanelFocusView', ids.music); await settle(page)
+    const F = await live(page, ids.music)
+    await command(page, 'togglePanelFullScreen', ids.music); await settle(page); await saved(page)
+    return { ids, C, M, F }
+  }
+
+  for (const byHand of ['api', 'native'] as const) {
+    test(`put away, set by hand (${byHand}), focus, full screen: the mark survives full screen, history and two reloads; zoom leaves it; Show search keeps the larger height`, async ({ page }) => {
+      const { ids, M, F } = await nested(page, byHand)
+      // Captured with the board: the hand-set rectangle beneath focus keeps its mark under full screen.
+      expect(await provenanceOf(page, ids.boardId, ids.music)).toMatchObject({ focusRestore: true })
+      await createBoardFromToolbar(page, 'Board B'); await settle(page)
+      await switchBoard(page, ids.boardName); await settle(page, 1200)
+      await reload(page)
+      await command(page, 'togglePanelFullScreen', ids.music); await settle(page)
+      expect((await live(page, ids.music)).rect).toEqual(F.rect)
+      await command(page, 'togglePanelFocusView', ids.music); await settle(page)
+      expect((await live(page, ids.music)).rect).toEqual(M.rect)
+      expect((await live(page, ids.music)).facts.searchCollapse?.[ids.music]).toBeTruthy()
+      await undo(page); await settle(page)
+      expect((await live(page, ids.music)).focusView).toBe(true)
+      await redo(page); await settle(page); await saved(page)
+      expect((await live(page, ids.music)).rect).toEqual(M.rect)
+      expect(await provenanceOf(page, ids.boardId, ids.music)).toMatchObject({ current: { h: M.rect[3] } })
+      await reload(page)
+      expect((await live(page, ids.music)).rect).toEqual(M.rect)
+      await zoomTo(page, 0.7); await settle(page, 900)
+      expect((await live(page, ids.music)).rect[3]).toBe(M.rect[3])
+      await zoomTo(page, 1); await settle(page, 900)
+      await command(page, 'showSearch', ids.music); await settle(page)
+      const shown = await live(page, ids.music)
+      expect(shown.facts).toEqual({})
+      expect(shown.rect[3]).toBe(Math.max(M.rect[3], 720))
+    })
+  }
+
+  test('a hand-set size directly beneath full screen keeps its mark through the round trip', async ({ page }) => {
+    const ids = await setUp(page)
+    await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track } }); await settle(page, 1200)
+    await command(page, 'hideSearch', ids.music); await settle(page)
+    await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: 460, h: (await live(page, ids.music)).rect[3] + 80 }); await settle(page)
+    const M = await live(page, ids.music)
+    await command(page, 'togglePanelFullScreen', ids.music); await settle(page)
+    // Another panel's command rebuilds the facts too: the mark must survive that as well.
+    await command(page, 'togglePanelFocusView', ids.notes); await settle(page); await saved(page)
+    expect(await provenanceOf(page, ids.boardId, ids.music)).toMatchObject({ fullScreenRestore: true })
+    await reload(page)
+    await command(page, 'togglePanelFullScreen', ids.music); await settle(page)
+    expect((await live(page, ids.music)).rect).toEqual(M.rect)
+    await zoomTo(page, 0.7); await settle(page, 900)
+    expect((await live(page, ids.music)).rect[3]).toBe(M.rect[3])
+  })
+
+  test('a fitted height beneath focus and full screen is never marked as set by hand', async ({ page }) => {
+    const { ids } = await nested(page, 'none')
+    expect(await provenanceOf(page, ids.boardId, ids.music)).toBeNull()
+    await reload(page)
+    await command(page, 'togglePanelFullScreen', ids.music); await settle(page)
+    await command(page, 'togglePanelFocusView', ids.music); await settle(page); await saved(page)
+    expect(await provenanceOf(page, ids.boardId, ids.music)).toBeNull()
+  })
+})

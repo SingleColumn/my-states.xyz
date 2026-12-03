@@ -258,7 +258,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
       // A return of its own (D4): an undo step when it changes anything, and
       // only for the music that was in the player when it was used.
       const latest = latestRef.current
-      if (latest.canCollapse && !latest.collapsed && usedEntity !== null && usedEntity === latest.embedEntity) latest.hideSearch?.(panelId)
+      // Not for a panel whose size is part of a composition (Policy B):
+      // playing music is not a reason to reshape what someone arranged.
+      if (latest.canCollapse && !latest.collapsed && !latest.isProtected() && usedEntity !== null && usedEntity === latest.embedEntity) latest.hideSearch?.(panelId)
       setEmbedGeneration((generation) => generation + 1)
       posthogRef.current?.capture('spotify_embed_returned')
     }
@@ -378,7 +380,7 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   useEffect(() => registerFitMeasurer?.(panelId, (expect, current) => measureFitHeightRef.current(expect, current)), [registerFitMeasurer, panelId])
 
   // What every hide, show and return reads at the moment it happens.
-  const latestRef = useRef({ canCollapse: false, collapsed: false, embedEntity: null as string | null, hideSearch: commands.hideSearch })
+  const latestRef = useRef({ canCollapse: false, collapsed: false, embedEntity: null as string | null, hideSearch: commands.hideSearch, isProtected: () => false as boolean })
 
   // Spotify's player keeps its size on screen, so zooming the board changes
   // its height in the panel's own pixels. While the panel is fitted to the
@@ -563,7 +565,39 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // letters typed (below, in the field's change handler) and music chosen
   // (in the choice's own write, panelStore.ts) both grow it. Never because a
   // panel in use happens to be short -- undoing the growth must stick.
-  latestRef.current = { canCollapse: view.canPutSearchAway && !focusView && !momentView, collapsed: searchCollapsed, embedEntity, hideSearch: commands.hideSearch }
+  latestRef.current = { canCollapse: view.canPutSearchAway && !focusView && !momentView, collapsed: searchCollapsed, embedEntity, hideSearch: commands.hideSearch, isProtected: () => commands.isCompositionProtected?.(panelId) ?? false }
+
+  // A protected composition keeps its size (Policy B), so the player has to
+  // fit the panel rather than the panel the player: the room the panel's
+  // body has for the player's strip, in the panel's own pixels -- the strip's
+  // height now plus whatever room is left over, which is the same whichever
+  // way the strip is drawn. Measured only while the panel is protected.
+  const compositionProtected = commands.isCompositionProtected?.(panelId) ?? false
+  const [stripBudget, setStripBudget] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!compositionProtected || !body || typeof ResizeObserver === 'undefined') { setStripBudget(undefined); return }
+    const measure = () => {
+      const strip = body.querySelector<HTMLElement>('.spotify-embed-strip')
+      if (!strip || body.clientHeight <= 0) return
+      const bodyStyle = getComputedStyle(body)
+      let needed = Number.parseFloat(bodyStyle.paddingTop) + Number.parseFloat(bodyStyle.paddingBottom)
+      for (const child of body.children) {
+        const element = child as HTMLElement
+        const style = getComputedStyle(element)
+        if (style.position === 'absolute' || style.display === 'none') continue
+        const margins = element.classList.contains('spotify-player-block') ? 0 : Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)
+        needed += element.offsetHeight + margins
+      }
+      const budget = Math.floor(strip.offsetHeight + body.clientHeight - needed)
+      setStripBudget((previous) => (previous !== undefined && Math.abs(previous - budget) <= 1 ? previous : budget))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(body)
+    for (const child of body.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [compositionProtected, focusView, searchHidden, embedEntity])
 
   function explainPreviewsOnce() {
     setReturnCheck(null)
@@ -904,6 +938,7 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               entity={embedEntity}
               height={view.embed.height}
               hidden={view.embed.hidden}
+              budget={compositionProtected ? stripBudget : undefined}
               onStatus={(status) => {
                 if (status === 'failed') setFailedEntity(embedEntity)
               }}

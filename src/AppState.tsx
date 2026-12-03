@@ -30,6 +30,11 @@ import { getNotesPanelRuntimeState, useNotesState, type NotesState } from './not
 import { getSlideshowPanelRuntimeState, useSlideshowState, type SlideshowState } from './slideshowState'
 import { useSpotifyState, type SpotifyState } from './spotifyState'
 
+import { shareAsComposed } from './shareActivation'
+
+/** Said to the person receiving a board when part of how it was presented could not be carried over. */
+const PARTIAL_SHARED_PRESENTATION_NOTICE = 'Some of the way this board was shown could not be carried over, so a panel may need "Restore panel to default size". Everything on the board is here.'
+
 /** Said when a copy or file could not undo every temporary panel size exactly. */
 const INCOMPLETE_ORDINARY_NOTICE = 'A panel was shown full screen, in focus view or with its search put away, and its usual size could not be worked out. It keeps its current size in the copy; use "Restore panel to default size" there if it looks wrong.'
 
@@ -58,8 +63,15 @@ interface BoardsState {
    */
   /** Resolves to a notice when a panel could not be given back its ordinary size in the file, or null. */
   exportActive(options?: { wholeCollections?: boolean }): Promise<string | null>
-  prepareShareArchive(): Promise<Blob>
-  importShared(file: File, shareId: string): Promise<void>
+  /**
+   * The open board as a share archive, as composed (Step 6B). `onIncomplete`
+   * is called when a panel is shared in a presentation it cannot be taken
+   * out of exactly (nothing remembered to undo it).
+   */
+  prepareShareArchive(onIncomplete?: () => void): Promise<Blob>
+  /** Resolves to a notice when some of the board's presentation could not be carried over, or null. */
+  importShared(file: File, shareId: string): Promise<string | null>
+  registerCanvasFraming(framing: import('./boardState').CanvasFraming): () => void
   /**
    * Resolves to a notice worth showing (a theme that came with the archive
    * was renamed), or null. `name`, when given, overrides the archive's own
@@ -180,12 +192,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         downloadBoardArchive(blob, boardCore.activeBoard.name)
         return incomplete ? INCOMPLETE_ORDINARY_NOTICE : null
       }),
-      prepareShareArchive: () => boardCore.operation.run(async () => {
+      prepareShareArchive: (onIncomplete) => boardCore.operation.run(async () => {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        // Shared as composed: the document and the recovery saved with it,
+        // read from one stored record after the flush, and the region of the
+        // Canvas the sender sees, worked out from that record's own camera.
+        // Nothing on the open board is changed to make the copy.
         return exportBoardArchive(boardCore.activeBoard.id, {
           curated: { scope: 'visible', visibleItemIds: shownCuratedItemIds(slideshowRef.current, panelsRef.current.all) },
+          // As composed once approved (shareActivation.ts); until then, as saved.
+          ...(shareAsComposed() ? {
+            presentation: 'composition' as const,
+            framing: (camera: Board['camera']) => boardCore.canvasFraming()?.regionFor(camera) ?? null,
+            onIncomplete: () => onIncomplete?.(),
+          } : {}),
         })
       }),
       importShared: (file, shareId) => boardCore.operation.run(async () => {
@@ -193,10 +215,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await notes.flush()
         await boardCore.flush()
         let boardId = await getSharedBoardId(shareId)
+        let notice: string | null = null
         if (!boardId) {
           try {
-            const imported = await importSharedBoardArchive(file, shareId)
+            // The first view is worked out here, for this window, and saved
+            // with the new board: used once, then the person's own camera.
+            const imported = await importSharedBoardArchive(file, shareId, {
+              initialCamera: (framing) => boardCore.canvasFraming()?.cameraFor(framing) ?? null,
+            })
             boardId = imported.board.id
+            if (imported.presentation === 'partial') notice = PARTIAL_SHARED_PRESENTATION_NOTICE
             if (imported.theme) await appearance.refreshLibrary()
           } catch (error) {
             // A different tab may have committed the unique share mapping first.
@@ -206,7 +234,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         }
         await boardCore.refreshSummaries()
         await boardCore.open(boardId)
+        return notice
       }),
+      registerCanvasFraming: boardCore.registerCanvasFraming,
       importFile: (file, name) => boardCore.operation.run(async () => {
         assertBoardsCanChange()
         await notes.flush()

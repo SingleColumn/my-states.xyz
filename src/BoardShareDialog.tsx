@@ -15,6 +15,7 @@ export function BoardShareDialog({ onClose }: { onClose(): void }) {
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [result, setResult] = useState<{ link: string; expiresAt: number } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const copiedTimer = useRef<number | undefined>(undefined)
 
@@ -41,8 +42,10 @@ export function BoardShareDialog({ onClose }: { onClose(): void }) {
     const controller = new AbortController()
     abortRef.current = controller
     try {
-      const completed = await createSharedBoard(() => boards.prepareShareArchive(), setStage, controller.signal)
+      let incomplete = false
+      const completed = await createSharedBoard(() => boards.prepareShareArchive(() => { incomplete = true }), setStage, controller.signal)
       setResult({ link: completed.link, expiresAt: completed.expiresAt })
+      setNotice(incomplete ? 'Some of the way this board is shown could not be included in the link, so the person you share it with may need "Restore panel to default size" for a panel. Everything on the board is included.' : null)
     } catch (caught) {
       setError(caught instanceof Error && caught.name === 'AbortError'
         ? 'Sharing was cancelled. No link was created.'
@@ -81,6 +84,7 @@ export function BoardShareDialog({ onClose }: { onClose(): void }) {
               <div className="board-share-notes">
                 <p>Link available for 24 hours, until {new Date(result.expiresAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</p>
                 <p>People who already opened and saved the board keep their own copies after the link expires.</p>
+                {notice ? <p role="status">{notice}</p> : null}
               </div>
             </div>
           ) : (
