@@ -327,7 +327,7 @@ Captured in Chromium at 1440×900 unless stated, with a development build, sampl
 
 1. **Stage 2B reconciliation:** complete (B).
 2. **Matching and picker implementation:** complete and verified by tests in development builds (H, I).
-3. **Production behaviour:** verified from production builds. With today's catalogue there is no control and no draft in the bundle. With a temporary approved entry, which has been restored, the control appears with only that entry (I).
+3. **Production behaviour:** verified from production builds of 7340fb5. With today's catalogue there is no Layouts control, so no draft can be chosen. The draft geometry *is* in the bundle as catalogue data (I); the requirement is that drafts are unavailable, not absent from the compiled code. With a temporary approved entry, since restored, the control appears with only that entry (I). *(Corrected in O.)*
 4. **Visual approval of the layouts:** **not given.** All eight remain drafts.
 5. **Readiness to offer layouts to production users:** blocked only on the owner approving at least one draft, and on the Stage 2B release conditions.
 
@@ -400,3 +400,18 @@ All results are for one source. The checksum of the changed and new files under 
   - It times out waiting for the `/pic` insert menu (element not found). It does not use the picker. The new code runs only when a layout is applied from the picker, and `fitEditorToBounds` behaves as before when the new option is not passed.
   - It passed in section I's full run, on 7340fb5. **It was not re-run on 7340fb5, so "not caused by this change" is reasoning, not proof.**
   - It is recorded as an unresolved intermittent, alongside camera-reload (`boards.spec.ts:116`), which passed in this run.
+
+---
+
+## O. Final authoritative checkpoint (written at the start of Stage 2D)
+
+This section supersedes the status lines above where they differ.
+
+| Checkpoint | Commit | Source covered by | Results |
+|---|---|---|---|
+| Initial Stage 2C | `7340fb5` | Section I. Checksum `138dabac…` (changed and new files under `src` and `browser-tests`), the same before and after the run. | tsc clean; Vitest 87 files, 866 passed; script tests 13; Chromium 443: 429 passed, 13 failed (baseline), 1 skipped; production build succeeded; production availability verified (no control; temporary approved entry offered alone). |
+| Conditional framing | `d408e82` | Section N. Checksum `7956b9e4…`, taken on the uncommitted change, which was then committed unchanged as `d408e82` (the commit adds this report's section N, and no source). | tsc clean; Vitest 87 files, 869 passed; script tests 13; Chromium 460: 445 passed, 14 failed (13 baseline plus the intermittent `notes-editor.spec.ts:295`), 1 skipped. **The production build was not re-run on this source.** Production checks for the framing path are carried out in Stage 2D. |
+
+**Correction.** Final determination 3 previously said there was "no draft in the bundle". That contradicted section I, which correctly found the draft definitions in the production bundle as catalogue data, unreachable from the interface. The determination has been corrected. The approved requirement is that drafts are unavailable in production, which section I verified. Removing their coordinates from compiled JavaScript is not required.
+
+**Supersession.** For the picker, section N replaces the earlier "no camera move, no fit" behaviour. The core `applyArrangement` operation remains camera-independent.
