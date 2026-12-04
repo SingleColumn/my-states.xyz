@@ -90,8 +90,11 @@ async function openPicker(page: Page) {
 
 // --------------------------------------------------------------- scenario A
 
-test('A: one of each: the layout is applied at once as one undo step; the camera stays; choosing it again is quiet', async ({ page }) => {
+test('A: one of each: the layout is applied at once as one undo step; a result already on screen leaves the view; choosing it again is quiet', async ({ page }) => {
   const ids = await board(page)
+  // Zoomed out far enough that the arranged panels are on screen where they land.
+  await page.evaluate(() => { const e = (window as any).__spike.editor; e.zoomOut(e.getViewportScreenCenter(), { immediate: true }); e.zoomOut(e.getViewportScreenCenter(), { immediate: true }) })
+  await settle(page)
   const before = await snapshot(page)
   await openPicker(page)
   // Every draft offered in development, with a Draft label; 16:9 first.
@@ -113,6 +116,70 @@ test('A: one of each: the layout is applied at once as one undo step; the camera
   expect((await snapshot(page)).panels).toEqual(after.panels)
   await undo(page); await settle(page)
   expect((await snapshot(page)).panels).toEqual(before.panels)
+})
+
+// ------------------------------------------------- the result on screen
+
+/** Each shown panel's rectangle on screen, against the window below the toolbar. */
+const offScreen = (page: Page) => page.evaluate(() => {
+  const chromeBottom = document.querySelector('.app-chrome')!.getBoundingClientRect().bottom
+  const e = (window as any).__spike.editor
+  const shown = e.getCurrentPageShapes().filter((s: any) => s.props?.panelId && s.props.visible)
+  return shown.flatMap((s: any) => {
+    const r = document.querySelector(`[data-shape-id="${s.id}"]`)!.getBoundingClientRect()
+    const cut = r.top < chromeBottom - 1 || r.left < -1 || r.right > window.innerWidth + 1 || r.bottom > window.innerHeight + 1
+    return cut ? [`${s.props.panel.type} ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)} (window ${window.innerWidth}x${window.innerHeight}, toolbar ${Math.round(chromeBottom)})`] : []
+  })
+})
+
+const LAYOUT_CARDS = [
+  ['16:9', 'Classic layout, Images, Writing and Music'], ['16:9', 'Writing-led layout, Images, Writing and Music'],
+  ['16:9', 'Balanced layout, Images and Writing'], ['16:9', 'Balanced layout, Images and Music'],
+  ['1:1', 'Classic layout, Images, Writing and Music'], ['1:1', 'Writing-led layout, Images, Writing and Music'],
+  ['1:1', 'Balanced layout, Images and Writing'], ['1:1', 'Balanced layout, Images and Music'],
+] as const
+for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
+  for (const [ratio, name] of LAYOUT_CARDS) {
+    test(`on screen: ${name}, ${ratio}, from a newly opened board at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await board(page)
+      const before = await snapshot(page)
+      await openPicker(page)
+      if (ratio === '1:1') await picker(page).getByRole('radio', { name: '1:1' }).click()
+      await card(page, `${name}, ${ratio}`).click()
+      await expect(picker(page)).toBeHidden(); await settle(page)
+      expect(await offScreen(page)).toEqual([])
+      const after = await snapshot(page)
+      // Brought into view without magnifying.
+      expect(after.camera[2]).toBeLessThanOrEqual(before.camera[2])
+      // Undo puts the panels back and leaves the view where it now is.
+      await undo(page); await settle(page)
+      const undone = await snapshot(page)
+      expect(undone.panels).toEqual(before.panels)
+      expect(undone.camera).toEqual(after.camera)
+    })
+  }
+}
+
+test('on screen: zoomed far out with the panels pushed past the edge, the layout is panned into view, not magnified', async ({ page }) => {
+  await board(page)
+  await page.evaluate(() => {
+    const e = (window as any).__spike.editor
+    for (let i = 0; i < 3; i++) e.zoomOut(e.getViewportScreenCenter(), { immediate: true })
+    const c = e.getCamera()
+    // Half a window to the right: the panels now run off the right edge.
+    e.setCamera({ ...c, x: c.x + (window.innerWidth / 2) / c.z }, { immediate: true })
+  })
+  await settle(page)
+  expect(await offScreen(page)).not.toEqual([])
+  const before = await snapshot(page)
+  await openPicker(page)
+  await card(page, 'Balanced layout, Images and Music, 16:9').click()
+  await expect(picker(page)).toBeHidden(); await settle(page)
+  expect(await offScreen(page)).toEqual([])
+  const after = await snapshot(page)
+  expect(after.camera[2]).toBeCloseTo(before.camera[2], 6)
+  expect(after.camera.slice(0, 2)).not.toEqual(before.camera.slice(0, 2))
 })
 
 // --------------------------------------------------------------- scenario B
@@ -233,9 +300,9 @@ test('E: a layout that cannot be applied says why and changes nothing; a board t
   await page.keyboard.press('Escape')
 
   // Read-only: the control is there but cannot be used.
-  await page.evaluate(() => (window as any).__spike.editor.updateInstanceState({ isReadonly: true }))
+  await page.evaluate(() => { (window as any).__spike.editor.updateInstanceState({ isReadonly: true }) })
   await expect(trigger(page)).toBeDisabled()
-  await page.evaluate(() => (window as any).__spike.editor.updateInstanceState({ isReadonly: false }))
+  await page.evaluate(() => { (window as any).__spike.editor.updateInstanceState({ isReadonly: false }) })
   await expect(trigger(page)).toBeEnabled()
 
   // Not offered in Editor mode.

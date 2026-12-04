@@ -35,7 +35,7 @@ Stage 2C commit: "feat(canvas): add layout picker and deterministic panel matchi
   - schematic thumbnails drawn from each layout's own slots;
   - plain-language notes on the cards ("Music slot will be empty", "Choose which Writing panel", or why a layout cannot be used);
   - the footer "Other panels are hidden, not deleted. Undo restores the previous arrangement."
-- **Applying:** one undo step. No confirmation, no camera move, no fit. The picker closes on success. "Unchanged" is a quiet success.
+- **Applying:** one undo step, with no confirmation. The picker closes on success. "Unchanged" is a quiet success. **Superseded in part by N:** if the arranged panels are not all on screen, the view now moves to show them.
 - **Chooser:** shown only for the slots that need a choice. Each option shows the panel's own words and whether it is shown or hidden. **Cancel** changes nothing. **Apply layout** reads the board again and re-checks the choices first.
 - **Nothing is persisted:** not the picker, the choices or the ratio. There is no "active layout".
 - **Verification** (details in I): tsc clean; Vitest 87 files, 866 passed; script tests 13 passed; complete Chromium 443: 429 passed, 13 failed (exactly the known baseline), 1 skipped; build succeeded; production checks passed; 13 of 14 mutations caught (the survivor is explained in H).
@@ -330,3 +330,73 @@ Captured in Chromium at 1440×900 unless stated, with a development build, sampl
 3. **Production behaviour:** verified from production builds. With today's catalogue there is no control and no draft in the bundle. With a temporary approved entry, which has been restored, the control appears with only that entry (I).
 4. **Visual approval of the layouts:** **not given.** All eight remain drafts.
 5. **Readiness to offer layouts to production users:** blocked only on the owner approving at least one draft, and on the Stage 2B release conditions.
+
+---
+
+## N. Follow-up: bringing the result into view (owner decision)
+
+This section supersedes "no camera move, no fit" above for the picker.
+
+**Report.** On a newly opened default board, at 100% browser zoom, every square layout ended up partly off screen.
+
+**Cause, measured in Chromium:**
+
+- On opening, the board's view is fitted to the default panels, which are 1,460 × 720 units. In a 1024×768 pane that gives zoom 0.68 and about 1,130 units of visible height, part of it under the toolbar.
+- The square Classic layout is 1,200 units tall and is centred where the panels were. The camera was deliberately left alone, as the brief required. The result ran from y −540 to 660, while the visible area below the toolbar ended at about 587.
+- The geometry is as designed. The view simply did not follow it.
+
+**Owner decision:** "Frame only if needed."
+
+**Change:**
+
+- `App.tsx` adds `applyLayout`, which the picker now calls. It runs `applyArrangement`. Then, only if the shown panels are not all inside the usable viewport (below the toolbar, inside the 16 px margins), it moves the view to show them.
+- The view is panned and zoomed out only as far as needed, never in (`fitEditorToBounds(..., { noZoomIn: true })`). The view change is not part of the undo step, as after Reset panel layout: undo puts the panels back and leaves the view.
+- `applyArrangement` itself (the Stage 2A operation, and the development hook) still never touches the camera. Stage 2A's camera assertions are unchanged.
+- `canvasView.ts` adds `isWithinUsableViewport` (pure, unit-tested) and the `noZoomIn` option.
+
+**The case against, as given before the decision:**
+
+- it reverses the brief;
+- undo does not restore the view;
+- it can override a deliberate zoom;
+- whether the view moves depends on what fits.
+
+**Tests:**
+
+- **Unit** (`canvasView.test.ts`, 3 new tests): the measured case; every edge, including under the toolbar; the following fit brings the panels wholly on screen.
+- **Browser** (`layout-picker.spec.ts`, 17 new tests):
+  - Every one of the eight layouts, applied through the picker from a newly opened default board at 1440×900 and at 1024×768. Each panel's on-screen rectangle (`getBoundingClientRect`, not the new helper) must be inside the window and below the toolbar. The zoom must not increase. Undo must restore the panels and keep the view. These are 16 tests.
+  - Zoomed far out with the panels pushed past the right edge: the layout is panned into view at the same zoom.
+  - Scenario A now starts zoomed out, so its result fits, and asserts that the view does not move.
+- **Mutation checks:**
+
+  | # | Mutation | Result |
+  |---|---|---|
+  | M14 | No framing | caught |
+  | M15 | Always frame | caught by A |
+  | M16 | Framing may zoom in | first **survived**: every default-board case zooms out anyway. It was caught once the pan-only test was added. |
+
+**Visual check:**
+
+- `docs/diagnostics/stage-2C-screens/09-default-before.png` and `10-square-classic-framed.png` show the default board, then the square Classic layout wholly in view, at 1440×900 in headless Chromium.
+- In the desktop app's browser pane, the same case measured all three panels inside 1440×900 and below the 38 px toolbar. That pane's own screenshot showed a cropped view, so the measurement, not that screenshot, is the evidence.
+
+**Verification:**
+
+All results are for one source. The checksum of the changed and new files under `src` and `browser-tests` is `7956b9e4…`, the same before and after the run.
+
+| Check | Result |
+|---|---|
+| `tsc -b` | clean |
+| Vitest | 87 files, **869 passed** (866 plus 3) |
+| Script tests | 13 passed |
+| Complete Chromium | **460 tests: 445 passed, 14 failed, 1 skipped** (26 min) |
+| Production build | not re-run. Only the picker's apply path and `canvasView.ts` changed, and production gating is untouched. Section I's production checks cover 7340fb5. |
+
+**The 14 failures:**
+
+- 13 are exactly the known baseline.
+- The 14th, `notes-editor.spec.ts:295` ("places the picture the Images panel is showing"), is **new and intermittent**: run alone 5 times, it passed 4 and failed 1.
+  - It times out waiting for the `/pic` insert menu (element not found). It does not use the picker. The new code runs only when a layout is applied from the picker, and `fitEditorToBounds` behaves as before when the new option is not passed.
+  - It passed in section I's full run, on 7340fb5. **It was not re-run on 7340fb5, so "not caused by this change" is reasoning, not proof.**
+  - It is recorded as an unresolved intermittent, alongside camera-reload (`boards.spec.ts:116`), which passed in this run.

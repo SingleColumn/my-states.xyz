@@ -6,7 +6,7 @@ import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
 import { BoardShareReceiver } from './BoardShareReceiver'
-import { calculateFitCamera, fitEditorToBounds, getChromeAwareInsets, getPanelBounds, getSelectedPanelPageBounds, getUsableViewport } from './canvasView'
+import { calculateFitCamera, fitEditorToBounds, getChromeAwareInsets, getPanelBounds, getSelectedPanelPageBounds, getUsableViewport, isWithinUsableViewport } from './canvasView'
 import { createCanvasApi } from './canvasApi'
 import { PanelShape, PanelShapeUtil } from './PanelShape'
 import { documentSchemaMatchesEditor } from './panelShapeSchema'
@@ -1190,6 +1190,24 @@ function AppContent() {
     return { label: layoutPanelLabel(content, panelId, appStateRef.current), visible: shape.props.visible }
   }, [])
 
+  // A layout chosen in the picker, and then, only if the arranged panels are
+  // not all on screen, the view moved to show them: panned, and zoomed out no
+  // further than needed, never in. Not an undo step (as after Reset panel
+  // layout), so undo puts the panels back and leaves the view. The
+  // arrangement operation itself still never touches the camera.
+  const applyLayout = useCallback((definition: ArrangementDefinition, assignment: ArrangementAssignment): ArrangementOutcome => {
+    const outcome = applyArrangement(definition, assignment)
+    const editor = editorRef.current
+    if (outcome.ok && editor) {
+      const viewport = editor.getViewportScreenBounds()
+      const screen = { x: viewport.x, y: viewport.y, w: viewport.w, h: viewport.h }
+      const insets = getChromeAwareInsets(chromeRectRef.current?.bottom, screen)
+      const bounds = getPanelBounds(editor)
+      if (!isWithinUsableViewport(bounds, editor.getCamera(), screen, insets)) fitEditorToBounds(editor, bounds, insets, { noZoomIn: true })
+    }
+    return outcome
+  }, [applyArrangement])
+
   const resetPanelLayout = useCallback(() => {
     // A board held for a newer version (canvasSafety.ts) may be reset: that
     // is the deliberate way to edit it here. Nothing else lifts the hold.
@@ -1355,7 +1373,7 @@ function AppContent() {
       boardId: boards.activeBoard?.id ?? null,
       readInputs: readLayoutInputs,
       describePanel: describeLayoutPanel,
-      apply: applyArrangement,
+      apply: applyLayout,
       disabled: isCanvasReadonly,
     },
   }
