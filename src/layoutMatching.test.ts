@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { IndexKey, TLShapeId } from 'tldraw'
 import { planArrangement } from './arrangement'
 import { getAvailableLayoutPresets, getLayoutPreset, getLayoutPresets, type LayoutPresetDefinition } from './layoutCatalogue'
-import { matchLayout, type LayoutMatchingInputs } from './layoutMatching'
-import { cardState, layoutOutcomeMessage } from './LayoutPicker'
+import { matchLayout, openPendingLayout, pendingCandidates, settlePendingLayout, type LayoutMatchingInputs } from './layoutMatching'
+import { cardState, distinctLabels, layoutOutcomeMessage } from './LayoutPicker'
 import type { CommandPanel } from './presentationCommands'
 import type { PresentationRestorationState } from './presentationRestoration'
 
@@ -162,5 +162,68 @@ describe('how the picker presents a layout for a board', () => {
       expect(message.length).toBeGreaterThan(10)
       expect(message).not.toMatch(/[a-z]+-[a-z]+/)
     }
+  })
+})
+
+describe('a choice in progress while the board changes (Stage 2D)', () => {
+  const E = panel('E', 'slideshow'), F = panel('F', 'spotify')
+  const opened = () => openPendingLayout(board([A, B, D, C]), three)
+
+  it('opening keeps what was matched without asking, and asks only about the rest', () => {
+    expect(opened()).toEqual({ boardId: 'board-1', resolved: { slideshow: 'A', spotify: 'C' }, chosen: {}, asking: ['notes'] })
+    expect(settlePendingLayout(board([A, B, D, C]), three, opened())).toEqual({ status: 'incomplete' })
+  })
+
+  it('nothing changed: ready with exactly what was shown', () => {
+    expect(settlePendingLayout(board([A, B, D, C]), three, { ...opened(), chosen: { notes: 'D' } })).toEqual({ status: 'ready', assignment: { slideshow: 'A', notes: 'D', spotify: 'C' } })
+  })
+
+  it('a matched panel removed: never substituted silently; the new proposal is returned as changed', () => {
+    const outcome = settlePendingLayout(board([E, B, D, C]), three, { ...opened(), chosen: { notes: 'D' } })
+    expect(outcome).toMatchObject({ status: 'changed', blocked: null, changes: [{ type: 'slideshow', kind: 'replaced', previous: 'A', panelId: 'E', wasChosen: false }] })
+    if (outcome.status !== 'changed') throw new Error('expected changed')
+    expect(outcome.pending).toEqual({ boardId: 'board-1', resolved: { slideshow: 'E', spotify: 'C' }, chosen: { notes: 'D' }, asking: ['notes'] })
+    // Applied only when the person applies again.
+    expect(settlePendingLayout(board([E, B, D, C]), three, outcome.pending)).toEqual({ status: 'ready', assignment: { slideshow: 'E', notes: 'D', spotify: 'C' } })
+  })
+
+  it('a matched panel that can no longer take part, with nothing else of its type: the layout is blocked with the reason', () => {
+    expect(settlePendingLayout(board([{ ...A, rotation: 0.2 }, B, D, C]), three, { ...opened(), chosen: { notes: 'D' } }))
+      .toMatchObject({ status: 'changed', blocked: 'rotated', changes: [{ type: 'slideshow', kind: 'gone', previous: 'A' }] })
+    // Gone altogether: the slot becomes empty, said, not blocked.
+    expect(settlePendingLayout(board([B, D, C]), three, { ...opened(), chosen: { notes: 'D' } }))
+      .toMatchObject({ status: 'changed', blocked: null, changes: [{ type: 'slideshow', kind: 'gone', previous: 'A' }] })
+  })
+
+  it('a new second candidate does not make a settled slot ambiguous; the identified panel stays', () => {
+    expect(settlePendingLayout(board([A, E, B, D, C, F]), three, { ...opened(), chosen: { notes: 'B' } })).toEqual({ status: 'ready', assignment: { slideshow: 'A', notes: 'B', spotify: 'C' } })
+  })
+
+  it('a chosen panel removed with several left: choose again; a slot that was empty gaining a panel is said', () => {
+    const outcome = settlePendingLayout(board([A, B, panel('G', 'notes'), D, C].filter((p) => p.panelId !== 'D')), three, { ...opened(), chosen: { notes: 'D' } })
+    expect(outcome).toMatchObject({ status: 'changed', changes: [{ type: 'notes', kind: 'choose-again', previous: 'D', wasChosen: true }] })
+    if (outcome.status !== 'changed') throw new Error('expected changed')
+    expect(outcome.pending.chosen).toEqual({})
+    expect(outcome.pending.asking).toEqual(['notes'])
+    const noMusic = openPendingLayout(board([A, B, D]), three)
+    expect(noMusic.resolved).toEqual({ slideshow: 'A' })
+    expect(settlePendingLayout(board([A, B, D, C]), three, { ...noMusic, chosen: { notes: 'B' } }))
+      .toMatchObject({ status: 'changed', changes: [{ type: 'spotify', kind: 'added', panelId: 'C' }] })
+  })
+
+  it('two slots to choose, chosen independently; candidates exclude nothing identified; other board refused', () => {
+    const inputs = board([A, E, B, D, C])
+    const pending = openPendingLayout(inputs, three)
+    expect(pending.asking).toEqual(['slideshow', 'notes'])
+    expect(pendingCandidates(inputs, three, pending, 'slideshow')).toEqual(['A', 'E'])
+    expect(pendingCandidates(inputs, three, pending, 'notes')).toEqual(['B', 'D'])
+    expect(settlePendingLayout(inputs, three, { ...pending, chosen: { notes: 'D' } })).toEqual({ status: 'incomplete' })
+    expect(settlePendingLayout(inputs, three, { ...pending, chosen: { slideshow: 'E', notes: 'D' } })).toEqual({ status: 'ready', assignment: { slideshow: 'E', notes: 'D', spotify: 'C' } })
+    expect(settlePendingLayout({ ...inputs, boardId: 'board-2' }, three, { ...pending, chosen: { slideshow: 'E', notes: 'D' } })).toEqual({ status: 'other-board' })
+  })
+
+  it('labels that read the same are told apart by a neutral number, never an id', () => {
+    expect(distinctLabels(['Untitled writing', 'Morning', 'Untitled writing'], 'Writing')).toEqual(['Untitled writing (1 of 2)', 'Morning', 'Untitled writing (2 of 2)'])
+    expect(distinctLabels(['', ' '], 'Writing')).toEqual(['Writing (1 of 2)', 'Writing (2 of 2)'])
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Image as ImageIcon, LayoutTemplate, Music, PenLine } from 'lucide-react'
 import { planArrangement, type ArrangementAssignment, type ArrangementDefinition, type ArrangementOutcome, type ArrangementPanelType } from './arrangement'
 import { LAYOUT_ASPECT_RATIOS, type LayoutAspectRatio, type LayoutFamily, type LayoutPresetDefinition } from './layoutCatalogue'
-import { matchLayout, type LayoutChoices, type LayoutMatchingInputs, type LayoutMatchingResult } from './layoutMatching'
+import { matchLayout, openPendingLayout, pendingCandidates, settlePendingLayout, type LayoutMatchingInputs, type LayoutMatchingResult, type PendingLayoutChange, type PendingLayoutChoice } from './layoutMatching'
 
 /**
  * The Layouts control (Stage 2C): a compact picker of the catalogue's layouts
@@ -116,12 +116,44 @@ function secondaryText(state: CardState) {
   return null
 }
 
+/** What changed under an open chooser, in a sentence or two. */
+function changeNotice(changes: readonly PendingLayoutChange[], describePanel: LayoutPickerProps['describePanel']): string {
+  const parts = changes.map((change) => {
+    const name = SLOT_NAMES[change.type]
+    const which = 'wasChosen' in change && change.wasChosen ? `The ${name} panel you chose` : `The ${name} panel`
+    switch (change.kind) {
+      case 'gone': return `${which} is no longer available, so the ${name} slot will be empty.`
+      case 'replaced': return `${which} is no longer available. "${describePanel(change.panelId).label}" will be used instead.`
+      case 'choose-again': return `${which} is no longer available. Choose ${name} again.`
+      case 'added': return `${name}: "${describePanel(change.panelId).label}" will now be placed too.`
+    }
+  })
+  return `The board changed. ${parts.join(' ')} Check, then apply again.`
+}
+
+/**
+ * Labels that tell candidates apart. Two with the same words get a neutral
+ * number in board order ("Untitled writing (2 of 2)"), never an internal id.
+ */
+export function distinctLabels(labels: readonly string[], fallback: string): string[] {
+  const named = labels.map((label) => label.trim() || fallback)
+  return named.map((label, index) => {
+    const same = named.filter((other) => other === label)
+    if (same.length < 2) return label
+    const position = named.slice(0, index + 1).filter((other) => other === label).length
+    return `${label} (${position} of ${same.length})`
+  })
+}
+
 export function LayoutPicker({ available, boardId, readInputs, describePanel, apply, disabled = false }: LayoutPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [ratio, setRatio] = useState<LayoutAspectRatio>('16:9')
   // A layout waiting for the person to choose panels, with what they have chosen so far.
-  const [choosing, setChoosing] = useState<{ definition: LayoutPresetDefinition; boardId: string | null; choices: Partial<Record<ArrangementPanelType, string>> } | null>(null)
+  // A layout waiting for the person to choose panels (layoutMatching.ts PendingLayoutChoice): held only while the chooser is open.
+  const [choosing, setChoosing] = useState<{ definition: LayoutPresetDefinition; pending: PendingLayoutChoice } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // The pending layout can no longer be applied (a panel it needs cannot take part); only Cancel remains.
+  const [blocked, setBlocked] = useState(false)
   const [tick, setTick] = useState(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -133,6 +165,7 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
   const close = (restoreFocus = true) => {
     setIsOpen(false)
     setChoosing(null)
+    setBlocked(false)
     setNotice(null)
     if (restoreFocus) triggerRef.current?.focus()
   }
@@ -143,7 +176,16 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
 
   // Kept inside the window: on a narrow window the control sits near the
   // right edge, and a popover opening rightwards would be cut off.
+  // Measured on opening, on each chooser change and whenever the window is
+  // resized while open, so a narrowed and widened window never leaves it cut off.
   const [shift, setShift] = useState(0)
+  const [windowSize, setWindowSize] = useState(0)
+  useEffect(() => {
+    if (!isOpen) return
+    const onResize = () => setWindowSize((n) => n + 1)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [isOpen])
   useLayoutEffect(() => {
     if (!isOpen) { setShift(0); return }
     const panel = panelRef.current
@@ -152,7 +194,7 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
     const rect = panel.getBoundingClientRect()
     const left = rect.left - shift
     setShift(Math.min(0, window.innerWidth - margin - (left + rect.width)))
-  }, [isOpen, choosing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, choosing, windowSize]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isOpen) return
@@ -165,7 +207,7 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
-      if (choosing) { setChoosing(null); setNotice(null); return }
+      if (choosing) { setChoosing(null); setNotice(null); setBlocked(false); return }
       close()
     }
     document.addEventListener('pointerdown', closeOutside, true)
@@ -182,6 +224,9 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
 
   const finish = (outcome: ArrangementOutcome) => {
     if (outcome.ok) { close(false); return }
+    // These are already said by the app's own warning (canvas paused, change
+    // contained): the picker steps aside rather than say it twice.
+    if (outcome.reason === 'canvas-unsafe' || outcome.reason === 'contained' || outcome.reason === 'unsafe') { close(false); return }
     setNotice(layoutOutcomeMessage(outcome.reason))
     setTick((n) => n + 1)
   }
@@ -193,7 +238,7 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
     // Assessed again from the board as it is now, not as the card was drawn.
     const state = cardState(fresh, definition)!
     if (state.kind === 'unavailable') { setNotice(layoutOutcomeMessage(state.reason)); setTick((n) => n + 1); return }
-    if (state.kind === 'choose') { setChoosing({ definition, boardId: fresh.boardId, choices: {} }); setTick((n) => n + 1); return }
+    if (state.kind === 'choose') { setChoosing({ definition, pending: openPendingLayout(fresh, definition) }); setTick((n) => n + 1); return }
     finish(apply(definition, state.match.assignment))
   }
 
@@ -201,24 +246,37 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
     if (!choosing) return
     const fresh = readInputs()
     if (!fresh) return
-    const choices: LayoutChoices = { boardId: choosing.boardId, panels: choosing.choices }
-    const match = matchLayout(fresh, choosing.definition, choices)
-    if (match.requiresChoice) {
-      // A chosen panel is gone or can no longer take part: never another one in its place.
-      const stale = match.slots.filter((slot) => slot.status === 'invalid-choice').map((slot) => slot.type)
-      setChoosing({ ...choosing, choices: Object.fromEntries(Object.entries(choosing.choices).filter(([type]) => !stale.includes(type as ArrangementPanelType))) })
-      setNotice(stale.length ? 'A panel you chose is no longer available. Choose again.' : null)
+    // Checked against the board as it is now. Anything changed since the
+    // chooser opened is said, and the person applies again: a different
+    // assignment is never applied straight away.
+    const outcome = settlePendingLayout(fresh, choosing.definition, choosing.pending)
+    if (outcome.status === 'incomplete') return
+    if (outcome.status === 'other-board') { close(false); return }
+    if (outcome.status === 'changed') {
+      setChoosing({ ...choosing, pending: outcome.pending })
+      setNotice(outcome.blocked ? layoutOutcomeMessage(outcome.blocked) : changeNotice(outcome.changes, describePanel))
+      setBlocked(outcome.blocked !== null)
       setTick((n) => n + 1)
       return
     }
-    finish(apply(choosing.definition, match.assignment))
+    finish(apply(choosing.definition, outcome.assignment))
   }
 
-  // The slots still to choose, with their candidates from the board as it is now.
-  const pending = choosing && inputs
-    ? matchLayout(inputs, choosing.definition, { boardId: choosing.boardId, panels: {} }).slots.filter((slot) => slot.status === 'ambiguous')
+  // The slots to choose, with their candidates from the board as it is now.
+  const asking = choosing && inputs
+    ? choosing.pending.asking.map((type) => ({ type, candidates: pendingCandidates(inputs, choosing.definition, choosing.pending, type) }))
     : []
-  const allChosen = pending.every((slot) => choosing?.choices[slot.type])
+  const allChosen = asking.every(({ type, candidates }) => {
+    const chosen = choosing?.pending.chosen[type]
+    return chosen !== undefined && candidates.includes(chosen)
+  })
+  // The rest of the layout, said once so the person knows what Apply will do.
+  const included = choosing
+    ? choosing.definition.slots.filter((slot) => !choosing.pending.asking.includes(slot.type)).map((slot) => {
+      const panelId = choosing.pending.resolved[slot.type]
+      return panelId ? `${SLOT_NAMES[slot.type]}: ${describePanel(panelId).label}` : `${SLOT_NAMES[slot.type]}: empty`
+    })
+    : []
 
   return (
     <div ref={rootRef} className="layout-picker-root" onClick={(event) => event.stopPropagation()}
@@ -235,27 +293,28 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
           {choosing ? (
             <div className="layout-chooser">
               <p className="layout-picker-title">{VARIANT_NAMES[choosing.definition.variant]} · {choosing.definition.aspectRatio}</p>
-              {pending.map((slot) => (
-                <fieldset key={slot.type} className="layout-chooser-slot">
-                  <legend>Choose {SLOT_NAMES[slot.type]}</legend>
-                  {slot.status === 'ambiguous' ? slot.candidates.map((panelId, index) => {
-                    const { label, visible } = describePanel(panelId)
-                    return (
+              {asking.map(({ type, candidates }, slotIndex) => {
+                const labels = distinctLabels(candidates.map((panelId) => describePanel(panelId).label), SLOT_NAMES[type])
+                return (
+                  <fieldset key={type} className="layout-chooser-slot">
+                    <legend>Choose {SLOT_NAMES[type]}</legend>
+                    {candidates.map((panelId, index) => (
                       <label key={panelId} className="layout-chooser-option">
-                        <input type="radio" name={`layout-choice-${slot.type}`} value={panelId} {...(index === 0 ? { 'data-autofocus': true } : {})}
-                          checked={choosing.choices[slot.type] === panelId}
-                          onChange={() => setChoosing({ ...choosing, choices: { ...choosing.choices, [slot.type]: panelId } })} />
-                        <span className="layout-chooser-label">{label}</span>
-                        <span className="layout-chooser-visibility">{visible ? 'Shown' : 'Hidden'}</span>
+                        <input type="radio" name={`layout-choice-${type}`} value={panelId} {...(slotIndex === 0 && index === 0 ? { 'data-autofocus': true } : {})}
+                          checked={choosing.pending.chosen[type] === panelId}
+                          onChange={() => { setBlocked(false); setChoosing({ ...choosing, pending: { ...choosing.pending, chosen: { ...choosing.pending.chosen, [type]: panelId } } }) }} />
+                        <span className="layout-chooser-label">{labels[index]}</span>
+                        <span className="layout-chooser-visibility">{describePanel(panelId).visible ? 'Shown' : 'Hidden'}</span>
                       </label>
-                    )
-                  }) : null}
-                </fieldset>
-              ))}
+                    ))}
+                  </fieldset>
+                )
+              })}
+              {included.length ? <p className="layout-chooser-included">{included.join(' · ')}</p> : null}
               {notice ? <p className="layout-picker-notice" role="status">{notice}</p> : null}
               <div className="layout-chooser-actions">
-                <button type="button" className="app-chrome-control" onClick={() => { setChoosing(null); setNotice(null) }}>Cancel</button>
-                <button type="button" className="app-chrome-control layout-chooser-apply" disabled={!allChosen} onClick={applyChoices}>Apply layout</button>
+                <button type="button" className="app-chrome-control" onClick={() => { setChoosing(null); setNotice(null); setBlocked(false) }}>Cancel</button>
+                <button type="button" className="app-chrome-control layout-chooser-apply" disabled={!allChosen || blocked} onClick={applyChoices}>Apply layout</button>
               </div>
             </div>
           ) : (

@@ -325,7 +325,7 @@ test('F: choices are checked again at Apply: a chosen panel gone is said, never 
   await dispatch(page, { kind: 'panel.remove', panelId: second }); await settle(page)
   const before = await snapshot(page)
   await chooser(page).getByRole('button', { name: 'Apply layout' }).click(); await settle(page)
-  await expect(chooser(page)).toContainText('A panel you chose is no longer available. Choose again.')
+  await expect(chooser(page)).toContainText('The Writing panel you chose is no longer available. Choose Writing again.')
   expect(await snapshot(page)).toEqual(before)
   // The list is now the board's: two options, nothing chosen.
   await expect(chooser(page).getByRole('radio')).toHaveCount(2)

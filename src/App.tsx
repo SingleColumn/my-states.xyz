@@ -6,7 +6,7 @@ import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
 import { BoardShareReceiver } from './BoardShareReceiver'
-import { calculateFitCamera, fitEditorToBounds, getChromeAwareInsets, getPanelBounds, getSelectedPanelPageBounds, getUsableViewport, isWithinUsableViewport } from './canvasView'
+import { calculateFitCamera, fitEditorToBounds, getChromeAwareInsets, getCollectiveBounds, getPanelBounds, getSelectedPanelPageBounds, getUsableViewport, isWithinUsableViewport } from './canvasView'
 import { createCanvasApi } from './canvasApi'
 import { PanelShape, PanelShapeUtil } from './PanelShape'
 import { documentSchemaMatchesEditor } from './panelShapeSchema'
@@ -868,7 +868,10 @@ function AppContent() {
   // are now (presentationCommands.ts), then published as one undo step with
   // its restoration facts (presentationPublication.ts). A refused command
   // changes nothing; the reason is shown when the person can act on it.
-  const runPresentationCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan): PresentationCommandOutcome => {
+  // `quiet`: the caller shows ordinary refusals itself (the Layouts picker),
+  // so they are not also raised as a toast. The paused-canvas warning and the
+  // contained-failure warning are always raised.
+  const runPresentationCommand = useCallback((makePlan: (inputs: CommandInputs, editor: Editor) => CommandPlan, options: { quiet?: boolean } = {}): PresentationCommandOutcome => {
     if (!canChangeCanvas()) { setCallbackStatus(canvasPausedMessage()); return { ok: false, reason: 'canvas-unsafe' } }
     const editor = editorRef.current
     const runtime = presentationRuntimeRef.current
@@ -876,7 +879,7 @@ function AppContent() {
     const plan = makePlan(readCommandInputs(editor), editor)
     if (plan.status === 'refused') {
       const message = presentationRefusalMessage(plan.reason)
-      if (message) setCallbackStatus(message)
+      if (message && !options.quiet) setCallbackStatus(message)
       return { ok: false, reason: plan.reason }
     }
     const prepared = preparePresentation(editor, runtime.currentBoardId(), plan.changes, plan.meta, plan.options)
@@ -884,7 +887,7 @@ function AppContent() {
     if (result.status === 'published') carryHandSizes(prepared, plan)
     if (result.status === 'rejected') {
       const message = presentationRefusalMessage(result.reason)
-      if (message) setCallbackStatus(message)
+      if (message && !options.quiet) setCallbackStatus(message)
       return { ok: false, reason: result.reason }
     }
     return { ok: result.status === 'published' || result.status === 'unchanged', reason: result.status }
@@ -1154,7 +1157,7 @@ function AppContent() {
   // made earlier (in a picker, say) is checked against fresh records, then
   // published like every command. The camera is not touched. Not offered in
   // the interface yet (the catalogue and picker come later).
-  const applyArrangement = useCallback((definition: ArrangementDefinition, assignment: ArrangementAssignment): ArrangementOutcome => {
+  const applyArrangement = useCallback((definition: ArrangementDefinition, assignment: ArrangementAssignment, options: { quiet?: boolean } = {}): ArrangementOutcome => {
     let refusal: ArrangementOutcome | null = null
     const outcome = runPresentationCommand((inputs) => {
       const result = planArrangement(inputs, assignment, definition)
@@ -1163,7 +1166,7 @@ function AppContent() {
         return { status: 'refused', reason: 'not-applicable' }
       }
       return result.plan
-    })
+    }, options)
     return refusal ?? { ok: outcome.ok, reason: outcome.reason }
   }, [runPresentationCommand])
 
@@ -1196,13 +1199,23 @@ function AppContent() {
   // layout), so undo puts the panels back and leaves the view. The
   // arrangement operation itself still never touches the camera.
   const applyLayout = useCallback((definition: ArrangementDefinition, assignment: ArrangementAssignment): ArrangementOutcome => {
-    const outcome = applyArrangement(definition, assignment)
+    // The picker says why a layout was refused; no second message as a toast.
+    const outcome = applyArrangement(definition, assignment, { quiet: true })
     const editor = editorRef.current
-    if (outcome.ok && editor) {
+    // Only a published arrangement moves the view. A refusal changed nothing,
+    // and choosing the layout already in place ('unchanged') is a quiet no-op,
+    // not a request to fit.
+    if (outcome.ok && outcome.reason === 'published' && editor) {
       const viewport = editor.getViewportScreenBounds()
       const screen = { x: viewport.x, y: viewport.y, w: viewport.w, h: viewport.h }
       const insets = getChromeAwareInsets(chromeRectRef.current?.bottom, screen)
-      const bounds = getPanelBounds(editor)
+      // The participants as they now stand: their final ordinary rectangles,
+      // not the layout's empty slots, its reference size or anything hidden.
+      const participants = new Set(Object.values(assignment))
+      const bounds = getCollectiveBounds(listPanelShapes(editor)
+        .filter((shape) => participants.has(shape.props.panelId) && shape.props.visible)
+        .map((shape) => editor.getShapePageBounds(shape))
+        .filter((rect): rect is NonNullable<typeof rect> => Boolean(rect)))
       if (!isWithinUsableViewport(bounds, editor.getCamera(), screen, insets)) fitEditorToBounds(editor, bounds, insets, { noZoomIn: true })
     }
     return outcome

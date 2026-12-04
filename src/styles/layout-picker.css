@@ -175,6 +175,12 @@
 .layout-chooser-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-chooser-visibility { color: var(--color-text-muted); font-size: 0.85em; }
 
+.layout-chooser-included {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.85em;
+}
+
 .layout-chooser-actions {
   display: flex;
   justify-content: flex-end;
