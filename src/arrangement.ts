@@ -146,6 +146,34 @@ export function validateArrangementDefinition(definition: ArrangementDefinition)
   return null
 }
 
+/**
+ * What stops a panel taking part in an arrangement, from its own record: in a
+ * group, rotated, locked while shown (on purpose), in a locked group, or
+ * hidden without the lock hiding gives it. Shared by the planner and layout
+ * matching (layoutMatching.ts), so the two cannot disagree.
+ */
+export function participantRecordProblem(panel: CommandPanel): Extract<ArrangementRejectionReason, 'nested' | 'rotated' | 'locked' | 'inconsistent-visibility'> | null {
+  if (!panel.onPage) return 'nested'
+  if (panel.rotation !== 0) return 'rotated'
+  if (panel.ancestorLocked || (panel.locked && panel.visible)) return 'locked'
+  if (!panel.visible && panel.locked === false) return 'inconsistent-visibility'
+  return null
+}
+
+/**
+ * Everything that stops a panel taking part, given the board's facts: its
+ * record (above), and whether its ordinary rectangle can be recovered and is
+ * upright -- exactly what planArrangement checks for a participant.
+ */
+export function participantProblem(state: PresentationRestorationState, panel: CommandPanel): Extract<ArrangementRejectionReason, 'nested' | 'rotated' | 'locked' | 'inconsistent-visibility' | 'restore-unavailable'> | null {
+  const record = participantRecordProblem(panel)
+  if (record) return record
+  const resolved = resolveOrdinaryGeometry(state, panel)
+  if (resolved.status === 'missing' || resolved.status === 'full-screen-on-top') return 'restore-unavailable'
+  if (resolved.status === 'resolved' && resolved.rect.rotation !== 0) return 'rotated'
+  return null
+}
+
 type Rect = { x: number; y: number; w: number; h: number }
 const rectOf = (panel: CommandPanel): RestoreRect => ({ x: panel.x, y: panel.y, w: panel.w, h: panel.h, rotation: panel.rotation })
 const sameRect = (a: RestoreRect, b: RestoreRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation
@@ -210,10 +238,8 @@ export function planArrangement(inputs: CommandInputs, assignment: ArrangementAs
     const panel = panelById.get(panelId)
     if (!panel) return refused('missing-panel', [panelId])
     if (panel.type !== slot.type) return refused('wrong-panel-type', [panelId])
-    if (!panel.onPage) return refused('nested', [panelId])
-    if (panel.rotation !== 0) return refused('rotated', [panelId])
-    if (panel.ancestorLocked || (panel.locked && panel.visible)) return refused('locked', [panelId])
-    if (!panel.visible && panel.locked === false) return refused('inconsistent-visibility', [panelId])
+    const problem = participantRecordProblem(panel)
+    if (problem) return refused(problem, [panelId])
   }
 
   if (inputs.facts.status !== 'valid') return refused('invalid-restoration-state')

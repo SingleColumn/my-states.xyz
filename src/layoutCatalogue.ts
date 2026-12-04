@@ -158,6 +158,17 @@ export function getLayoutPresetsByFamily(family: LayoutFamily): readonly LayoutP
   return CATALOGUE.filter((entry) => entry.family === family)
 }
 
+/**
+ * The layouts a person can choose (Stage 2C). Approved entries always;
+ * drafts only where `includeDrafts` -- development builds, so the owner can
+ * try them through the real picker. A production build passes false and
+ * never offers a draft. Availability, not access control: the arrangement
+ * operation itself does not look at status.
+ */
+export function getAvailableLayoutPresets(options: { includeDrafts: boolean }, catalogue: readonly LayoutPresetDefinition[] = CATALOGUE): readonly LayoutPresetDefinition[] {
+  return catalogue.filter((entry) => entry.status === 'approved' || (options.includeDrafts && entry.status === 'draft'))
+}
+
 export type LayoutCatalogueProblem = { id: string; problem: string }
 
 /**

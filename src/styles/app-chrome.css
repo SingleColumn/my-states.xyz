@@ -70,7 +70,7 @@ button {
    panel); hidden, not closed, they come back as they were. The board picker
    and Add panel used to be native dropdowns, which the browser always draws
    on top, so they only needed this once they became the app's own menus. */
-body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-graph-window, .animation-window) {
+body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu, .layout-picker) :is(.word-graph-window, .animation-window) {
   visibility: hidden;
 }
 

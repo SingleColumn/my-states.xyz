@@ -6,6 +6,7 @@ import {
 } from 'tldraw'
 import { AlignHorizontalDistributeCenter, Hand, Settings, Share2 } from 'lucide-react'
 import { CanvasViewControls } from './CanvasViewControls'
+import { LayoutPicker, type LayoutPickerProps } from './LayoutPicker'
 import { BoardToolbar } from './BoardToolbar'
 import { BoardShareDialog } from './BoardShareDialog'
 import { useAppState } from './AppState'
@@ -52,6 +53,8 @@ interface AppChromeProps {
   onHideSelectedPanel(): void
   onRestorePanel(panelId: string): void
   onAddPanel(panelType: PanelType): void
+  /** The Layouts picker (canvas only); left out when there is no layout to offer. */
+  layouts: LayoutPickerProps
 }
 
 /** The name beside the logo at the far left; selecting either opens the guide. */
@@ -136,6 +139,7 @@ export function AppChrome({
   onHideSelectedPanel,
   onRestorePanel,
   onAddPanel,
+  layouts,
 }: AppChromeProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const [boardBusy, setBoardBusy] = useState(false)
@@ -223,6 +227,7 @@ export function AppChrome({
           <DefaultQuickActions><UndoRedoQuickActions /></DefaultQuickActions>
           {editorMode ? null : <CanvasActionsMenu />}
         </TldrawUiToolbar>
+        {editorMode ? null : <LayoutPicker {...layouts} disabled={layouts.disabled || !isCanvasReady} />}
       </section>
 
       <div className="app-chrome-spacer" aria-hidden="true" />

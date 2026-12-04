@@ -27,6 +27,9 @@ import { isPresentationWriteInProgress, preparePresentation, publishPresentation
 import * as restoration from './presentationRestoration'
 import { useActiveFullScreenPanelId } from './presentationRestoration'
 import { planArrangement, type ArrangementAssignment, type ArrangementDefinition, type ArrangementOutcome } from './arrangement'
+import { getAvailableLayoutPresets } from './layoutCatalogue'
+import type { LayoutMatchingInputs } from './layoutMatching'
+import { layoutPanelLabel } from './layoutPanelLabel'
 import { planClearMusic, planFocusToggle, planFullScreenToggle, planHide, planHideSearch, planResetLayout, planRestoreDefault, planShow, planShowSearch, planStartingExpansion, readCommandInputs, type CommandInputs, type CommandPlan, type CommandRefusal } from './presentationCommands'
 import { publishMeasuredHeight, type MeasuredHeightResult } from './presentationAmendment'
 import { startFullScreenMaintenance, writeMaintainedGeometry, type MaintenanceContext } from './presentationMaintenance'
@@ -1164,6 +1167,29 @@ function AppContent() {
     return refusal ?? { ok: outcome.ok, reason: outcome.reason }
   }, [runPresentationCommand])
 
+  // The Layouts picker (Stage 2C; LayoutPicker.tsx). Drafts are offered in
+  // development only, so a production build offers approved layouts and,
+  // while none is approved, no Layouts control at all.
+  const availableLayouts = useMemo(() => getAvailableLayoutPresets({ includeDrafts: import.meta.env.DEV }), [])
+  // A board that cannot be changed here (a newer version's board, a shared
+  // board still loading) offers no layouts rather than refusing one.
+  const isCanvasReadonly = useValue('canvas read-only', () => (isCanvasReady ? editorRef.current?.getIsReadonly() ?? false : false), [isCanvasReady])
+  const readLayoutInputs = useCallback((): LayoutMatchingInputs | null => {
+    const editor = editorRef.current
+    if (!editor) return null
+    const selectedPanelIds = editor.getSelectedShapes().filter(isPanelShape).map((shape) => (shape as PanelShape).props.panelId)
+    return { ...readCommandInputs(editor), boardId: canvasBoardIdRef.current, selectedPanelIds }
+  }, [])
+  // A panel told apart by its own content. Read here, in the page, and shown
+  // only in the chooser: never sent anywhere.
+  const describeLayoutPanel = useCallback((panelId: string) => {
+    const editor = editorRef.current
+    const shape = editor ? getPanelShape(editor, panelId) : undefined
+    if (!shape) return { label: 'Panel', visible: false }
+    const content = shape.props.panel
+    return { label: layoutPanelLabel(content, panelId, appStateRef.current), visible: shape.props.visible }
+  }, [])
+
   const resetPanelLayout = useCallback(() => {
     // A board held for a newer version (canvasSafety.ts) may be reset: that
     // is the deliberate way to edit it here. Nothing else lifts the hold.
@@ -1324,6 +1350,14 @@ function AppContent() {
     onOpenSettings: openSettings,
     activeThemeName: appearance.effective.definition.name,
     onMeasure: handleChromeMeasure,
+    layouts: {
+      available: availableLayouts,
+      boardId: boards.activeBoard?.id ?? null,
+      readInputs: readLayoutInputs,
+      describePanel: describeLayoutPanel,
+      apply: applyArrangement,
+      disabled: isCanvasReadonly,
+    },
   }
 
   // One board is one page, so tldraw's "Move to page" has nowhere to move a
