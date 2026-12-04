@@ -1,0 +1,211 @@
+import { validateArrangementDefinition, type ArrangementDefinition, type ArrangementPanelType } from './arrangement'
+
+/**
+ * The Canvas layout preset catalogue (Stage 2B): eight static arrangement
+ * definitions, consumed as they are by the arrangement operation (App.tsx
+ * applyArrangement; arrangement.ts). Each entry is an `ArrangementDefinition`
+ * -- the only geometry -- plus the metadata a picker needs to name it.
+ *
+ * Nothing here is board state. A definition id identifies a catalogue entry
+ * and is never stored with a board, shared or enforced; once a layout is
+ * applied the panel records are what the board keeps.
+ *
+ * Geometry is in canvas units. The reference rectangle is the outer bounds of
+ * the complete composition (every slot present), authored independently for
+ * each aspect ratio; it is not a frame on the board.
+ *
+ * STATUS: every entry is a DRAFT awaiting the owner's visual approval
+ * (docs/stage-2B-preset-catalogue-and-geometry-authoring-report.md, section D).
+ * Revised geometry comes from the development layout authoring tool
+ * (Settings > Developer > Layout authoring) as JSON and replaces an entry here.
+ */
+
+export type LayoutFamily = 'images-writing-music' | 'images-writing' | 'images-music'
+export type LayoutAspectRatio = '16:9' | '1:1'
+export type LayoutStatus = 'draft' | 'approved'
+
+/** Which variants each family has. */
+export type LayoutFamilyVariant =
+  | { readonly family: 'images-writing-music'; readonly variant: 'classic' | 'writing-led' }
+  | { readonly family: 'images-writing'; readonly variant: 'balanced' }
+  | { readonly family: 'images-music'; readonly variant: 'balanced' }
+export type LayoutVariant = LayoutFamilyVariant['variant']
+
+export type LayoutPresetDefinition = ArrangementDefinition & LayoutFamilyVariant & {
+  readonly aspectRatio: LayoutAspectRatio
+  /** 'draft' until the owner approves the geometry visually. */
+  readonly status: LayoutStatus
+}
+
+/** The slot types each family has, exactly once each. */
+export const LAYOUT_FAMILY_SLOT_TYPES: Readonly<Record<LayoutFamily, readonly ArrangementPanelType[]>> = Object.freeze({
+  'images-writing-music': Object.freeze(['slideshow', 'notes', 'spotify'] as const),
+  'images-writing': Object.freeze(['slideshow', 'notes'] as const),
+  'images-music': Object.freeze(['slideshow', 'spotify'] as const),
+})
+export const LAYOUT_FAMILY_VARIANTS: Readonly<Record<LayoutFamily, readonly LayoutVariant[]>> = Object.freeze({
+  'images-writing-music': Object.freeze(['classic', 'writing-led'] as const),
+  'images-writing': Object.freeze(['balanced'] as const),
+  'images-music': Object.freeze(['balanced'] as const),
+})
+export const LAYOUT_ASPECT_RATIOS: Readonly<Record<LayoutAspectRatio, { readonly w: number; readonly h: number }>> = Object.freeze({
+  '16:9': Object.freeze({ w: 16, h: 9 }),
+  '1:1': Object.freeze({ w: 1, h: 1 }),
+})
+
+/** The family a set of slot types is, if any (order does not matter). */
+export function familyOfSlotTypes(types: readonly string[]): LayoutFamily | null {
+  const key = [...types].sort().join(',')
+  for (const [family, required] of Object.entries(LAYOUT_FAMILY_SLOT_TYPES)) if ([...required].sort().join(',') === key) return family as LayoutFamily
+  return null
+}
+
+/**
+ * How far a reference rectangle is from a declared ratio: 0 when exact (to
+ * floating-point precision). Signed: positive when wider than the ratio.
+ */
+export function aspectRatioDifference(reference: { w: number; h: number }, ratio: LayoutAspectRatio): number {
+  const target = LAYOUT_ASPECT_RATIOS[ratio]
+  const difference = (reference.w / reference.h) / (target.w / target.h) - 1
+  return Math.abs(difference) < 1e-9 ? 0 : difference
+}
+
+const definition = (entry: LayoutPresetDefinition): LayoutPresetDefinition =>
+  Object.freeze({ ...entry, reference: Object.freeze({ ...entry.reference }), slots: Object.freeze(entry.slots.map((slot) => Object.freeze({ ...slot }))) })
+
+// Drafts. A 20-unit gap between panels throughout. Rationale and screenshots:
+// the Stage 2B report, section D.
+const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
+  definition({
+    id: 'images-writing-music-classic-16-9', family: 'images-writing-music', variant: 'classic', aspectRatio: '16:9', status: 'draft',
+    reference: { w: 1600, h: 900 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 760, h: 900 },
+      { type: 'notes', x: 780, y: 0, w: 820, h: 540 },
+      { type: 'spotify', x: 780, y: 560, w: 820, h: 340 },
+    ],
+  }),
+  definition({
+    id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'draft',
+    reference: { w: 1200, h: 1200 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 700, h: 700 },
+      { type: 'spotify', x: 0, y: 720, w: 700, h: 480 },
+      { type: 'notes', x: 720, y: 0, w: 480, h: 1200 },
+    ],
+  }),
+  definition({
+    id: 'images-writing-music-writing-led-16-9', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '16:9', status: 'draft',
+    reference: { w: 1760, h: 990 },
+    slots: [
+      { type: 'notes', x: 0, y: 0, w: 1020, h: 990 },
+      { type: 'slideshow', x: 1040, y: 0, w: 720, h: 590 },
+      { type: 'spotify', x: 1040, y: 610, w: 720, h: 380 },
+    ],
+  }),
+  definition({
+    id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'draft',
+    reference: { w: 1300, h: 1300 },
+    slots: [
+      { type: 'notes', x: 0, y: 0, w: 1300, h: 820 },
+      { type: 'slideshow', x: 0, y: 840, w: 760, h: 460 },
+      { type: 'spotify', x: 780, y: 840, w: 520, h: 460 },
+    ],
+  }),
+  definition({
+    id: 'images-writing-balanced-16-9', family: 'images-writing', variant: 'balanced', aspectRatio: '16:9', status: 'draft',
+    reference: { w: 1600, h: 900 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 820, h: 900 },
+      { type: 'notes', x: 840, y: 0, w: 760, h: 900 },
+    ],
+  }),
+  definition({
+    id: 'images-writing-balanced-1-1', family: 'images-writing', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
+    reference: { w: 1100, h: 1100 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 600, h: 1100 },
+      { type: 'notes', x: 620, y: 0, w: 480, h: 1100 },
+    ],
+  }),
+  definition({
+    id: 'images-music-balanced-16-9', family: 'images-music', variant: 'balanced', aspectRatio: '16:9', status: 'draft',
+    reference: { w: 1600, h: 900 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 1180, h: 900 },
+      { type: 'spotify', x: 1200, y: 0, w: 400, h: 900 },
+    ],
+  }),
+  definition({
+    id: 'images-music-balanced-1-1', family: 'images-music', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
+    reference: { w: 1000, h: 1000 },
+    slots: [
+      { type: 'slideshow', x: 0, y: 0, w: 1000, h: 620 },
+      { type: 'spotify', x: 0, y: 640, w: 1000, h: 360 },
+    ],
+  }),
+])
+
+export function getLayoutPresets(): readonly LayoutPresetDefinition[] {
+  return CATALOGUE
+}
+
+export function getLayoutPreset(id: string): LayoutPresetDefinition | undefined {
+  return CATALOGUE.find((entry) => entry.id === id)
+}
+
+export function getLayoutPresetsByFamily(family: LayoutFamily): readonly LayoutPresetDefinition[] {
+  return CATALOGUE.filter((entry) => entry.family === family)
+}
+
+export type LayoutCatalogueProblem = { id: string; problem: string }
+
+/**
+ * Checks one catalogue entry: the arrangement rules (validateArrangementDefinition:
+ * finite, positive, inside the reference, not overlapping, panel minimums),
+ * then the catalogue's own: a known family and variant, exactly the family's
+ * slot types, and a reference that is the composition's outer bounds and has
+ * the declared ratio exactly.
+ */
+export function validateLayoutPreset(entry: LayoutPresetDefinition): string | null {
+  const arrangement = validateArrangementDefinition(entry)
+  if (arrangement) return `arrangement:${arrangement.detail}`
+  const variants = LAYOUT_FAMILY_VARIANTS[entry.family as LayoutFamily]
+  if (!variants) return 'family'
+  if (!variants.includes(entry.variant)) return 'variant'
+  if (!LAYOUT_ASPECT_RATIOS[entry.aspectRatio as LayoutAspectRatio]) return 'aspect-ratio'
+  if (entry.status !== 'draft' && entry.status !== 'approved') return 'status'
+  const required = [...LAYOUT_FAMILY_SLOT_TYPES[entry.family]].sort().join(',')
+  if (entry.slots.map((slot) => slot.type).sort().join(',') !== required) return 'slot-types'
+  const maxX = Math.max(...entry.slots.map((slot) => slot.x + slot.w))
+  const maxY = Math.max(...entry.slots.map((slot) => slot.y + slot.h))
+  const minX = Math.min(...entry.slots.map((slot) => slot.x))
+  const minY = Math.min(...entry.slots.map((slot) => slot.y))
+  if (minX !== 0 || minY !== 0 || maxX !== entry.reference.w || maxY !== entry.reference.h) return 'reference-not-bounds'
+  if (aspectRatioDifference(entry.reference, entry.aspectRatio) !== 0) return 'aspect-ratio-mismatch'
+  return null
+}
+
+/** The whole catalogue: each entry valid, ids unique, and exactly one entry per family, variant and ratio. */
+export function validateLayoutCatalogue(entries: readonly LayoutPresetDefinition[]): LayoutCatalogueProblem[] {
+  const problems: LayoutCatalogueProblem[] = []
+  const ids = new Set<string>()
+  const combinations = new Set<string>()
+  for (const entry of entries) {
+    const problem = validateLayoutPreset(entry)
+    if (problem) problems.push({ id: entry.id, problem })
+    if (ids.has(entry.id)) problems.push({ id: entry.id, problem: 'duplicate-id' })
+    ids.add(entry.id)
+    const combination = `${entry.family}/${entry.variant}/${entry.aspectRatio}`
+    if (combinations.has(combination)) problems.push({ id: entry.id, problem: 'duplicate-combination' })
+    combinations.add(combination)
+  }
+  for (const [family, variants] of Object.entries(LAYOUT_FAMILY_VARIANTS)) {
+    for (const variant of variants) {
+      for (const ratio of Object.keys(LAYOUT_ASPECT_RATIOS)) {
+        if (!combinations.has(`${family}/${variant}/${ratio}`)) problems.push({ id: `${family}-${variant}-${ratio}`, problem: 'missing-entry' })
+      }
+    }
+  }
+  return problems
+}

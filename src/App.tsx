@@ -1,7 +1,7 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { usePostHog } from '@posthog/react'
-import { atom, createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, react, Tldraw, TLShape, getSnapshot, loadSnapshot, useValue, type TLStoreSnapshot, type TLUiOverrides } from 'tldraw'
+import { atom, createTLSchemaFromUtils, defaultBindingUtils, defaultShapeUtils, Editor, react, Tldraw, TLShape, getSnapshot, loadSnapshot, useValue, type TLShapeId, type TLStoreSnapshot, type TLUiOverrides } from 'tldraw'
 import { CanvasContextMenu } from './CanvasContextMenu'
 import { AppChromeMenuPanel, AppChromePropsProvider, type AppChromeRect } from './AppChrome'
 import { AppStateProvider, panelRuntime, useAppState } from './AppState'
@@ -63,6 +63,10 @@ function musicIdentity(shape: PanelShape): string {
   const config = shape.props.panel.config as { track?: { uri?: string | null } | null; playlist?: { uri?: string | null; id?: string | null } | null }
   return `${config.track?.uri ?? ''}|${config.playlist?.uri ?? config.playlist?.id ?? ''}`
 }
+
+// Layout authoring (Stage 2B): development builds only. The import sits in a
+// branch a production build drops, so neither the tool nor its code ships.
+const LayoutAuthoringDialog = import.meta.env.DEV ? lazy(() => import('./LayoutAuthoringDialog')) : null
 
 const BOARD_LOAD_FAILED_MESSAGE = 'This board could not be opened. Reload the page to carry on with the board you had open, as it was last saved. Your writing is not affected.'
 const RECOVERY_DEGRADED_MESSAGE = 'Some of this board\'s full-screen, focus view or search settings could not be restored. Your board is not affected; use "Restore panel to default size" or "Reset panel layout" if a panel looks wrong.'
@@ -134,6 +138,7 @@ function AppContent() {
   // without the tick hides it for this visit only.
   const [isWelcomeVisible, setIsWelcomeVisible] = useState(() => !isWelcomeHidden())
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isLayoutAuthoringOpen, setIsLayoutAuthoringOpen] = useState(false)
   const helpAboutReturnFocusRef = useRef<HTMLElement | null>(null)
   const settingsReturnFocusRef = useRef<HTMLElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
@@ -229,6 +234,13 @@ function AppContent() {
   const decisionSeqRef = useRef(0)
   const seenMetasRef = useRef(new WeakSet<object>())
   const seenWitnessRecordsRef = useRef(new WeakSet<object>())
+  // A witness record deleted with its panel goes on holding its decisions
+  // while that panel stays deleted: deleting another panel is no change to
+  // Music's size or music (Stage 2B). Kept per panel record id, as the record
+  // last removed; undo of the deletion puts the record itself back, and a
+  // removal of a record that never witnessed anything (another branch of
+  // history) replaces the entry. Cleared when a board is opened.
+  const deletedWitnessesRef = useRef(new Map<string, object>())
   const decide = useCallback((witnesses: readonly object[], records: readonly object[], composed: boolean) => {
     const seq = ++decisionSeqRef.current
     for (const witness of witnesses) {
@@ -249,6 +261,7 @@ function AppContent() {
       if (editor) {
         consider(editor.getCurrentPageState().meta)
         for (const shape of editor.getCurrentPageShapes()) consider(shape)
+        for (const [id, witness] of deletedWitnessesRef.current) if (!editor.store.has(id as TLShapeId)) consider(witness)
       }
       return latest ? latest.composed : composedRef.current.has(record)
     },
@@ -658,6 +671,11 @@ function AppContent() {
       const decisions = decisionsRef.current.get(previous)
       if (decisions) decisionsRef.current.set(next, decisions)
     })
+    const removeDeletedWitnessTracker = editor.sideEffects.registerAfterDeleteHandler('shape', (record) => {
+      if (restoringCanvasRef.current) { deletedWitnessesRef.current.clear(); return }
+      if (decisionsRef.current.has(record)) deletedWitnessesRef.current.set(record.id, record)
+      else deletedWitnessesRef.current.delete(record.id)
+    })
     // A playlist link still waiting for Spotify is overtaken when the Music
     // panel's music changes by any route -- a choice, clearing, undo, redo --
     // seen here as the record changes, before any later answer can land.
@@ -713,6 +731,7 @@ function AppContent() {
       removeHandSizeTracker()
       removeReleaseTracker()
       removeWitnessTracker()
+      removeDeletedWitnessTracker()
       removeMusicIdentityWatch()
       maintenanceContextRef.current = null
       removeCanvasSafetyGuard()
@@ -1421,7 +1440,12 @@ function AppContent() {
       {displayedArchitectureReport ? <PanelArchitectureReportView report={displayedArchitectureReport} onClose={() => setArchitectureReport(null)} /> : null}
       {isWelcomeVisible ? <WelcomeCard onClose={closeWelcome} onOpenHelp={openHelpFromWelcome} /> : null}
       <HelpAbout isOpen={isHelpAboutOpen} onClose={closeHelpAbout} returnFocusRef={helpAboutReturnFocusRef} onShowWelcome={showWelcomeAgain} />
-      <AppSettings isOpen={isSettingsOpen} onClose={closeSettings} returnFocusRef={settingsReturnFocusRef} onOpenArchitectureReport={openArchitectureReport} />
+      <AppSettings isOpen={isSettingsOpen} onClose={closeSettings} returnFocusRef={settingsReturnFocusRef} onOpenArchitectureReport={openArchitectureReport} onOpenLayoutAuthoring={import.meta.env.DEV ? () => setIsLayoutAuthoringOpen(true) : undefined} />
+      {LayoutAuthoringDialog && isLayoutAuthoringOpen && editorRef.current ? (
+        <Suspense fallback={null}>
+          <LayoutAuthoringDialog editor={editorRef.current} applyArrangement={applyArrangement} onClose={() => setIsLayoutAuthoringOpen(false)} />
+        </Suspense>
+      ) : null}
       <BoardShareReceiver />
       {boards.error ? <div className="callback-toast" role="alert">{boards.error} <button type="button" onClick={() => { void boards.flush().catch(() => {}) }}>Retry save</button></div> : null}
       {callbackStatus ? <div className="callback-toast">{callbackStatus}</div> : null}

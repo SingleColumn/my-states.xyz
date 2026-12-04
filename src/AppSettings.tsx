@@ -15,6 +15,8 @@ interface AppSettingsProps {
   returnFocusRef: RefObject<HTMLElement | null>
   /** Opens the panel architecture report (development builds only); the dialog closes first so the report is not under it. */
   onOpenArchitectureReport(): void
+  /** Development builds only (App.tsx): opens the layout authoring tool. */
+  onOpenLayoutAuthoring?(): void
 }
 
 type SettingsSection = 'appearance' | 'ai' | 'graph' | 'developer'
@@ -34,7 +36,7 @@ const modeLabels: Array<{ value: ThemeModePreference; label: string; hint: strin
  * to the opener) and is styled by the theme it edits, so the choice can be
  * seen while it is made.
  */
-export function AppSettings({ isOpen, onClose, returnFocusRef, onOpenArchitectureReport }: AppSettingsProps) {
+export function AppSettings({ isOpen, onClose, returnFocusRef, onOpenArchitectureReport, onOpenLayoutAuthoring }: AppSettingsProps) {
   const { appearance, boards } = useAppState()
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -202,6 +204,17 @@ export function AppSettings({ isOpen, onClose, returnFocusRef, onOpenArchitectur
                     </button>
                   </div>
                 </div>
+                {import.meta.env.DEV && onOpenLayoutAuthoring ? (
+                  <div className="app-settings-field">
+                    <h4>Layout authoring</h4>
+                    <p className="app-settings-hint">Extract a layout from panels arranged on the canvas, and apply catalogue drafts to them. Development builds only.</p>
+                    <div className="app-settings-actions">
+                      <button type="button" className="app-chrome-control" onClick={() => { onClose(); onOpenLayoutAuthoring() }}>
+                        Open layout authoring
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </section>
             ) : (
             <section aria-labelledby="app-settings-appearance">

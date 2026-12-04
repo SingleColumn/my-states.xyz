@@ -446,6 +446,48 @@ test.describe('F: Music already at its slot (equal geometry)', () => {
     expect(await isProtected(page, ids.music)).toBe(false)
   })
 
+  // Stage 2B (Part J): the panels whose records witness an equal-geometry establishment can be deleted.
+  for (const reload of [false, true]) {
+    test(`deleting the witness panels${reload ? ' after a reload' : ''} does not release Music; undo and redo of the deletion keep it right`, async ({ page }) => {
+      const { ids, assignment, slotRect } = await releasedAtSlot(page)
+      // Images hidden: the arrangement writes only Images (shown again), and leaves Music's record as it was (the shown
+      // participants, Writing and Music, already sit at their slots). Images' record is then the only witness.
+      await command(page, 'hidePanel', ids.images); await settle(page)
+      await musicRecord(page, ids.music)
+      expect(await arrange(page, THREE, assignment)).toEqual({ ok: true, reason: 'published' })
+      expect(await sameRecord(page, ids.music)).toBe(true)
+      expect(await isProtected(page, ids.music)).toBe(true)
+      if (reload) { await saved(page); await page.reload(); await waitForCanvas(page); await playerReady(page); await settle(page, 1500) }
+      // Delete Images -- the only record the arrangement wrote -- then Writing: unrelated to Music's size or music.
+      await command(page, 'deletePanel', ids.images); await settle(page)
+      expect(await page.evaluate((id) => !!(window as any).__spike.editor.getCurrentPageShapes().find((x: any) => x.props.panelId === id), ids.images)).toBe(false)
+      expect(await isProtected(page, ids.music)).toBe(true)
+      await command(page, 'deletePanel', ids.notes); await settle(page)
+      expect(await isProtected(page, ids.music)).toBe(true)
+      await zoomBy(page, 0.6); await settle(page, 1200)
+      await returnFromPlayer(page)
+      const after = await snapshot(page)
+      expect(panelOf(after, ids.music).rect).toEqual(slotRect)
+      expect(after.facts).toEqual({})
+      await saved(page)
+      expect((await stored(page)).board.local.presentationRecovery.composition?.[ids.music]).toMatchObject({ current: { w: 880, h: 300 } })
+      // Undo and redo the deletions: protected throughout.
+      for (let i = 0; i < 2; i++) { await undo(page); await settle(page, 400); expect(await isProtected(page, ids.music)).toBe(true) }
+      for (let i = 0; i < 2; i++) { await redo(page); await settle(page, 400); expect(await isProtected(page, ids.music)).toBe(true) }
+      if (!reload) {
+        // Back past the deletions and the arrangement: unprotected, as before it.
+        for (let i = 0; i < 3; i++) { await undo(page); await settle(page, 400) }
+        expect(await isProtected(page, ids.music)).toBe(false)
+        // A different branch: Writing deleted there (an arrangement never wrote that record) changes nothing.
+        await command(page, 'deletePanel', ids.notes); await settle(page)
+        expect(await isProtected(page, ids.music)).toBe(false)
+      }
+      // A deliberate change still releases.
+      await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: 880, h: 340 }); await settle(page)
+      expect(await isProtected(page, ids.music)).toBe(false)
+    })
+  }
+
   test('Music sized by hand to exactly its slot size keeps that mark; it is not added where it was not', async ({ page }) => {
     const ids = await board(page)
     await withTrack(page, ids.music)
