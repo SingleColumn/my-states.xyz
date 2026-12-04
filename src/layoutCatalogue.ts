@@ -89,9 +89,9 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'draft',
     reference: { w: 1200, h: 1200 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 700, h: 700 },
-      { type: 'spotify', x: 0, y: 720, w: 700, h: 480 },
-      { type: 'notes', x: 720, y: 0, w: 480, h: 1200 },
+      { type: 'slideshow', x: 0, y: 0, w: 1200, h: 630 },
+      { type: 'notes', x: 0, y: 650, w: 680, h: 550 },
+      { type: 'spotify', x: 700, y: 650, w: 500, h: 550 },
     ],
   }),
   definition({
@@ -105,11 +105,11 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   }),
   definition({
     id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'draft',
-    reference: { w: 1300, h: 1300 },
+    reference: { w: 1200, h: 1200 },
     slots: [
-      { type: 'notes', x: 0, y: 0, w: 1300, h: 820 },
-      { type: 'slideshow', x: 0, y: 840, w: 760, h: 460 },
-      { type: 'spotify', x: 780, y: 840, w: 520, h: 460 },
+      { type: 'notes', x: 0, y: 0, w: 700, h: 1200 },
+      { type: 'spotify', x: 720, y: 0, w: 480, h: 500 },
+      { type: 'slideshow', x: 720, y: 520, w: 480, h: 680 },
     ],
   }),
   definition({
@@ -124,16 +124,16 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     id: 'images-writing-balanced-1-1', family: 'images-writing', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
     reference: { w: 1100, h: 1100 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 600, h: 1100 },
-      { type: 'notes', x: 620, y: 0, w: 480, h: 1100 },
+      { type: 'slideshow', x: 0, y: 0, w: 1100, h: 620 },
+      { type: 'notes', x: 0, y: 640, w: 1100, h: 460 },
     ],
   }),
   definition({
     id: 'images-music-balanced-16-9', family: 'images-music', variant: 'balanced', aspectRatio: '16:9', status: 'draft',
     reference: { w: 1600, h: 900 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 1180, h: 900 },
-      { type: 'spotify', x: 1200, y: 0, w: 400, h: 900 },
+      { type: 'slideshow', x: 0, y: 0, w: 760, h: 900 },
+      { type: 'spotify', x: 780, y: 270, w: 820, h: 360 },
     ],
   }),
   definition({

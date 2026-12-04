@@ -92,39 +92,38 @@
   background: transparent;
 }
 
-/* The picture and its credit as one card, at the top of the panel so it lines
-   up with the note and the song. */
+/* The picture and its credit as one card, filling the panel exactly, so its
+   edges line up with the note and the song whatever the picture's shape (layout
+   presets rely on this). */
 :root[data-moment-view] .panel-slideshow-surface .slideshow-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  align-self: start;
+  align-self: stretch;
   gap: 8px;
   width: 100%;
-  height: fit-content;
+  height: 100%;
   max-height: none;
   margin: 0;
   overflow: visible;
   aspect-ratio: auto;
 }
 
-/* Room for a line of credit under the picture, for pictures that have one. */
-:root[data-moment-view] .slideshow-stage:has(.image-attribution) {
-  --moment-credit-room: 28px;
-}
-
-/* In the card's flow rather than laid over the stage, so the card can fit it.
-   As wide as the panel, like the note and the song: the panel's width is what
-   someone set, and a tall picture must not narrow its card. One too tall for the
-   panel at that width loses its top and bottom evenly rather than being squashed.
+/* In the card's flow rather than laid over the stage, taking all the card's
+   height above the credit. The panel's shape is what someone set: a picture of
+   another shape is cropped evenly to it (top and bottom, or the sides) rather
+   than squashed or leaving the card short.
    The panel's zoom does not apply: it is a crop for looking at a picture, and
    would cut off edges the card is there to show. A theme's tilt goes too, since
    a tilted picture would cross the card's edge. */
 :root[data-moment-view] .panel-slideshow-surface .slideshow-image-layer {
   position: static;
+  flex: 1 1 0;
   width: calc(100cqw - 2 * var(--moment-card-padding));
+  height: auto;
+  min-height: 0;
   max-width: none;
-  max-height: calc(100cqh - 2 * var(--moment-card-padding) - var(--moment-credit-room, 0px));
+  max-height: none;
   margin: 0;
   object-fit: cover;
   /* The same corners as the song's cover, so the two cards match. */
@@ -161,12 +160,12 @@
   color: var(--color-text);
 }
 
-/* The note as one sheet of writing, exactly as tall as its writing area was in
-   the panel (measured on entering; see momentView.tsx). What someone sets by
-   sizing the panel is what the screenshot shows, with the same space under the
-   last line, and a note that scrolled in the panel scrolls here. */
+/* The note as one sheet of writing, as tall as its panel: the header and footer
+   it no longer shows become room under the last line, so its edges line up with
+   the panels beside it (layout presets rely on this). Sizing the panel is what
+   sizes the sheet, and a note that scrolled in the panel scrolls here. */
 :root[data-moment-view] .panel-notes-surface {
-  height: var(--moment-note-height, 100%);
+  height: 100%;
   max-height: 100%;
   overflow: hidden;
   border: var(--border-width-hairline) solid var(--moment-card-border);
@@ -205,10 +204,9 @@
   content: none;
 }
 
-/* The song as a sleeve. A cover is square and a panel rarely is, so a panel-sized
-   card would leave empty bands around it. The card hugs the cover and its name
-   instead and sits at the top of the panel, level with the picture and the
-   note, at whatever size the panel allows. */
+/* The song as a sleeve: the cover and its name, as large as the panel allows,
+   centred in a card that fills the panel, so its edges line up with the picture
+   and the note (layout presets rely on this). */
 :root[data-moment-view] .panel-spotify-surface {
   /* Room under the cover for two lines of title and one of artist. */
   --moment-name-room: 5.5em;
@@ -220,16 +218,21 @@
 }
 
 :root[data-moment-view] .panel-spotify-surface .panel-body {
+  height: 100%;
   align-items: center;
   justify-content: flex-start;
   padding: 0;
   overflow: visible;
 }
 
-/* As wide as the panel, like the note and the picture, with the cover and its
-   name centred in it when the panel is too short for the cover to fill that. */
+/* As wide and as tall as the panel, like the note and the picture, with the
+   cover and its name centred in it. */
 :root[data-moment-view] .spotify-chosen.is-featured {
   flex: 0 0 auto;
+  align-self: stretch;
+  box-sizing: border-box;
+  height: 100%;
+  justify-content: center;
   align-items: center;
   gap: var(--space-playlist-top);
   width: 100%;

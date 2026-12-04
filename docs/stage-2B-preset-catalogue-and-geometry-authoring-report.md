@@ -141,6 +141,26 @@ All geometry is in canvas units with a **20-unit gap** between panels. Screensho
 
 In every case the real player loaded and nothing was cut off (`cut 0`).
 
+> **Revision 3 (owner feedback, 2026-12-04): screenshot mode.** Layouts are often used with screenshot mode ("Prepare board for screenshot"), and the square ones exist mainly for sharing on social platforms. All eight were captured in screenshot mode (`docs/diagnostics/stage2b/screens/moment-<id>.png`), and the squares were redesigned for it.
+
+**What screenshot mode does to a layout** (Source: `momentView.tsx`, `moment-view.css`; observed). Panels lose their background, header and controls; each shows one card at the **top** of its panel:
+
+| Panel | Card |
+|---|---|
+| **Images** | Was a picture card as tall as the picture (shorter than its panel for many pictures). **Changed at the owner's request (Revision 5):** it fills its panel exactly, the picture cropped evenly to the panel's shape. |
+| **Writing** | Was a sheet as tall as the panel's writing area, about 80 units shorter than the panel. **Changed at the owner's request (Revision 4):** it now fills its panel's full height, so its edges line up with its neighbours in every layout. |
+| **Music** | Artwork plus title. Was about 30 units short of a narrow panel. **Changed (Revision 5):** the card fills its panel, with the artwork and title centred in it. A wide card has empty space beside its artwork. |
+
+In normal canvas view the picture is not cropped, so a portrait picture in a wide Images slot shows side bands. **The two modes pull in opposite directions** for Images.
+
+**Policy applied:**
+
+- **16:9 layouts:** kept close to the normal-view revision. Their screenshot results are good (Classic 16:9 forms a clean rectangle).
+- **Square layouts (screenshot-first):**
+  - stacked rows rather than offset panels;
+  - wide picture bands that always fill;
+  - Music and Writing sized so their cards finish level.
+
 ### Images + Writing + Music, Classic
 
 **16:9** (`images-writing-music-classic-16-9`), reference 1600×900:
@@ -151,19 +171,18 @@ In every case the real player loaded and nothing was cut off (`cut 0`).
 | Writing | 780 | 0 | 820 | 540 |
 | Music | 780 | 560 | 820 | 340 |
 
-- **Rationale:** Images is the tall anchor on the left, with Writing over Music on the right. Writing's 820 units give a comfortable line length. Music's 340 height holds the search row, the buttons and the sharp 152 px player.
-- **Observations:** a balanced first impression. The image fills its height.
+- **Screenshot mode:** clean, and the bottoms align.
 
 **1:1** (`images-writing-music-classic-1-1`), reference 1200×1200:
 
 | Panel | x | y | w | h |
 |---|---:|---:|---:|---:|
-| Images | 0 | 0 | 700 | 700 |
-| Music | 0 | 720 | 700 | 480 |
-| Writing | 720 | 0 | 480 | 1200 |
+| Images | 0 | 0 | 1200 | 630 |
+| Writing | 0 | 650 | 680 | 550 |
+| Music | 700 | 650 | 500 | 550 |
 
-- **Rationale:** independently authored, a different topology from 16:9. The first draft kept the left Images column (580×1200), but the slideshow's picture area grows only to the panel's width, leaving large empty bands above and below. Images therefore became a square, with Music beneath it and Writing as a full-height 480-wide column (about 60 characters per line).
-- **Observations:** the Images panel is now well filled. Music has spare height below its player.
+- **Screenshot mode:** a clean square, with every card edge level (measured).
+- **Normal view:** portrait pictures show side bands in the wide band.
 
 ### Images + Writing + Music, Writing-led
 
@@ -175,19 +194,18 @@ In every case the real player loaded and nothing was cut off (`cut 0`).
 | Images | 1040 | 0 | 720 | 590 |
 | Music | 1040 | 610 | 720 | 380 |
 
-- **Rationale:** Writing takes the dominant left column, 58% of the composition's area, against 31% in Classic. Images and Music share the right column.
-- **Observations:** Writing is clearly the subject. Its lines are long at full zoom (about 100 characters); the owner may prefer a narrower Writing column.
-
-**1:1** (`images-writing-music-writing-led-1-1`), reference 1300×1300:
+**1:1** (`images-writing-music-writing-led-1-1`), reference 1200×1200:
 
 | Panel | x | y | w | h |
 |---|---:|---:|---:|---:|
-| Writing | 0 | 0 | 1300 | 820 |
-| Images | 0 | 840 | 760 | 460 |
-| Music | 780 | 840 | 520 | 460 |
+| Writing | 0 | 0 | 700 | 1200 |
+| Music | 720 | 0 | 480 | 500 |
+| Images | 720 | 520 | 480 | 680 |
 
-- **Rationale:** Writing as a wide band on top, with Images and Music side by side beneath. Writing has 63% of the area.
-- **Observations:** the Writing lines are very long at full width. At the fitted zoom the text is small at 1280×720, and the Music title is cut by the player's own layout. A narrower Writing panel with a side column is the main alternative for the owner to try.
+- **Proportions:** Writing has 58% of the area.
+- **Screenshot mode:** Music is on top and the picture at the bottom, so a shorter (landscape) picture leaves space at the outer edge rather than between cards.
+- **Writing:** the sheet now fills the whole column.
+- **Since Revision 5:** every card fills its panel, so the column and the 20-unit gaps line up exactly. A picture of another shape is cropped to the narrow slot.
 
 ### Images + Writing, Balanced
 
@@ -198,18 +216,17 @@ In every case the real player loaded and nothing was cut off (`cut 0`).
 | Images | 0 | 0 | 820 | 900 |
 | Writing | 840 | 0 | 760 | 900 |
 
-- **Rationale:** side by side. Images is slightly wider, since a picture uses width while Writing reads best at about 760 units.
-- **Observations:** this reads as balanced. The image fills its height.
+- **Screenshot mode:** level, now that the Writing sheet fills its panel.
 
 **1:1** (`images-writing-balanced-1-1`), reference 1100×1100:
 
 | Panel | x | y | w | h |
 |---|---:|---:|---:|---:|
-| Images | 0 | 0 | 600 | 1100 |
-| Writing | 620 | 0 | 480 | 1100 |
+| Images | 0 | 0 | 1100 | 620 |
+| Writing | 0 | 640 | 1100 | 460 |
 
-- **Rationale:** side by side in a square. The first draft (540 and 540) left Images narrow; Images now has the extra width.
-- **Observations:** two tall panels. The picture is still bounded by Images' width, with empty bands above and below. A stacked square would make Writing's lines too long. **This draft depends most on the owner's preference.**
+- **Screenshot mode:** picture over a writing caption; a clean square.
+- **Normal view:** side bands for portrait pictures, and long writing lines.
 
 ### Images + Music, Balanced
 
@@ -217,11 +234,10 @@ In every case the real player loaded and nothing was cut off (`cut 0`).
 
 | Panel | x | y | w | h |
 |---|---:|---:|---:|---:|
-| Images | 0 | 0 | 1180 | 900 |
-| Music | 1200 | 0 | 400 | 900 |
+| Images | 0 | 0 | 760 | 900 |
+| Music | 780 | 270 | 820 | 360 |
 
-- **Rationale:** Images dominates, and Music is a narrow full-height column. The first draft gave Music 480 units, which mostly showed empty panel.
-- **Observations:** the player is complete. The Music column is still mostly empty space around the player until a search shows results, which is how the Music panel behaves (no rendering change was made). The track title truncates at 1280×720.
+- **Screenshot mode:** the picture fills, and a wide Music card sits centred beside it.
 
 **1:1** (`images-music-balanced-1-1`), reference 1000×1000:
 
@@ -230,13 +246,35 @@ In every case the real player loaded and nothing was cut off (`cut 0`).
 | Images | 0 | 0 | 1000 | 620 |
 | Music | 0 | 640 | 1000 | 360 |
 
-- **Rationale:** Images over a wide Music strip.
-- **Observations:** the player is complete and wide. Some empty space remains below the player.
+- **Change:** the offset version (Images lower left, Music upper right) is gone; it looked scattered in screenshot mode, as the owner expected.
+- **Screenshot mode:** stacked, a clean square, though the wide Music card has empty space to the right of its artwork.
+- **Open question:** whether to keep it or drop it (the owner offered to drop it).
 
-**Constraints for the owner** (existing behaviour, not changed):
+**Constraints for the owner** (existing rendering, not changed):
 
-1. The slideshow's picture area is bounded by the panel's width, so tall Images slots show empty bands.
-2. The Music player is a fixed-height strip (152 px sharp, 80 px compact). Tall Music slots show space around it until search results fill it.
+1. **Writing in screenshot mode: resolved (Revision 4).** The owner approved letting the Writing sheet fill its panel. The changes:
+   - `src/styles/moment-view.css`: `.panel-notes-surface` is `height: 100%`.
+   - `src/momentView.tsx`: no longer measures writing areas on entering.
+   - `browser-tests/moment-view.spec.ts`: the note test now asserts the sheet fills its panel, with unchanged line breaks. That is an intended expectation change.
+   - **Verification:** all 15 screenshot-mode tests pass.
+   - **Regression run for Revisions 2–4** (source checksummed identical before and after):
+     - typecheck clean;
+     - Vitest 849/849;
+     - complete Chromium suite: 431 tests, 417 passed, 1 skipped, 13 failed. The 13 are exactly the known baseline. The camera-reload test that failed once under load passed this time, which is not a resolution;
+     - build succeeded.
+2. **Cards fill their panels: resolved (Revision 5).** The owner approved making every screenshot-mode card fill its panel exactly.
+   - **The changes:**
+     - `moment-view.css`: the picture card is the panel's height, with the picture `cover`-cropped to the panel's shape; the Music card is the panel's height, with the cover and name centred; the unused credit-room rule is removed.
+     - `moment-view.spec.ts`: the "all three cards" test now asserts each card's top and height equal its panel's.
+   - **Measured result:** in all eight layouts, card edges line up within 1 px (`docs/diagnostics/stage2b/logs`; the moments diagnostic).
+   - **Trade-off:** a picture whose shape differs from its slot is cropped (in narrow slots, its sides) rather than shown whole.
+   - **Regression run** (source checksummed identical before and after):
+     - typecheck clean;
+     - Vitest 849/849;
+     - all 15 screenshot-mode tests pass;
+     - complete Chromium suite: 431 tests, 417 passed, 1 skipped, 13 failed. The 13 are exactly the known baseline;
+     - build succeeded.
+3. **Normal view.** Wide Images slots show side bands for portrait pictures (screenshot mode is unaffected). A wide Music card leaves empty space beside its artwork.
 
 ## E. Geometry extractor
 
@@ -452,3 +490,67 @@ All results are for the final Stage 2B implementation.
 2. **Visual approval of the catalogue geometry:** **not given.** Eight drafts await the owner.
 3. **Readiness to activate the user-facing preset feature:** not yet. Stage 2C (matching, picker) and the owner's approval come first.
 4. **Production-release readiness:** conditional on the release items in K.
+
+---
+
+## L. Final checkpoint reconciliation (authoritative)
+
+This section supersedes the status lines above where they differ.
+
+### L.1 Commits
+
+| Checkpoint | Commit | Content |
+|---|---|---|
+| Stage 2B technical checkpoint | `5580a9f737c0dce632511083c28b5b0505b38dfe` | catalogue (first drafts), extraction, development authoring tool, witness-deletion correction |
+| **Stage 2B follow-up** | the commit that adds this section (on `5580a9f`) | Revisions 2–5: revised drafts, both screenshot-mode changes, the screenshot-mode test changes, this reconciliation |
+
+### L.2 Final catalogue (all `status: 'draft'`, awaiting owner approval)
+
+The values are canvas units: reference (w×h), then x, y, w, h per slot.
+
+| Id | Reference | Images | Writing | Music |
+|---|---|---|---|---|
+| `images-writing-music-classic-16-9` | 1600×900 | 0,0,760,900 | 780,0,820,540 | 780,560,820,340 |
+| `images-writing-music-classic-1-1` | 1200×1200 | 0,0,1200,630 | 0,650,680,550 | 700,650,500,550 |
+| `images-writing-music-writing-led-16-9` | 1760×990 | 1040,0,720,590 | 0,0,1020,990 | 1040,610,720,380 |
+| `images-writing-music-writing-led-1-1` | 1200×1200 | 720,520,480,680 | 0,0,700,1200 | 720,0,480,500 |
+| `images-writing-balanced-16-9` | 1600×900 | 0,0,820,900 | 840,0,760,900 | — |
+| `images-writing-balanced-1-1` | 1100×1100 | 0,0,1100,620 | 0,640,1100,460 | — |
+| `images-music-balanced-16-9` | 1600×900 | 0,0,760,900 | — | 780,270,820,360 |
+| `images-music-balanced-1-1` | 1000×1000 | 0,0,1000,620 | — | 0,640,1000,360 |
+
+The square Images + Music layout is kept. Whether to drop it is still the owner's open choice.
+
+### L.3 Files in the follow-up
+
+| Kind | Files |
+|---|---|
+| Production | `src/layoutCatalogue.ts`, `src/styles/moment-view.css`, `src/momentView.tsx` |
+| Tests | `browser-tests/moment-view.spec.ts`: two tests changed by approved behaviour changes |
+| Docs | this report |
+
+The two changed tests:
+
+- the note test now asserts the Writing sheet fills its panel, with the same line breaks;
+- the "all three cards" test now asserts every card's top and height equal its panel's.
+
+### L.4 Verification and which source each result covers
+
+| Run | Source | Result |
+|---|---|---|
+| Section I | `5580a9f` | Chromium 431: **416 passed, 14 failed** (the 13 known baseline failures plus the camera-reload test `boards.spec.ts:116`), 1 skipped |
+| Revision 3 run | uncommitted, with the Writing-sheet change but before card fill | Chromium 431: 417 passed, 13 failed, 1 skipped |
+| **Revision 5 run (final)** | the follow-up's exact source. `src`, `api` and `browser-tests` (ts, tsx, css) checksum `aad050a7…`, the same before and after the run, and the same at the reconciliation | **tsc clean; Vitest 86 files, 849 passed; Chromium 431: 417 passed, 13 failed (exactly the known baseline), 1 skipped; build succeeded** |
+| Script tests, at the reconciliation | the same source | 13 passed |
+
+**The camera-reload test is still an unresolved intermittent failure:** it failed once under load (`5580a9f`) and passed in the two later runs. Results from different sources are not combined above.
+
+### L.5 Remaining limitations
+
+1. **Normal view:** wide Images slots show side bands for portrait pictures.
+2. **Screenshot mode:** pictures are cropped to the panel's shape.
+3. **Music cards:** a wide card has space beside its artwork.
+4. **Hidden panels:** hidden, locked panels are not deleted by the delete command (existing behaviour; noted for later review).
+5. **Release conditions:** as in K.
+
+**Approval status:** no layout is approved.
