@@ -73,7 +73,10 @@ export function aspectRatioDifference(reference: { w: number; h: number }, ratio
 const definition = (entry: LayoutPresetDefinition): LayoutPresetDefinition =>
   Object.freeze({ ...entry, reference: Object.freeze({ ...entry.reference }), slots: Object.freeze(entry.slots.map((slot) => Object.freeze({ ...slot }))) })
 
-// Drafts. A 20-unit gap between panels throughout. Rationale and screenshots:
+// Drafts. A 20-unit gap between panels in the 16:9 layouts and 15 in the 1:1
+// ones, which are drawn at 75% of their first size so that a square layout
+// framed in an ordinary window needs about the zoom the default board does,
+// and the text in its panels reads at close to its usual size (Stage 2D). Rationale and screenshots:
 // the Stage 2B report, section D.
 const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   definition({
@@ -87,11 +90,11 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   }),
   definition({
     id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'draft',
-    reference: { w: 1200, h: 1200 },
+    reference: { w: 900, h: 900 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 1200, h: 630 },
-      { type: 'notes', x: 0, y: 650, w: 680, h: 550 },
-      { type: 'spotify', x: 700, y: 650, w: 500, h: 550 },
+      { type: 'slideshow', x: 0, y: 0, w: 900, h: 473 },
+      { type: 'notes', x: 0, y: 488, w: 510, h: 412 },
+      { type: 'spotify', x: 525, y: 488, w: 375, h: 412 },
     ],
   }),
   definition({
@@ -105,11 +108,11 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   }),
   definition({
     id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'draft',
-    reference: { w: 1200, h: 1200 },
+    reference: { w: 900, h: 900 },
     slots: [
-      { type: 'notes', x: 0, y: 0, w: 700, h: 1200 },
-      { type: 'spotify', x: 720, y: 0, w: 480, h: 500 },
-      { type: 'slideshow', x: 720, y: 520, w: 480, h: 680 },
+      { type: 'notes', x: 0, y: 0, w: 525, h: 900 },
+      { type: 'spotify', x: 540, y: 0, w: 360, h: 375 },
+      { type: 'slideshow', x: 540, y: 390, w: 360, h: 510 },
     ],
   }),
   definition({
@@ -122,10 +125,10 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   }),
   definition({
     id: 'images-writing-balanced-1-1', family: 'images-writing', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
-    reference: { w: 1100, h: 1100 },
+    reference: { w: 825, h: 825 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 1100, h: 620 },
-      { type: 'notes', x: 0, y: 640, w: 1100, h: 460 },
+      { type: 'slideshow', x: 0, y: 0, w: 825, h: 465 },
+      { type: 'notes', x: 0, y: 480, w: 825, h: 345 },
     ],
   }),
   definition({
@@ -138,10 +141,10 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   }),
   definition({
     id: 'images-music-balanced-1-1', family: 'images-music', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
-    reference: { w: 1000, h: 1000 },
+    reference: { w: 750, h: 750 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 1000, h: 620 },
-      { type: 'spotify', x: 0, y: 640, w: 1000, h: 360 },
+      { type: 'slideshow', x: 0, y: 0, w: 750, h: 465 },
+      { type: 'spotify', x: 0, y: 480, w: 750, h: 270 },
     ],
   }),
 ])

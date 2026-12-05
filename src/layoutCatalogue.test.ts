@@ -25,6 +25,16 @@ describe('the layout catalogue', () => {
     expect(validateLayoutCatalogue(catalogue)).toEqual([])
   })
 
+  it('the square layouts are drawn at most 900 units tall, so framed in an ordinary window the text in their panels stays close to its usual size', () => {
+    // On-screen text size is the text's own size times the view's zoom, and the view
+    // zooms out to fit the layout. In a 1440 x 900 window (usable height 830) a 900-tall
+    // layout needs a zoom of about 0.92, where the default board is shown at about 0.96.
+    for (const entry of catalogue.filter((candidate) => candidate.aspectRatio === '1:1')) {
+      expect(entry.reference.h, entry.id).toBeLessThanOrEqual(900)
+      expect(Math.min((1440 - 32) / entry.reference.w, 830 / entry.reference.h), entry.id).toBeGreaterThanOrEqual(0.9)
+    }
+  })
+
   it('every entry is a valid arrangement: inside its reference, no overlaps, every slot at least its panel minimum', () => {
     for (const entry of catalogue) {
       expect(validateArrangementDefinition(entry), entry.id).toBeNull()

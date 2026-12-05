@@ -145,9 +145,17 @@ export function distinctLabels(labels: readonly string[], fallback: string): str
   })
 }
 
+// The ratio last shown, kept while the page is open so trying several square
+// layouts in a row does not mean choosing 1:1 each time. A viewing preference,
+// not board state: held here rather than in the component so it also survives
+// the control leaving and returning (Editor mode, then Canvas), and kept
+// nowhere on disk, so a reload starts at 16:9 again.
+let lastRatio: LayoutAspectRatio = '16:9'
+
 export function LayoutPicker({ available, boardId, readInputs, describePanel, apply, disabled = false }: LayoutPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [ratio, setRatio] = useState<LayoutAspectRatio>('16:9')
+  const [ratio, setRatioState] = useState<LayoutAspectRatio>(lastRatio)
+  const setRatio = (next: LayoutAspectRatio) => { lastRatio = next; setRatioState(next) }
   // A layout waiting for the person to choose panels, with what they have chosen so far.
   // A layout waiting for the person to choose panels (layoutMatching.ts PendingLayoutChoice): held only while the chooser is open.
   const [choosing, setChoosing] = useState<{ definition: LayoutPresetDefinition; pending: PendingLayoutChoice } | null>(null)
@@ -283,7 +291,7 @@ export function LayoutPicker({ available, boardId, readInputs, describePanel, ap
       onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <button ref={triggerRef} type="button" className="app-chrome-control app-chrome-layouts-control"
         aria-label="Layouts" title="Arrange the panels in a layout" aria-haspopup="dialog" aria-expanded={isOpen}
-        disabled={disabled} onClick={() => (isOpen ? close() : (setRatio('16:9'), setIsOpen(true), setTick((n) => n + 1)))}>
+        disabled={disabled} onClick={() => (isOpen ? close() : (setIsOpen(true), setTick((n) => n + 1)))}>
         <LayoutTemplate size={16} aria-hidden="true" />
         <span className="app-chrome-layouts-label">Layouts</span>
         <ChevronDown className="app-chrome-panel-add-chevron" size={14} aria-hidden="true" />

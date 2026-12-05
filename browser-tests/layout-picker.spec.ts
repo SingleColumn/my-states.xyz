@@ -20,7 +20,7 @@ import { boardPicker, chooseBoardMenuItem, createBoardFromToolbar, describeCanva
 test.setTimeout(180_000)
 
 const CLASSIC_16_9 = { slideshow: [0, 0, 760, 900], notes: [780, 0, 820, 540], spotify: [780, 560, 820, 340] } as const
-const CLASSIC_1_1 = { slideshow: [0, 0, 1200, 630], notes: [0, 650, 680, 550], spotify: [700, 650, 500, 550] } as const
+const CLASSIC_1_1 = { slideshow: [0, 0, 900, 473], notes: [0, 488, 510, 412], spotify: [525, 488, 375, 412] } as const
 type Slots = Partial<Record<'slideshow' | 'notes' | 'spotify', readonly number[]>>
 
 const settle = (page: Page, ms = 600) => page.waitForTimeout(ms)
@@ -356,7 +356,7 @@ test('F: choices are checked again at Apply: a chosen panel gone is said, never 
 
 // --------------------------------------------------------------- scenario G
 
-test('G: the ratio toggle shows one ratio at a time; a square layout applies its own geometry; the ratio is not remembered', async ({ page }) => {
+test('G: the ratio toggle shows one ratio at a time; a square layout applies its own geometry; the chosen ratio is kept while the page is open', async ({ page }) => {
   const ids = await board(page)
   await openPicker(page)
   await expect(picker(page).getByRole('button', { name: /, 1:1/ })).toHaveCount(0)
@@ -366,10 +366,23 @@ test('G: the ratio toggle shows one ratio at a time; a square layout applies its
   await expect(picker(page).getByRole('button', { name: /, 1:1/ })).toHaveCount(4)
   // Families in order; each family's square schematic drawn at its own ratio.
   await expect(picker(page).getByRole('heading')).toHaveText(['Images, Writing and Music', 'Images and Writing', 'Images and Music'])
-  await expect(classic(page, '1:1').locator('svg.layout-thumb')).toHaveAttribute('viewBox', '0 0 1200 1200')
+  await expect(classic(page, '1:1').locator('svg.layout-thumb')).toHaveAttribute('viewBox', '0 0 900 900')
   await classic(page, '1:1').click()
   await expect(picker(page)).toBeHidden(); await settle(page)
   expectArranged(await snapshot(page), { slideshow: ids.images, notes: ids.notes, spotify: ids.music }, CLASSIC_1_1)
+  // Opened again, and after a second layout: still square, with no need to choose it again.
+  await openPicker(page)
+  await expect(picker(page).getByRole('radio', { name: '1:1' })).toHaveAttribute('aria-checked', 'true')
+  await card(page, 'Writing-led layout, Images, Writing and Music, 1:1').click()
+  await expect(picker(page)).toBeHidden(); await settle(page)
+  // Through Editor mode and back (the control leaves and returns).
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Editor' }).click(); await settle(page)
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Canvas' }).click(); await settle(page)
+  await openPicker(page)
+  await expect(picker(page).getByRole('radio', { name: '1:1' })).toHaveAttribute('aria-checked', 'true')
+  // Changed back: that is remembered too.
+  await picker(page).getByRole('radio', { name: '16:9' }).click()
+  await page.keyboard.press('Escape')
   await openPicker(page)
   await expect(picker(page).getByRole('radio', { name: '16:9' })).toHaveAttribute('aria-checked', 'true')
 })
@@ -428,7 +441,7 @@ test('I: an arranged board is saved and reopened as it is, and exported as an or
   await chooseBoardMenuItem(page, 'Export board')
   const files = unzipSync(new Uint8Array(readFileSync(await (await downloadPromise).path())))
   expect(strFromU8(files['manifest.json'])).not.toMatch(/classic|writing-led|layout-?preset|aspectRatio/)
-  // The picker opens as new: 16:9, nothing chosen.
+  // The ratio is kept only while the page is open: after the reload the picker starts at 16:9 (square was used above).
   await openPicker(page)
   await expect(picker(page).getByRole('radio', { name: '16:9' })).toHaveAttribute('aria-checked', 'true')
   expect(panelOf(arranged, ids.notes).visible).toBe(false)

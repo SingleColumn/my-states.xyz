@@ -19,6 +19,15 @@
   --type-xl: 21px;
   --type-2xl: 25px;
 
+  /* The heading on every panel's header: one size in every panel, whatever
+     the panel's own size, so panels of different sizes side by side (a layout)
+     do not carry headings of different sizes. Declared here, on :root, so it
+     takes the ladder's fixed rung (21px; 18px compact; 25px spacious, below):
+     a custom property's var() resolves where it is declared, and the fluid
+     rungs are redefined on .panel, which this does not see. Only the panel
+     heading uses it; the rest of the ladder stays fluid. */
+  --panel-heading-size: var(--type-xl);
+
   /* Semantic weights and rhythm used by component-specific UI. */
   --font-weight-display: 680;
   --font-weight-emphasis: 650;
@@ -124,7 +133,7 @@
   --font-size-playlist-meta: var(--type-sm);
   --font-size-note-title: var(--type-xl);
   --font-size-code-editor: var(--type-md);
-  --font-size-notes-panel-title: var(--type-xl);
+  --font-size-notes-panel-title: var(--panel-heading-size);
   --font-size-notes-control-label: var(--type-sm);
   --font-size-notes-control: var(--type-md);
   --font-size-notes-selector: var(--type-md);
@@ -347,7 +356,7 @@
   --type-2xl: clamp(25px, min(5.2cqi, 4.3cqb), 220px);
 
   /* Panel chrome. */
-  --card-title-size: var(--type-xl);
+  --card-title-size: var(--panel-heading-size);
   --card-eyebrow-size: var(--type-xs);
   --card-footer-meta-size: var(--size-footer-text);
   --font-size-panel-body: var(--type-md);
@@ -462,7 +471,7 @@
 /* Per-card structure. The accent and background each card carries are theme
    tokens and live in theme.css; only the structural tokens stay here. */
 .panel-notes-surface {
-  --font-size-notes-panel-title: var(--type-xl);
+  --font-size-notes-panel-title: var(--panel-heading-size);
   --font-size-notes-control-label: var(--type-sm);
   --font-size-notes-control: var(--type-md);
   --font-size-notes-selector: var(--type-md);

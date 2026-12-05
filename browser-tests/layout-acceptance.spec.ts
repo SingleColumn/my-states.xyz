@@ -118,7 +118,7 @@ const WRITING_LED = 'Writing-led layout, Images, Writing and Music'
 
 test('framing: missing slots are framed by the panels placed, not the empty slots; the zoom stays when they fit', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
-  // Two participants: Classic 1:1 without Images is 1200 x 550 placed; the layout's reference is 1200 x 1200.
+  // Two participants: Classic 1:1 without Images is 900 x 412 placed; the layout's reference is 900 x 900.
   const ids = await board(page)
   await dispatch(page, { kind: 'panel.remove', panelId: ids.images }); await settle(page)
   // A hidden panel far away is not part of the result and must not widen the framing.
@@ -126,27 +126,30 @@ test('framing: missing slots are framed by the panels placed, not the empty slot
   await dispatch(page, { kind: 'panel.move', panelId: faraway, x: 20000, y: 20000 })
   await dispatch(page, { kind: 'panel.setVisible', panelId: faraway, visible: false }); await settle(page)
   await selectPanel(page, ids.notes)
+  // Zoomed in, so framing has to zoom out: to the panels placed, not to the layout's full outline.
+  await zoomAboutCentre(page, 2)
   await panBy(page, 0.8); await settle(page)
   const before = await snapshot(page)
   await chooseLayout(page, CLASSIC, '1:1'); await expect(picker(page)).toBeHidden(); await settle(page)
   let after = await snapshot(page)
   expect(await offScreen(page)).toEqual([])
-  expect(panelOf(after, ids.notes).rect.slice(2, 4)).toEqual([680, 550])
+  expect(panelOf(after, ids.notes).rect.slice(2, 4)).toEqual([510, 412])
   // The reference would need a smaller zoom than the panels placed: the zoom used is the panels' own (or unchanged).
-  const forReference = await fitZoomFor(page, { w: 1200, h: 1200 })
-  const forPlaced = await fitZoomFor(page, { w: 1200, h: 550 })
+  const forReference = await fitZoomFor(page, { w: 900, h: 900 })
+  const forPlaced = await fitZoomFor(page, { w: 900, h: 412 })
   expect(after.camera[2]).toBeCloseTo(Math.min(before.camera[2], forPlaced), 6)
   expect(after.camera[2]).toBeGreaterThan(forReference)
 
   // One participant: only Images, on a newly opened board.
   await createBoardFromToolbar(page, 'Images only')
   for (const p of (await describeCanvas(page)).panels) if (p.type !== 'slideshow') await dispatch(page, { kind: 'panel.remove', panelId: p.panelId })
+  await zoomAboutCentre(page, 2)
   await panBy(page, -0.9); await settle(page)
   const lone = await snapshot(page)
   await chooseLayout(page, CLASSIC, '1:1'); await expect(picker(page)).toBeHidden(); await settle(page)
   after = await snapshot(page)
   expect(await offScreen(page)).toEqual([])
-  expect(after.camera[2]).toBeCloseTo(Math.min(lone.camera[2], await fitZoomFor(page, { w: 1200, h: 630 })), 6)
+  expect(after.camera[2]).toBeCloseTo(Math.min(lone.camera[2], await fitZoomFor(page, { w: 900, h: 473 })), 6)
   expect(after.camera[2]).toBeGreaterThan(forReference)
 })
 
@@ -188,8 +191,8 @@ test('framing: far off screen it pans at the same zoom; zoomed in it zooms out; 
   after = await snapshot(page)
   expect(await offScreen(page)).toEqual([])
   expect(after.camera[2]).toBeLessThan(close.camera[2])
-  expect(after.camera[2]).toBeCloseTo(await fitZoomFor(page, { w: 1200, h: 1200 }), 6)
-  expect(panelOf(after, ids.notes).rect.slice(2, 4)).toEqual([700, 1200])
+  expect(after.camera[2]).toBeCloseTo(await fitZoomFor(page, { w: 900, h: 900 }), 6)
+  expect(panelOf(after, ids.notes).rect.slice(2, 4)).toEqual([525, 900])
 })
 
 test('framing: panels in full screen and focus are framed by their final ordinary rectangles', async ({ page }) => {
@@ -228,7 +231,7 @@ test('framing: undo puts the panels back and leaves the view; redo restores the 
   expect(redone.panels).toEqual(arranged.panels)
   // History replays the records; it does not frame again.
   expect(redone.camera).toEqual(zoomed.camera)
-  expect(panelOf(redone, ids.notes).rect.slice(2, 4)).toEqual([700, 1200])
+  expect(panelOf(redone, ids.notes).rect.slice(2, 4)).toEqual([525, 900])
 })
 
 // =================================================== saving and sharing
@@ -575,7 +578,7 @@ test('Music protection holds through framing, zoom, a resized window, the player
   await selectPanel(page, ids.notes)
   await chooseLayout(page, CLASSIC, '1:1'); await expect(picker(page)).toBeHidden(); await settle(page)
   const arranged = panelOf(await snapshot(page), ids.music).rect
-  expect(arranged.slice(2, 4)).toEqual([500, 550])
+  expect(arranged.slice(2, 4)).toEqual([375, 412])
   await zoomAboutCentre(page, 0.4); await settle(page)
   await page.setViewportSize({ width: 900, height: 640 }); await settle(page, 1000)
   await page.setViewportSize({ width: 1440, height: 900 }); await settle(page, 1000)

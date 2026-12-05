@@ -75,13 +75,15 @@
 
 ## C. Conditional framing
 
+> **Historical evidence.** This section was written when the square layouts were their first size (references 1200, 1100 and 1000 units). The 1:1 layouts have since been redrawn at 75% (section M; current geometry in the F table). The framing **behaviour** is unchanged and its browser tests were re-run against the revised geometry (M). The full regression run and the production builds were not: they verify the earlier catalogue. Numbers below are the ones first tested unless marked "now".
+
 **Behaviour** (`App.tsx` `applyLayout`, the picker's path only):
 
 | Situation | Behaviour | Evidence |
 |---|---|---|
 | Result already fully visible | View unchanged | Stage 2C scenario A, which starts zoomed out |
 | Outside the view, fits at the current zoom | Pans only; the zoom is identical | "far off screen" (20 windows away, zoom equal to 9 places); Stage 2C pan-only test |
-| Too large for the view | Zooms out to fit, then centres | "zoomed in it zooms out": zoom equals the fit zoom for 1200 × 1200 |
+| Too large for the view | Zooms out to fit, then centres | "zoomed in it zooms out": zoom equals the fit zoom for the square reference (1200 × 1200 when first tested; now 900 × 900) |
 | Could be shown larger | Never zooms in (`noZoomIn`) | Mutation M16 (Stage 2C) |
 | Refused (picker or planner) | View unchanged | "refused layouts leave the view"; "said once" (contained failure: camera equal) |
 | Genuine no-op (`unchanged`) | View, panels, facts and history unchanged, even with the panels off screen | "quiet no-op" (whole snapshot equal). **Corrected** in 2D, mutation D1. |
@@ -96,7 +98,7 @@
   - a full-screen rectangle;
   - the pre-arrangement geometry.
 - Evidence:
-  - "missing slots": with two participants (Classic 1:1, no Images: 1200 × 550 placed) and with one participant (1200 × 630), the zoom used is exactly `min(previous zoom, fit zoom for the placed panels)`, and is greater than the fit zoom for the 1200 × 1200 reference.
+  - "missing slots": with two participants (Classic 1:1, no Images: 1200 × 550 placed when first tested; now 900 × 412) and with one participant (1200 × 630; now 900 × 473), the zoom used is exactly `min(previous zoom, fit zoom for the placed panels)`, and is greater than the fit zoom for the square reference (1200 × 1200; now 900 × 900). The test now zooms in first, so that framing has to zoom out.
   - A hidden panel 20,000 units away does not widen the framing (mutation D2).
 - The canvas holds only panels (Stage 1 architecture; `uiOverrides` removes the shape tools), so no other Canvas object can enter the bounds.
 
@@ -204,6 +206,8 @@ Screenshots of the picker at 16:9 and 1:1, the chooser, the missing slot, the pa
 - **Writing:** a short passage, a six-paragraph text, or empty.
 - **Music:** a saved track or playlist with square artwork, or empty. The player is a stand-in, so the normal-Canvas Music panel shows "Spotify player (stand-in)" in place of Spotify's own player.
 
+> **The captures and the observations below for the four 1:1 layouts (02, 04, 06, 08, 10) were taken with their earlier, larger geometry.** The geometry column is current. The proportions are the same (the layouts were scaled uniformly, in 15-unit gaps), so the observations should still hold, but the square layouts' captures should be retaken before the owner decides. The normal-view check of the revised squares is in `docs/diagnostics/stage-2D-scale/final-all.jpg`.
+
 **Observations that apply to all layouts:**
 
 - **Normal Canvas** shows Images *contained* (letterboxed). A portrait picture in a wide slot leaves wide side bars (2, 6, 8, 10); a landscape picture in a tall slot leaves bars above and below (9). That is the ordinary Images behaviour, unchanged.
@@ -214,13 +218,13 @@ Screenshots of the picker at 16:9 and 1:1, the chooser, the missing slot, the pa
 | Layout id | Geometry (Images / Writing / Music: x, y, w, h) | Intended use | Normal-view observations | Screenshot-mode observations | Proposed action | Owner status |
 |---|---|---|---|---|---|---|
 | `images-writing-music-classic-16-9` (01, 09) | 0,0,760,900 / 780,0,820,540 / 780,560,820,340 | Everyday three-panel board; widescreen sharing | A portrait picture suits the 760 × 900 slot. Writing is roomy for short and medium text, and Music's controls are all visible. | Balanced, with bottoms aligned. Music card: art centred with empty sides. A landscape picture is cropped hard to its centre (09). | Retain | Awaiting decision |
-| `images-writing-music-classic-1-1` (02) | 0,0,1200,630 / 0,650,680,550 / 700,650,500,550 | Square social post | A portrait picture is letterboxed in the wide Images slot. Writing at 680 × 550 suits short passages, not sustained writing. | Strong for landscape pictures. Music's square art suits its near-square slot. Portrait pictures become a band. | Retain (best with landscape pictures) | Awaiting decision |
+| `images-writing-music-classic-1-1` (02) | 0,0,900,473 / 0,488,510,412 / 525,488,375,412 | Square social post | A portrait picture is letterboxed in the wide Images slot. Writing at 510 × 412 suits short passages, not sustained writing. | Strong for landscape pictures. Music's square art suits its near-square slot. Portrait pictures become a band. | Retain (best with landscape pictures) | Awaiting decision |
 | `images-writing-music-writing-led-16-9` (03) | 1040,0,720,590 / 0,0,1020,990 / 1040,610,720,380 | Sustained writing with context | Long text is comfortable. Lines of about 1,000 px are long for reading comfort (about 110 characters at this size). | Writing dominates as intended; the long text fits. Music card: playlist art with empty sides. | Retain. The owner may want narrower Writing for line length. | Awaiting decision |
-| `images-writing-music-writing-led-1-1` (04) | 720,520,480,680 / 0,0,700,1200 / 720,0,480,500 | Square post led by text | The tall Writing column holds the six paragraphs with about a third of the sheet spare. The Images and Music column is narrow but usable. | Coherent column layout. A square picture in the 480 × 680 slot is cropped at its sides. | Retain | Awaiting decision |
+| `images-writing-music-writing-led-1-1` (04) | 540,390,360,510 / 0,0,525,900 / 540,0,360,375 | Square post led by text | The tall Writing column holds the six paragraphs with about a third of the sheet spare. The Images and Music column is narrow but usable. | Coherent column layout. A square picture in the 360 × 510 slot is cropped at its sides. | Retain | Awaiting decision |
 | `images-writing-balanced-16-9` (05) | 0,0,820,900 / 840,0,760,900 | Picture beside text; two equal columns | Portrait pictures suit it, and long text fits. | Clean and symmetric, the most even of the set. | Retain | Awaiting decision |
-| `images-writing-balanced-1-1` (06) | 0,0,1100,620 / 0,640,1100,460 | Square post: picture over a caption | A short passage leaves most of the wide sheet empty. A landscape picture suits the top. | Good with landscape pictures and short text; a long text would be cut off at 460 tall. | Retain | Awaiting decision |
+| `images-writing-balanced-1-1` (06) | 0,0,825,465 / 0,480,825,345 | Square post: picture over a caption | A short passage leaves most of the wide sheet empty. A landscape picture suits the top. | Good with landscape pictures and short text; a long text would be cut off at 345 tall. | Retain | Awaiting decision |
 | `images-music-balanced-16-9` (07) | 0,0,760,900 / — / 780,270,820,360 | Picture with its soundtrack, widescreen | Music sits mid-height beside a tall picture, leaving empty canvas above and below it. | The Music card floats mid-right with large empty areas, which reads unbalanced. | **Revision suggested** (owner): for example, Music the full height of Images, or a narrower overall width | Awaiting decision |
-| `images-music-balanced-1-1` (08, 10) | 0,0,1000,620 / — / 0,640,1000,360 | Square post: picture over its song | Wide Images slot; portrait pictures are letterboxed. Music is wide and short. | Landscape fills well. A portrait picture is cropped to a band (10). The Music card is wide with centred art and large empty sides. | **Owner decision: keep or remove** (see below) | Awaiting decision |
+| `images-music-balanced-1-1` (08, 10) | 0,0,750,465 / — / 0,480,750,270 | Square post: picture over its song | Wide Images slot; portrait pictures are letterboxed. Music is wide and short. | Landscape fills well. A portrait picture is cropped to a band (10). The Music card is wide with centred art and large empty sides. | **Owner decision: keep or remove** (see below) | Awaiting decision |
 
 **`images-music-balanced-1-1`, keep or remove:**
 
@@ -228,7 +232,7 @@ Screenshots of the picker at 16:9 and 1:1, the chooser, the missing slot, the pa
   - It is the only square layout without Writing, so a picture-and-song post has a square option.
   - The geometry is valid and the picture slot works well for landscape pictures.
 - **For removing:**
-  - The 1000 × 360 Music card is mostly empty in screenshot mode.
+  - The 750 × 270 Music card (1000 × 360 when captured) is mostly empty in screenshot mode.
   - Portrait pictures, which are most of the sample collections (125 of 130 images), are cropped to a band.
   - Its 16:9 sibling has a similar empty-space issue.
 - **If removed:**
@@ -278,12 +282,14 @@ Screenshots of the picker at 16:9 and 1:1, the chooser, the missing slot, the pa
 
 ## H. Production verification
 
+> **Historical evidence.** Builds A and B were made before the 1:1 layouts were redrawn at 75%, before the ratio memory and before the panel-heading token (section M). They verify the production filtering and framing path of the earlier catalogue. The revised catalogue is data only (validated by the catalogue unit tests), so the behaviour is not expected to differ, but **the production builds have not been re-run on it.**
+
 **Builds** were served by `vite preview` and driven in Chromium. In production there is no `__presentation` hook, so the checks read the canvas through `myStates.describe()` and the DOM.
 
 | Build | Source | Result |
 |---|---|---|
 | **A**, the actual catalogue | Final Stage 2D source (`npm run build`) | Build succeeded. **No Layouts control.** `window.__presentation` undefined. No authoring dialog in the bundle. No temporary modules. Draft geometry is present as catalogue data but unreachable (acceptable, per the brief). |
-| **B**, the isolated fixture | Same source, with `images-writing-music-classic-16-9` and `images-writing-balanced-1-1` temporarily set to `approved` and built to `dist-b-tmp` | **Both ratios shown.** 16:9 offers only "Classic …, 16:9"; 1:1 offers only "Balanced layout, Images and Writing, 1:1". No Draft badge. The six drafts are not offered, so none can be applied. The board, panned so a panel was off screen, then the 1:1 layout applied: Images 1100 × 620 and Writing 1100 × 460, the picker closed, **the view moved and every panel was on screen**. Toolbar Undo restored the exact panels and Redo re-applied them. Reload kept the arrangement, all on screen. |
+| **B**, the isolated fixture | Same source, with `images-writing-music-classic-16-9` and `images-writing-balanced-1-1` temporarily set to `approved` and built to `dist-b-tmp` | **Both ratios shown.** 16:9 offers only "Classic …, 16:9"; 1:1 offers only "Balanced layout, Images and Writing, 1:1". No Draft badge. The six drafts are not offered, so none can be applied. The board, panned so a panel was off screen, then the 1:1 layout applied: Images 1100 × 620 and Writing 1100 × 460 (the earlier geometry; now 825 × 465 and 825 × 345), the picker closed, **the view moved and every panel was on screen**. Toolbar Undo restored the exact panels and Redo re-applied them. Reload kept the arrangement, all on screen. |
 | Restored | `src/layoutCatalogue.ts` checksum `0828354f…` before and after; 0 approved entries. `dist-b-tmp` and the check script deleted. | |
 
 **Other production observations:**
@@ -364,11 +370,54 @@ All results below are for **one source**: the final Stage 2D working tree. The c
 | Screen-reader behaviour of the picker | Existing (unverified) | E | The manual procedure in E | No | Owner call |
 | Music card empty space in wide screenshot-mode slots | New observation | F | Owner decision (design, not a defect) | No | No |
 
+## M. Follow-up after the owner's review (uncommitted when this section was written)
+
+Three changes came from the owner's use of the picker. They are **not covered by the full regression run in I, which predates them**; the focused runs are below. Sections C, F and H are historical for the squares.
+
+1. **The ratio is remembered.** The picker reopens on the ratio last shown (1:1 stays 1:1), kept in memory while the page is open, across Editor mode and board switches. It is not stored, so a reload starts at 16:9. This replaces "ratio resets to 16:9 each time the picker opens" (Stage 2C). Test: scenario G (kept across opens, a second layout, Editor mode and back, and a switch back to 16:9).
+2. **The four 1:1 layouts are now 75% of their earlier size** (the geometry in F is the new geometry).
+   - **Reason:** on screen, text size is the text's own size times the view's zoom, and the view zooms out to fit the layout. A 1,200-tall square needed a zoom of 0.69, so extra large (24 px) Writing text looked about 16.6 px. A 900-tall square needs about 0.92, so it looks about 22 px, close to its 23 px on the default board.
+   - **Measured** at 1440 × 900, framed as the picker frames:
+
+     | Layout | Before: zoom, text | After: zoom, text |
+     |---|---|---|
+     | Classic 1:1 | 0.69, 16.6 px | 0.92, 22.1 px |
+     | Writing-led 1:1 | 0.69, 16.6 px | 0.92, 22.1 px |
+     | Images + Writing 1:1 | 0.75, 18.1 px | 0.96, 23.1 px |
+     | Images + Music 1:1 | 0.83, 20 px | 0.96, 23.1 px |
+
+   - **The cost:** the panels take the same screen area, so each holds fewer lines and fewer characters per line: about 44% less text (0.75 × 0.75; arithmetic, not measured).
+   - **Geometry rules:** gaps are 15 units (75% of 20), the references are exactly square, and the smallest slot is Music at 750 × 270, above the 260 minimum.
+   - **Tests:** `layoutCatalogue.test.ts` now also asserts that every square layout is at most 900 tall and frames at a zoom of at least 0.9 in a 1440 × 900 window; the Stage 2C and 2D browser tests use the new numbers. A missing-slot framing test now zooms in first, so that framing has to zoom out to the placed panels.
+   - Evidence: `docs/diagnostics/stage-2D-scale/` (`compare.jpg`, `final-all.jpg`).
+   - All eight layouts are still drafts.
+3. **Panel headings are one size.** Headings used to follow each panel's own size (`--type-xl: clamp(21px, min(4.2cqi, 3.5cqb), 180px)`): 29.3 px in a 700 × 1200 Writing panel, 21 px in 480-wide panels. This predates layouts, but layouts put panels of different sizes side by side. A shared token now sets the heading on every panel header.
+   - **Token:** `--panel-heading-size: var(--type-xl)`, declared on `:root` in `design-tokens.css`. A custom property resolves where it is declared, and the fluid rungs are redefined on `.panel`, so the heading takes the ladder's **fixed** rung: **21 px** in the standard scale, 18 px compact, 25 px spacious. The theme's type-scale choice is kept; only the panel-size dependence is removed. The rest of the ladder (`--type-xl` itself, `--type-lg` and so on) is **not changed**.
+   - **Consumers identified** (every use of `--type-xl` and the heading tokens):
+
+     | Element | Uses | Policy |
+     |---|---|---|
+     | Panel heading (Images, Music, Video) | `--card-title-size` | **Now the shared token** |
+     | Writing panel heading | `--font-size-notes-panel-title` | **Now the shared token** (set in two places) |
+     | Writing full-screen heading | `--type-md` (`is-writing-mode`) | Unchanged |
+     | Headings inside a written note | `--font-size-notes-heading-1/2/3` (ladder), and `--note-text-size` × multiples in the editor | Unchanged. The editor's headings follow the user's text size (the test pins the h1 at 28.5 px = 1.5 × 19). |
+     | Note title in the notes list | `--font-size-note-title` (`--type-xl`) | Unchanged |
+     | Music track titles | `--font-size-track-title` (`--type-lg`) | Unchanged, still fluid |
+     | Toolbar labels, body text | their own tokens | Unchanged |
+     | Screenshot-mode content | the existing presentation rules (the heading is hidden there) | Unchanged |
+     | Editor mode | reads the computed heading size (`--spike-header-title-size`) | Follows the new size; the Editor-mode specs pass |
+
+   - **Consequence, to be aware of:** a track title in a very large Music panel can now be bigger than its panel heading, because the track title is still fluid. The original ladder was designed so a title and the text under it never invert. This is accepted by the owner's decision; it is the case against fixing the heading.
+   - **Tests** (`panel-headings.spec.ts`, 2 tests, repeated 24 times without a failure): the headings are 21 px in all three panels at their ordinary sizes, and still 21 px after resizing Writing to 1400 × 1000, Images to 320 × 260 and Music to 900 × 700 (the Writing heading used to reach about 40 px); a Music track title still grows with its panel; a note's own heading is unchanged at 28.5 px; the compact and spacious scales give 18 px and 25 px, equal across panels. **Mutation:** pointing `--card-title-size` back at `--type-xl` fails the first test.
+   - **Related specs run:** editor-mode-zoom, full-screen, moment-view, text-animations, theme, toolbar-layout and notes-toolbar, together with the new specs, gave 59 passed and 1 failed, the known baseline `editor-mode-zoom:178`.
+
+**Checks after these changes:** `tsc -b` clean; Vitest 87 files, 878 passed (the earlier 877 plus the square-size test); `layout-picker` and `layout-acceptance` (42 browser tests), `layout-arrangement` and `layout-authoring` (23), and `panel-headings` (2) pass. **The full Chromium run, the production builds and the script tests were not repeated.** Sections C, F (the square layouts' captures) and H are therefore historical evidence for the earlier square geometry.
+
 ## L. Final determinations
 
-1. **Stage 2D technical completion:** **complete.** The corrections are in B and A, with no open material defect.
-2. **Canvas layout feature acceptance (technical):** **accepted** at this checkpoint: matching, picker, framing, history, protection, persistence, sharing, screenshot mode, and production availability filtering and framing are verified. Screen-reader behaviour, real playback and deployed sharing are unverified (K).
+1. **Stage 2D technical completion:** **complete as of commit `3e9ab7d`**, with the corrections in A and B. The three follow-up changes in M (ratio memory, 75% square layouts, shared panel heading) have only **focused** verification: the full Chromium run (I) and the production builds (H) predate them and are historical evidence for them. A final full run should be taken on the committed follow-up.
+2. **Canvas layout feature acceptance (technical):** **accepted at `3e9ab7d`**, and the follow-ups in M are verified by focused runs only: matching, picker, framing, history, protection, persistence, sharing, screenshot mode, and production availability filtering and framing are verified. Screen-reader behaviour, real playback and deployed sharing are unverified (K).
 3. **Catalogue visual approval:** **not given.** All eight layouts are drafts, with the owner's status "Awaiting decision" (F).
-4. **Production availability:** **none.** Verified: with no approved entry the Layouts control is absent. With approved entries it offers exactly those (build B).
+4. **Production availability:** **none.** Verified at `3e9ab7d`: with no approved entry the Layouts control is absent. With approved entries it offers exactly those (build B). Not re-verified on the revised catalogue (H).
 5. **Readiness to merge:** technically mergeable as a dormant feature (production shows nothing until an approval). Merging is the owner's decision; it was not done.
 6. **Readiness to deploy:** **not ready.** It awaits layout approval for activation and the application-wide release items in K. No deployment was made.
