@@ -298,6 +298,10 @@ test('Delete/Backspace protect selected panels, Escape closes, editor typing and
   await body.press('End')
   await page.keyboard.type(' night')
   await expect(body).toHaveText('dark night')
+  // Let the note's save land first: a save that commits after the person has
+  // moved to the canvas returns focus to the note (pre-existing, P2 report R),
+  // so this test would otherwise depend on the save delay.
+  await expect(page.locator('.board-save-status').first()).toContainText('Saved')
   await selectPanel(page, images.panelId)
   await page.locator('.tl-container').focus()
   await page.keyboard.press('Delete')

@@ -11,6 +11,7 @@ import type {
   PanelType,
 } from './types'
 import { createId } from './utils'
+import { createRevision } from './noteRevision'
 import { getPanelDefinition } from './panelRegistry'
 import { normalizeDraftPanel } from './panelInput'
 import { documentFromDraft } from './panelStore'
@@ -554,6 +555,8 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
       ...note,
       id: noteIdMap.get(note.id) ?? createId('note'),
       boardId: board.id,
+      // A fresh version of its own: nothing of the source's local lineage comes along.
+      revision: createRevision(),
     })
   }
 
@@ -616,9 +619,112 @@ export async function getNotes(boardId: string) {
   return notes.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export async function saveNote(note: Note) {
+/**
+ * Note writes that must not create what they only mean to change (P2).
+ *
+ * An ordinary save from an editor is an update: the board and the note must
+ * still exist, and the note must still belong to that board, all checked in
+ * the same transaction as the write, so a deletion in another tab between
+ * the check and the write is impossible. A plain `put` would quietly recreate
+ * a note deleted elsewhere, or write a note for a board that no longer exists.
+ *
+ * Creation is its own operation and checks the board the same way.
+ */
+export class NoteWriteRejected extends Error {
+  constructor(readonly reason: 'note-missing' | 'board-missing' | 'wrong-board' | 'note-exists', message: string) {
+    super(message)
+    this.name = 'NoteWriteRejected'
+  }
+}
+
+const NOTE_GONE_MESSAGE = 'This note was deleted, so your latest writing in it cannot be saved. Copy anything you still need from it.'
+const BOARD_GONE_MESSAGE = 'This board was deleted, so your latest writing on it cannot be saved. Copy anything you still need from it.'
+
+/** Creates a note: its board must exist, and no note may already have its id. */
+export async function createNoteRecord(note: Note) {
   const db = await dbPromise
-  await db.put('notes', note)
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(note.boardId))) throw new NoteWriteRejected('board-missing', BOARD_GONE_MESSAGE)
+    if (await tx.objectStore('notes').getKey(note.id)) throw new NoteWriteRejected('note-exists', 'A note with this identity already exists.')
+    await tx.objectStore('notes').add(note)
+    await done
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+/** Updates an existing note: the board and the note must exist and belong together. Never creates. */
+export async function updateNoteRecord(note: Note) {
+  const db = await dbPromise
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(note.boardId))) throw new NoteWriteRejected('board-missing', BOARD_GONE_MESSAGE)
+    const existing = await tx.objectStore('notes').get(note.id)
+    if (!existing) throw new NoteWriteRejected('note-missing', NOTE_GONE_MESSAGE)
+    if (existing.boardId !== note.boardId) throw new NoteWriteRejected('wrong-board', 'This note belongs to a different board.')
+    await tx.objectStore('notes').put(note)
+    await done
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+export type RecoveredNoteOutcome =
+  | { status: 'applied'; note: Note }
+  | { status: 'unchanged'; note: Note }
+  | { status: 'conflict'; note: Note }
+  | { status: 'note-missing' }
+  | { status: 'board-missing' }
+
+/**
+ * Writes recovered content only if the committed note is still a version the
+ * recovered writing was made from (`acceptableRevisions`, compared as
+ * `committedIdentity`). Check and write are one transaction: a save from
+ * another tab cannot land in between. A note or board that no longer exists
+ * is never recreated.
+ */
+export async function applyRecoveredNote(recovered: { noteId: string; boardId: string; content: string; title: string; acceptableRevisions: readonly string[]; identityOf: (note: Note) => string; revision: string }): Promise<RecoveredNoteOutcome> {
+  const db = await dbPromise
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(recovered.boardId))) { await done; return { status: 'board-missing' } }
+    const existing = await tx.objectStore('notes').get(recovered.noteId)
+    if (!existing || existing.boardId !== recovered.boardId) { await done; return { status: 'note-missing' } }
+    // Already holds exactly this writing (a recovery applied before cleanup was interrupted, or saved normally).
+    if (existing.content === recovered.content) { await done; return { status: 'unchanged', note: existing } }
+    if (!recovered.acceptableRevisions.includes(recovered.identityOf(existing))) { await done; return { status: 'conflict', note: existing } }
+    // Written as Markdown, with no stored document: the editor reads the
+    // Markdown, which carries everything the editor can hold (P2 report, G).
+    const { document: _replaced, ...rest } = existing
+    const note: Note = { ...rest, content: recovered.content, title: recovered.title, updatedAt: Date.now(), revision: recovered.revision }
+    await tx.objectStore('notes').put(note)
+    await done
+    return { status: 'applied', note }
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+/** One note as stored, read in its own transaction. */
+export async function getNote(id: string) {
+  const db = await dbPromise
+  return db.get('notes', id)
+}
+
+/** Whether a board record exists. */
+export async function boardExists(id: string) {
+  const db = await dbPromise
+  return (await db.getKey('boards', id)) !== undefined
 }
 
 export async function deleteNote(id: string) {

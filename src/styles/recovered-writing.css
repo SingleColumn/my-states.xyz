@@ -1,0 +1,70 @@
+/* Recovered writing (P2, RecoveredWriting.tsx): a toolbar button while a kept
+   copy is waiting, a short notice, and the dialog that lists the copies. */
+
+.recovered-writing-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-detail-1);
+  font-size: 12px;
+}
+
+.recovered-writing-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.recovered-writing-toast-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recovered-writing-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(640px, 94vw);
+  padding: 20px 24px 24px;
+  box-sizing: border-box;
+  /* Several kept copies scroll inside the dialog rather than off screen. */
+  overflow-y: auto;
+}
+
+.recovered-writing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recovered-writing-head h2,
+.recovered-writing-item h3 { margin: 0; }
+
+.recovered-writing-intro,
+.recovered-writing-meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9em;
+}
+
+.recovered-writing-item {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: var(--border-width-hairline) solid var(--card-button-border);
+}
+
+.recovered-writing-item textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+
+.recovered-writing-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

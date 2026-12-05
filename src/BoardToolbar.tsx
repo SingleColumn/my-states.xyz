@@ -4,6 +4,7 @@ import { useAppState } from './AppState'
 import { useBoardThemeOptions } from './BoardThemeSelect'
 import { peekBoardArchiveName } from './boardArchive'
 import { BoardSaveStatus } from './BoardSaveStatus'
+import { RecoveredWriting } from './RecoveredWriting'
 import { importNameSuggestion } from './utils'
 import { getPanelDefinition } from './panelRegistry'
 import type { PanelType } from './types'
@@ -343,6 +344,7 @@ export function BoardToolbar({ onBusyChange, isCanvasReady, editorMode, canUseSe
         ) : null}
       </span>
       <BoardSaveStatus />
+      <RecoveredWriting />
       <input
         ref={inputRef}
         className="visually-hidden-file-input"

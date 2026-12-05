@@ -123,6 +123,12 @@ export interface Note {
   document?: NoteDocument
   createdAt: number
   updatedAt: number
+  /**
+   * Which committed version this record is: a fresh random token on every
+   * write (noteRevision.ts). Absent on notes written before it existed. Local
+   * to this browser: never exported, and reissued on import.
+   */
+  revision?: string
 }
 
 export interface NoteDocument {

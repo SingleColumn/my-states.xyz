@@ -31,6 +31,7 @@ import { getSlideshowPanelRuntimeState, useSlideshowState, type SlideshowState }
 import { useSpotifyState, type SpotifyState } from './spotifyState'
 
 import { shareAsComposed } from './shareActivation'
+import { removeRecoveryCopiesFor } from './noteRecovery'
 
 /** Said to the person receiving a board when part of how it was presented could not be carried over. */
 const PARTIAL_SHARED_PRESENTATION_NOTICE = 'Some of the way this board was shown could not be carried over, so a panel may need "Restore panel to default size". Everything on the board is here.'
@@ -160,6 +161,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await notes.flush()
         await boardCore.flush()
         await boardCore.remove(boardId)
+        // A deliberate deletion: no copy of writing on this board, from any tab, is recovered afterwards.
+        removeRecoveryCopiesFor({ boardId })
       }),
       duplicate: () => boardCore.operation.run(async () => {
         assertBoardsCanChange()
