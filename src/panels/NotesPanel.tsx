@@ -10,6 +10,7 @@ import { panelContentProps, panelScrollProps } from '../panelSurface'
 import { NotesEditor, type NoteStats, type NotesEditorHandle } from './NotesEditor'
 import { AnimationControls } from '../animations/AnimationControls'
 import type { NoteDocument } from '../types'
+import { deletionDiscards } from '../noteRecovery'
 
 export function NotesPanel({ panelId }: { panelId: string }) {
   const posthog = usePostHog()
@@ -226,8 +227,13 @@ export function NotesPanel({ panelId }: { panelId: string }) {
             destructive: true,
             onSelect: () => {
               if (!activeNote) return
-              const confirmed = window.confirm(`Delete "${getDisplayNoteTitle(activeNote)}"?`)
-              if (confirmed) void notes.deleteNote(activeNote.id, panelId).catch(() => {})
+              // Recovered writing the deletion would discard is said first (P2F),
+              // and only the copies said here are discarded.
+              const discards = deletionDiscards({ noteId: activeNote.id })
+              const confirmed = window.confirm(discards.unrestored
+                ? `Delete "${getDisplayNoteTitle(activeNote)}"?\n\nThis note also has recovered writing that has not been restored. Deleting the note will discard that recovered writing. To read or keep it first, cancel and choose Recovered writing at the top of the page.`
+                : `Delete "${getDisplayNoteTitle(activeNote)}"?`)
+              if (confirmed) void notes.deleteNote(activeNote.id, panelId, discards.keys).catch(() => {})
             },
           },
         ] }, { heading: 'View', items: [

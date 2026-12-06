@@ -22,6 +22,13 @@ import { NotesWritingToolbar } from './NotesWritingToolbar'
 import { configureImageSize, imageSizeRemark, lonePictureCentring, NotesImageView } from './notesImage'
 import { notesDropCursor, notesPictureDrop } from './notesPictureDrop'
 import '@milkdown/prose/view/style/prosemirror.css'
+import { containedTool } from './editorToolBoundary'
+
+// Each editor tool fails on its own, never taking the note with it (editorToolBoundary.tsx).
+const ContainedFormattingTooltip = containedTool(NotesFormattingTooltip)
+const ContainedInsertMenu = containedTool(NotesInsertMenu)
+const ContainedLinkEditor = containedTool(NotesLinkEditor)
+const ContainedWritingToolbar = containedTool(NotesWritingToolbar)
 
 /**
  * The writing surface: Milkdown (ProseMirror + remark) mounted by hand into
@@ -232,13 +239,13 @@ function NotesEditorInner({ markdown, document: noteDocument, placeholder, readO
         // The tooltip is rendered on the body (see NotesFormattingTooltip
         // for why), so its React portal goes there too.
         ctx.set(formattingTooltip.key, {
-          view: pluginViewFactory({ component: NotesFormattingTooltip, root: () => document.body }),
+          view: pluginViewFactory({ component: ContainedFormattingTooltip, root: () => document.body }),
         })
         ctx.set(insertMenu.key, {
-          view: pluginViewFactory({ component: NotesInsertMenu, root: () => document.body }),
+          view: pluginViewFactory({ component: ContainedInsertMenu, root: () => document.body }),
         })
         ctx.set(linkEditorTooltip.key, {
-          view: pluginViewFactory({ component: NotesLinkEditor, root: () => document.body }),
+          view: pluginViewFactory({ component: ContainedLinkEditor, root: () => document.body }),
         })
       })
       .use(commonmark)
@@ -263,7 +270,7 @@ function NotesEditorInner({ markdown, document: noteDocument, placeholder, readO
       .use(titleFirstLine())
       .use(placeholderPlugin(placeholder))
       .use(floatingKeys(keyHandlers))
-      .use(writingToolbar(pluginViewFactory({ component: NotesWritingToolbar, root: () => toolbarHost.current ?? document.body })))
+      .use(writingToolbar(pluginViewFactory({ component: ContainedWritingToolbar, root: () => toolbarHost.current ?? document.body })))
       .use(linkOpener)
       .use(removeLinkCommand)
       .use(formattingTooltip)

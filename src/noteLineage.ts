@@ -1,5 +1,5 @@
 import type { Note } from './types'
-import { committedIdentity } from './noteRevision'
+import { committedIdentity, createToken } from './noteRevision'
 
 /**
  * One page's editing of one note, between what the editor holds and what is
@@ -17,6 +17,13 @@ import { committedIdentity } from './noteRevision'
  */
 export interface NoteLineage {
   noteId: string | null
+  /**
+   * This page's current editing of the note, from opening it (P2F). Edit
+   * generations are ordered only within one lineage: reopening the note starts
+   * a new lineage, and generations from different lineages or pages are never
+   * compared.
+   */
+  lineageId: string
   dirty: boolean
   generation: number
   capturedGeneration: number
@@ -25,20 +32,20 @@ export interface NoteLineage {
   unsavedSince: number | null
   committedRevision: string | null
   pendingRevisions: string[]
-  /** This page's recovery copy of the note, and the edit generation it holds. */
-  recovery: { key: string; generation: number; final: boolean } | null
+  /** This page's latest recovery copy of the note (an immutable capture), and the edit generation it holds. */
+  recovery: { key: string; generation: number } | null
   /** Set when the note or its board turned out to be gone: nothing more can be saved to it. */
   rejected: 'note-missing' | 'board-missing' | 'wrong-board' | null
 }
 
 export const emptyLineage = (): NoteLineage => ({
-  noteId: null, dirty: false, generation: 0, capturedGeneration: 0, ackedGeneration: 0,
+  noteId: null, lineageId: '', dirty: false, generation: 0, capturedGeneration: 0, ackedGeneration: 0,
   unsavedSince: null, committedRevision: null, pendingRevisions: [], recovery: null, rejected: null,
 })
 
 /** Starts a fresh lineage for a note just opened, as committed (`note` is the stored record). */
 export function adoptLineage(lineage: NoteLineage, note: Note | null) {
-  Object.assign(lineage, emptyLineage(), note ? { noteId: note.id, committedRevision: committedIdentity(note) } : {})
+  Object.assign(lineage, emptyLineage(), { lineageId: createToken('lineage') }, note ? { noteId: note.id, committedRevision: committedIdentity(note) } : {})
 }
 
 /** An edit was accepted. Returns when the unsaved interval began (for the maximum wait). */
@@ -78,4 +85,16 @@ export function acknowledgeWrite(lineage: NoteLineage, write: { noteId: string; 
     return { removeRecovery: key }
   }
   return { removeRecovery: null }
+}
+
+/**
+ * A save was refused as older than writing already put back from this same
+ * lineage's recovery copy (P2F, `updateNoteRecord`). What is committed is this
+ * lineage's own later writing, up to `recoveredGeneration`: acknowledged as if
+ * this page had saved it, with the committed version as the one now known.
+ */
+export function acknowledgeSuperseded(lineage: NoteLineage, write: { noteId: string; revision: string; committedRevision: string; recoveredGeneration: number }): { removeRecovery: string | null } {
+  const result = acknowledgeWrite(lineage, { noteId: write.noteId, revision: write.revision, generation: write.recoveredGeneration })
+  if (lineage.noteId === write.noteId) lineage.committedRevision = write.committedRevision
+  return result
 }

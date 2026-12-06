@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { LifeBuoy } from 'lucide-react'
 import { useAppState } from './AppState'
-import { removeRecoveryCopy, unresolvedRecoveryCopies, type RecoveryConflictReason, type StoredRecovery } from './noteRecovery'
+import { discardRecoveryCopy, unresolvedRecoveryCopies, type RecoveryConflictReason, type StoredRecovery } from './noteRecovery'
 import { recoveryNotices } from './noteRecoveryNotices'
 
 /**
@@ -17,6 +17,7 @@ const REASONS: Record<RecoveryConflictReason, string> = {
   'deleted-note': 'The note has been deleted, so this writing was not put back.',
   'deleted-board': 'The board has been deleted, so this writing was not put back.',
   unreadable: 'This copy could not be read, so it was not put back.',
+  'restore-failed': 'This writing could not be put back into its note yet, because the browser could not save it. The saved note was not changed. Try again reloads the page and puts it back if it is still safe to.',
 }
 
 const fileName = (title: string, readable: boolean) => `${(title.trim() || 'Recovered writing').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)}${readable ? '.md' : '.txt'}`
@@ -56,7 +57,14 @@ export function RecoveredWriting() {
           <button type="button" className="recovered-writing-toast-close" aria-label="Dismiss" onClick={() => recoveryNotices.dismissRecovered()}>×</button>
         </div>
       ) : null}
-      {notices.newConflict && !open && !notices.recovered ? (
+      {notices.restoreFailed && !open ? (
+        <div className="callback-toast recovered-writing-toast" role="alert">
+          Your recent writing was kept, but it could not be put back into its note yet.
+          <button type="button" onClick={() => { recoveryNotices.dismissConflictNotice(); setOpen(true) }}>View</button>
+          <button type="button" className="recovered-writing-toast-close" aria-label="Dismiss" onClick={() => recoveryNotices.dismissConflictNotice()}>×</button>
+        </div>
+      ) : null}
+      {notices.newConflict && !notices.restoreFailed && !open && !notices.recovered ? (
         <div className="callback-toast recovered-writing-toast" role="status">
           Unsaved writing was recovered, but its note has changed since, so it was kept separately.
           <button type="button" onClick={() => { recoveryNotices.dismissConflictNotice(); setOpen(true) }}>View</button>
@@ -78,6 +86,7 @@ function RecoveredWritingDialog({ onClose }: { onClose(): void }) {
   const { boards } = useAppState()
   const [copies, setCopies] = useState<StoredRecovery[]>(() => unresolvedRecoveryCopies())
   const [copied, setCopied] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const refresh = () => { setCopies(unresolvedRecoveryCopies()); recoveryNotices.refreshConflicts() }
 
   useEffect(() => {
@@ -94,19 +103,23 @@ function RecoveredWritingDialog({ onClose }: { onClose(): void }) {
           <button className="help-about-close" type="button" aria-label="Close recovered writing" onClick={onClose}>×</button>
         </div>
         <p className="recovered-writing-intro">Writing left unsaved in an earlier visit that could not be put back into its note. Your saved notes have not been changed. Copy or download what you need, then discard the copy.</p>
+        {notice ? <p className="recovered-writing-notice" role="status">{notice}</p> : null}
         {copies.length === 0 ? <p>Nothing is waiting here.</p> : null}
         {copies.map((copy) => {
           const record = copy.record
           const title = record?.title.trim() || 'Untitled note'
           const board = record ? boards.boards.find((summary) => summary.id === record.boardId)?.name : undefined
+          // Every action works on exactly this text: the copy as it was read
+          // when the list was made, which a capture can never change (P2F).
           const text = record ? record.markdown : copy.raw
+          const reason = copy.state?.reason ?? 'unreadable'
           return (
             <article key={copy.key} className="recovered-writing-item" aria-label={`Recovered writing: ${title}`}>
               <h3>{title}</h3>
               <p className="recovered-writing-meta">
                 {board ? `On the board "${board}". ` : ''}
                 {record ? `Kept ${new Date(record.capturedAt).toLocaleString()}. ` : ''}
-                {REASONS[record?.conflict?.reason ?? 'unreadable']}
+                {REASONS[reason]}
               </p>
               <textarea readOnly value={text} aria-label={`Recovered text of ${title}`} rows={6} />
               <div className="recovered-writing-actions">
@@ -114,9 +127,15 @@ function RecoveredWritingDialog({ onClose }: { onClose(): void }) {
                   void navigator.clipboard?.writeText(text).then(() => setCopied(copy.key), () => setCopied(null))
                 }}>{copied === copy.key ? 'Copied' : 'Copy text'}</button>
                 <button type="button" className="app-chrome-control" onClick={() => download(text, fileName(title, Boolean(record)))}>Download</button>
+                {reason === 'restore-failed' ? (
+                  <button type="button" className="app-chrome-control" onClick={() => window.location.reload()}>Try again</button>
+                ) : null}
                 <button type="button" className="app-chrome-control" onClick={() => {
                   if (!window.confirm(`Discard the recovered writing for "${title}"? This copy cannot be brought back.`)) return
-                  removeRecoveryCopy(copy.key)
+                  // Only the copy shown: if it is gone or different now, nothing is discarded.
+                  setNotice(discardRecoveryCopy(copy.key, copy.raw)
+                    ? null
+                    : 'That copy had already been put back or removed in another tab, so nothing was discarded. The list is up to date now.')
                   refresh()
                 }}>Discard</button>
               </div>

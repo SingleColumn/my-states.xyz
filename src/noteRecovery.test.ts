@@ -3,27 +3,39 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import * as storage from './storage'
 import type { Note } from './types'
 import { committedIdentity, createRevision } from './noteRevision'
-import { listRecoveryCopies, planNoteRecovery, recoverNotes, recoveryKey, removeRecoveryCopiesFor, unresolvedRecoveryCopies, writeRecoveryCopy, type NoteRecoveryRecord } from './noteRecovery'
+import {
+  captureAccepts, deletionDiscards, discardRecoveryCopy, replaceRecoveryCopy, LEGACY_RECOVERY_KEY_PREFIX, listRecoveryCopies, markRecoveryState, planNoteRecovery,
+  recoverNotes, recoveryCopiesFor, recoveryKey, removeRecoveryCopy, RECOVERY_STATE_PREFIX, unresolvedRecoveryCopies, writeRecoveryCopy,
+  type NoteRecoveryRecord, type RecoveryStorageDeps,
+} from './noteRecovery'
 
 /**
- * Persistence P2: guarded note writes, revisions and the recovery of unsaved
- * writing, against the real storage functions on fake-indexeddb and a memory
- * localStorage. Content is synthetic.
+ * Persistence P2 and P2F: guarded note writes, revisions and the recovery of
+ * unsaved writing, against the real storage functions on fake-indexeddb and a
+ * memory localStorage. Content is synthetic. The P2F races place a barrier
+ * inside the real recovery run (a dependency that lets the "other page" act
+ * at that exact point) rather than relying on timing.
  */
 
 class MemoryStorage implements Storage {
   #values = new Map<string, string>()
   failWrites = false
+  /** Characters of values the storage holds at most (keys are not counted), as a browser's quota. */
+  limit = Infinity
   get length() { return this.#values.size }
   clear() { this.#values.clear() }
   getItem(key: string) { return this.#values.get(key) ?? null }
   key(index: number) { return [...this.#values.keys()][index] ?? null }
   removeItem(key: string) { this.#values.delete(key) }
-  setItem(key: string, value: string) { if (this.failWrites) throw new DOMException('full', 'QuotaExceededError'); this.#values.set(key, String(value)) }
+  setItem(key: string, value: string) {
+    const others = [...this.#values].filter(([k]) => k !== key).reduce((total, [, v]) => total + v.length, 0)
+    if (this.failWrites || others + String(value).length > this.limit) throw new DOMException('full', 'QuotaExceededError')
+    this.#values.set(key, String(value))
+  }
 }
 
 let local: MemoryStorage
-const deps = () => ({ storage: local, boardExists: storage.boardExists, getNote: storage.getNote, applyRecoveredNote: storage.applyRecoveredNote })
+const deps = (overrides: Partial<RecoveryStorageDeps> = {}): RecoveryStorageDeps => ({ storage: local, boardExists: storage.boardExists, getNote: storage.getNote, applyRecoveredNote: storage.applyRecoveredNote, ...overrides })
 
 async function freshNote(content = 'COMMITTED-A'): Promise<{ board: { id: string }; note: Note }> {
   const board = await storage.createBoard('P2 board')
@@ -31,17 +43,20 @@ async function freshNote(content = 'COMMITTED-A'): Promise<{ board: { id: string
   await storage.createNoteRecord(note)
   return { board, note }
 }
+let captures = 0
 const copyOf = (note: Note, markdown: string, extra: Partial<NoteRecoveryRecord> = {}): NoteRecoveryRecord => ({
-  version: 1, recoveryId: `r-${Math.random()}`, writerId: 'writer-old', boardId: note.boardId, noteId: note.id,
-  baseRevision: committedIdentity(note), pendingRevisions: [], generation: 3, capturedAt: 10, final: true, title: 'T', markdown, ...extra,
+  version: 2, captureId: `capture-${++captures}`, writerId: 'writer-old', lineageId: 'lineage-1', boardId: note.boardId, noteId: note.id,
+  baseRevision: committedIdentity(note), pendingRevisions: [], generation: 3, capturedAt: 10, capturedOn: 'pagehide', title: 'T', markdown, ...extra,
 })
-const put = (record: NoteRecoveryRecord) => { writeRecoveryCopy(record, local); return recoveryKey(record.noteId, record.writerId) }
+const put = (record: NoteRecoveryRecord) => writeRecoveryCopy(record, local)!
+const stateOf = (key: string) => listRecoveryCopies(local).find((copy) => copy.key === key)?.state?.reason ?? null
+const markdowns = () => listRecoveryCopies(local).map((copy) => copy.record?.markdown ?? copy.raw).sort()
 
 beforeEach(() => { local = new MemoryStorage() })
 
 describe('guarded note writes', () => {
   it('updates an existing note; never creates one that was deleted, or one whose board was deleted', async () => {
-    const { board, note } = await freshNote()
+    const { note } = await freshNote()
     await storage.updateNoteRecord({ ...note, content: 'UPDATED', revision: createRevision() })
     expect((await storage.getNote(note.id))?.content).toBe('UPDATED')
     await storage.deleteNote(note.id)
@@ -51,7 +66,6 @@ describe('guarded note writes', () => {
     await storage.deleteBoard(other.board.id)
     await expect(storage.updateNoteRecord({ ...other.note, content: 'ORPHAN' })).rejects.toMatchObject({ reason: 'board-missing' })
     expect(await storage.getNote(other.note.id)).toBeUndefined()
-    void board
   })
 
   it('refuses a note moved to another board, a creation on a missing board, and a creation over an existing note', async () => {
@@ -62,17 +76,33 @@ describe('guarded note writes', () => {
     expect(await storage.getNote('brand-new')).toBeUndefined()
   })
 
-  it('an imported board gets fresh note revisions (no local lineage travels with a copy)', async () => {
-    const imported = await storage.importBoardContent({ name: 'Imported', panels: [], canvas: null as never, notes: [{ id: 'n1', title: 'T', content: 'X', createdAt: 1, updatedAt: 1, revision: 'rev-from-elsewhere' } as never], assets: [] } as never)
+  it('an imported board gets fresh note revisions and no recovery stamp (no local lineage travels with a copy)', async () => {
+    const imported = await storage.importBoardContent({ name: 'Imported', panels: [], canvas: null as never, notes: [{ id: 'n1', title: 'T', content: 'X', createdAt: 1, updatedAt: 1, revision: 'rev-from-elsewhere', recoveredFrom: { writerId: 'w', lineageId: 'l', generation: 1 } } as never], assets: [] } as never)
     const notes = await storage.getNotes(imported.id)
     expect(notes).toHaveLength(1)
     expect(notes[0].revision).toMatch(/^rev-[0-9a-f]{32}$/)
     expect(notes[0].revision).not.toBe('rev-from-elsewhere')
+    expect(notes[0].recoveredFrom).toBeUndefined()
+  })
+
+  it('an ordinary save clears the recovery stamp; only the recovered lineage\'s own older saves are refused (P2F)', async () => {
+    const { note } = await freshNote('A')
+    const stamp = { writerId: 'w-A', lineageId: 'lin-1', generation: 7 }
+    const applied = await storage.applyRecoveredNote({ noteId: note.id, boardId: note.boardId, content: 'C', title: 'C', revision: createRevision(), recoveredFrom: stamp, accepts: () => true })
+    expect(applied).toMatchObject({ status: 'applied' })
+    // The same lineage's older save (generation 5): refused, nothing written.
+    expect(await storage.updateNoteRecord({ ...note, content: 'B', revision: createRevision() }, { ...stamp, generation: 5 })).toMatchObject({ status: 'superseded' })
+    expect((await storage.getNote(note.id))!.content).toBe('C')
+    // Another page, or another lineage of the same page: ordinary last-writer-wins.
+    expect(await storage.updateNoteRecord({ ...note, content: 'OTHER LINEAGE', revision: createRevision() }, { ...stamp, lineageId: 'lin-2', generation: 1 })).toEqual({ status: 'written' })
+    const after = await storage.getNote(note.id)
+    expect(after!.content).toBe('OTHER LINEAGE')
+    expect(after!.recoveredFrom).toBeUndefined()
   })
 })
 
 describe('the recovery decision', () => {
-  const committed = (note: Note) => ({ kind: 'note' as const, identity: committedIdentity(note), content: note.content, boardId: note.boardId })
+  const committed = (note: Note) => ({ kind: 'note' as const, identity: committedIdentity(note), content: note.content, title: note.title, boardId: note.boardId, recoveredFrom: note.recoveredFrom })
   const note: Note = { id: 'n', boardId: 'b', title: 'T', content: 'COMMITTED', createdAt: 1, updatedAt: 1, revision: 'rev-A' }
 
   it('applies a copy made from the committed version; keeps a copy made from another as a conflict', () => {
@@ -80,28 +110,42 @@ describe('the recovery decision', () => {
     expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'NEWER', { baseRevision: 'rev-OTHER' }) }], committed(note))).toEqual([{ action: 'conflict', key: 'k', reason: 'changed' }])
   })
 
-  it('a version committed by the same editing (a pending capture) is not a competing edit', () => {
+  it('a version committed by the same editing (a pending capture, or a recovery of an earlier capture) is not a competing edit', () => {
     const intermediate = { ...note, revision: 'rev-B', content: 'INTERMEDIATE' }
-    const record = copyOf(note, 'LATEST', { baseRevision: 'rev-A', pendingRevisions: ['rev-B'] })
+    const record = copyOf(note, 'LATEST', { baseRevision: 'rev-A', pendingRevisions: ['rev-B'], generation: 9 })
     expect(planNoteRecovery([{ key: 'k', record }], committed(intermediate))[0]).toMatchObject({ action: 'apply' })
-    // Not committed: the base is still the original. Also applied.
     expect(planNoteRecovery([{ key: 'k', record }], committed(note))[0]).toMatchObject({ action: 'apply' })
-    // A competing version D from another tab: kept as a conflict.
     expect(planNoteRecovery([{ key: 'k', record }], committed({ ...note, revision: 'rev-D', content: 'D' }))[0]).toMatchObject({ action: 'conflict', reason: 'changed' })
+    // Put back from this lineage's generation 7: a later capture (9) of the same lineage continues from it.
+    const recovered = { ...note, revision: 'rev-R', content: 'R', recoveredFrom: { writerId: 'writer-old', lineageId: 'lineage-1', generation: 7 } }
+    expect(captureAccepts(record, { identity: 'rev-R', recoveredFrom: recovered.recoveredFrom })).toBe(true)
+    expect(captureAccepts({ ...record, lineageId: 'lineage-2' }, { identity: 'rev-R', recoveredFrom: recovered.recoveredFrom })).toBe(false)
+    expect(captureAccepts({ ...record, generation: 5 }, { identity: 'rev-R', recoveredFrom: recovered.recoveredFrom })).toBe(false)
   })
 
-  it('shorter and empty writing are valid latest states; identical writing is redundant', () => {
+  it('shorter and empty writing are valid latest states; only identical writing and title are redundant', () => {
     expect(planNoteRecovery([{ key: 'k', record: copyOf(note, '') }], committed(note))[0]).toMatchObject({ action: 'apply' })
     expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'C') }], committed(note))[0]).toMatchObject({ action: 'apply' })
     expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'COMMITTED') }], committed(note))).toEqual([{ action: 'remove', key: 'k' }])
+    // Same writing, different title: not proven redundant, so it is decided like any other copy.
+    expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'COMMITTED', { title: 'Renamed' }) }], committed(note))[0]).toMatchObject({ action: 'apply' })
   })
 
-  it('two copies made from the same version that disagree are both kept; agreeing ones apply once', () => {
+  it('two lineages that disagree are both kept; agreeing ones apply once', () => {
     const a = { key: 'a', record: copyOf(note, 'TAB A', { writerId: 'w-a', generation: 9 }) }
     const b = { key: 'b', record: copyOf(note, 'TAB B', { writerId: 'w-b', generation: 2, capturedAt: 999 }) }
     expect(planNoteRecovery([a, b], committed(note))).toEqual([{ action: 'conflict', key: 'a', reason: 'competing' }, { action: 'conflict', key: 'b', reason: 'competing' }])
     const same = { key: 'c', record: copyOf(note, 'TAB A', { writerId: 'w-c' }) }
     expect(planNoteRecovery([a, same], committed(note))).toEqual([{ action: 'apply', key: 'a', record: a.record, alsoRemove: ['c'] }])
+  })
+
+  it('within one lineage the later capture supersedes the earlier (an interrupted replacement); lineages are never ordered against each other', () => {
+    const earlier = { key: 'e', record: copyOf(note, 'GEN 5', { generation: 5 }) }
+    const later = { key: 'l', record: copyOf(note, 'GEN 7', { generation: 7 }) }
+    expect(planNoteRecovery([later, earlier], committed(note))).toEqual([{ action: 'remove', key: 'e' }, { action: 'apply', key: 'l', record: later.record, alsoRemove: [] }])
+    // Same page, another lineage (the note reopened): not superseded, and it disagrees.
+    const reopened = { key: 'r', record: copyOf(note, 'REOPENED', { lineageId: 'lineage-2', generation: 1 }) }
+    expect(planNoteRecovery([later, reopened], committed(note))).toEqual([{ action: 'conflict', key: 'l', reason: 'competing' }, { action: 'conflict', key: 'r', reason: 'competing' }])
   })
 
   it('a missing note or board is never recreated: the copy is kept for retrieval', () => {
@@ -110,27 +154,27 @@ describe('the recovery decision', () => {
     expect(planNoteRecovery([k], { kind: 'board-missing' })).toEqual([{ action: 'conflict', key: 'k', reason: 'deleted-board' }])
   })
 
-  it('a copy for the wrong board, or already marked as a conflict, is not applied', () => {
+  it('a copy for the wrong board, or already settled as a conflict, is not applied; a failed restore is tried again', () => {
     expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'X', { boardId: 'elsewhere' }) }], committed(note))[0]).toMatchObject({ action: 'conflict' })
-    expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'X', { conflict: { reason: 'changed', detectedAt: 1 } }) }], committed(note))[0]).toMatchObject({ action: 'conflict', reason: 'changed' })
+    expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'X'), state: { reason: 'competing', detectedAt: 1 } }], committed(note))[0]).toMatchObject({ action: 'conflict', reason: 'competing' })
+    expect(planNoteRecovery([{ key: 'k', record: copyOf(note, 'X'), state: { reason: 'restore-failed', detectedAt: 1 } }], committed(note))[0]).toMatchObject({ action: 'apply' })
   })
 })
 
 describe('recovering at start-up (real transactions)', () => {
-  it('applies a safe copy, commits it as a new revision, and removes the copy only after', async () => {
+  it('applies a safe copy, commits it as a new revision stamped with its lineage, and removes the copy only after', async () => {
     const { note } = await freshNote()
-    const key = put(copyOf(note, 'RECOVERED-LATEST'))
+    const key = put(copyOf(note, 'RECOVERED-LATEST', { generation: 4 }))
     const result = await recoverNotes(deps(), 'writer-now')
     expect(result.applied).toEqual([note.id])
     const stored = await storage.getNote(note.id)
-    expect(stored).toMatchObject({ content: 'RECOVERED-LATEST', boardId: note.boardId })
+    expect(stored).toMatchObject({ content: 'RECOVERED-LATEST', boardId: note.boardId, recoveredFrom: { writerId: 'writer-old', lineageId: 'lineage-1', generation: 4 } })
     expect(stored!.revision).not.toBe(note.revision)
     expect(stored!.document).toBeUndefined()
     expect(local.getItem(key)).toBeNull()
   })
 
   it('an intermediate capture from the same editing: recovered whether or not it committed before the page went', async () => {
-    // Version A committed; B captured (pending); the copy holds C.
     for (const intermediateCommitted of [false, true]) {
       const { note } = await freshNote('VERSION-A')
       const revisionB = createRevision()
@@ -141,24 +185,26 @@ describe('recovering at start-up (real transactions)', () => {
       expect((await storage.getNote(note.id))!.content).toBe('VERSION-C')
       expect(local.getItem(key)).toBeNull()
     }
-    // A competing version D committed instead: never overwritten.
     const { note } = await freshNote('VERSION-A')
     const key = put(copyOf(note, 'VERSION-C', { pendingRevisions: [createRevision()] }))
     await storage.updateNoteRecord({ ...note, content: 'VERSION-D', revision: createRevision() })
     expect((await recoverNotes(deps(), 'writer-now')).applied).toEqual([])
     expect((await storage.getNote(note.id))!.content).toBe('VERSION-D')
-    expect(JSON.parse(local.getItem(key)!).conflict.reason).toBe('changed')
+    expect(stateOf(key)).toBe('changed')
+    expect(JSON.parse(local.getItem(key)!).markdown).toBe('VERSION-C')
   })
 
-  it('a competing commit after the copy was made: the note is kept and the copy marked as a conflict', async () => {
+  it('a competing commit after the copy was made: the note is kept and the copy marked beside it, unchanged', async () => {
     const { note } = await freshNote()
     const key = put(copyOf(note, 'MINE'))
+    const before = local.getItem(key)
     await storage.updateNoteRecord({ ...note, content: 'OTHER TAB', revision: createRevision() })
     const result = await recoverNotes(deps(), 'writer-now')
     expect(result.applied).toEqual([])
     expect((await storage.getNote(note.id))!.content).toBe('OTHER TAB')
-    expect(JSON.parse(local.getItem(key)!).conflict).toMatchObject({ reason: 'changed' })
-    expect(unresolvedRecoveryCopies(local)).toHaveLength(1)
+    expect(stateOf(key)).toBe('changed')
+    expect(local.getItem(key)).toBe(before)
+    expect(unresolvedRecoveryCopies(local, 'writer-now')).toHaveLength(1)
   })
 
   it('equal timestamps with different content are different versions (legacy notes without a revision)', async () => {
@@ -166,25 +212,24 @@ describe('recovering at start-up (real transactions)', () => {
     const legacy: Note = { id: `legacy-${Math.random()}`, boardId: board.id, title: 'T', content: 'LEGACY ONE', createdAt: 5, updatedAt: 5 }
     await storage.createNoteRecord(legacy)
     const key = put(copyOf(legacy, 'RECOVERED'))
-    // Same timestamp, other content, still no revision: a different committed version.
     const db = await (await import('idb')).openDB('my-states')
     await db.put('notes', { ...legacy, content: 'LEGACY TWO' }); db.close()
     await recoverNotes(deps(), 'writer-now')
     expect((await storage.getNote(legacy.id))!.content).toBe('LEGACY TWO')
-    expect(JSON.parse(local.getItem(key)!).conflict.reason).toBe('changed')
+    expect(stateOf(key)).toBe('changed')
   })
 
   it('the conditional write refuses when the note changes between the decision and the write (both orders)', async () => {
     const { note } = await freshNote()
-    const recovered = { noteId: note.id, boardId: note.boardId, content: 'RECOVERED', title: 'T', acceptableRevisions: [committedIdentity(note)], identityOf: committedIdentity, revision: createRevision() }
-    // Another tab commits first: the recovery is refused.
+    const stamp = { writerId: 'w', lineageId: 'l', generation: 1 }
+    const recovered = { noteId: note.id, boardId: note.boardId, content: 'RECOVERED', title: 'T', revision: createRevision(), recoveredFrom: stamp, accepts: (current: Note) => committedIdentity(current) === committedIdentity(note) }
     await storage.updateNoteRecord({ ...note, content: 'OTHER FIRST', revision: createRevision() })
     expect(await storage.applyRecoveredNote(recovered)).toMatchObject({ status: 'conflict' })
     expect((await storage.getNote(note.id))!.content).toBe('OTHER FIRST')
-    // Recovery commits first: the other tab's ordinary save then wins by last-writer-wins, as for any edit.
     const second = await freshNote()
-    const applied = await storage.applyRecoveredNote({ ...recovered, noteId: second.note.id, boardId: second.note.boardId, acceptableRevisions: [committedIdentity(second.note)] })
+    const applied = await storage.applyRecoveredNote({ ...recovered, noteId: second.note.id, boardId: second.note.boardId, accepts: (current) => committedIdentity(current) === committedIdentity(second.note) })
     expect(applied).toMatchObject({ status: 'applied' })
+    // Another tab's ordinary save then wins by last-writer-wins, as for any edit.
     await storage.updateNoteRecord({ ...second.note, content: 'OTHER AFTER', revision: createRevision() })
     expect((await storage.getNote(second.note.id))!.content).toBe('OTHER AFTER')
   })
@@ -198,16 +243,15 @@ describe('recovering at start-up (real transactions)', () => {
     expect(result.applied).toEqual([])
     expect(await storage.getNote(a.note.id)).toBeUndefined()
     expect(await storage.getNote(b.note.id)).toBeUndefined()
-    expect(JSON.parse(local.getItem(keyA)!).conflict.reason).toBe('deleted-note')
-    expect(JSON.parse(local.getItem(keyB)!).conflict.reason).toBe('deleted-board')
+    expect(stateOf(keyA)).toBe('deleted-note')
+    expect(stateOf(keyB)).toBe('deleted-board')
   })
 
   it('is idempotent: a copy left behind after its writing was applied is simply removed', async () => {
     const { note } = await freshNote()
-    const record = copyOf(note, 'APPLIED ALREADY')
+    const record = copyOf(note, 'APPLIED ALREADY', { title: 'APPLIED ALREADY' })
     const key = put(record)
     await recoverNotes(deps(), 'writer-now')
-    // Cleanup interrupted: the same copy is back, the note already holds it.
     put(record)
     const again = await recoverNotes(deps(), 'writer-now')
     expect(again.applied).toEqual([])
@@ -217,28 +261,298 @@ describe('recovering at start-up (real transactions)', () => {
 
   it('unreadable and unsupported copies are left alone and listed for retrieval; others still recover', async () => {
     const { note } = await freshNote()
-    local.setItem('mic:note-recovery:v1:junk:writer-x', '{not json')
-    local.setItem('mic:note-recovery:v1:future:writer-x', JSON.stringify({ ...copyOf(note, 'X'), version: 2 }))
+    local.setItem(`${LEGACY_RECOVERY_KEY_PREFIX}junk:writer-x`, '{not json')
+    local.setItem('mic:note-recovery:v2:future:writer-x:c', JSON.stringify({ ...copyOf(note, 'X'), version: 3 }))
     put(copyOf(note, 'STILL RECOVERED'))
     const result = await recoverNotes(deps(), 'writer-now')
     expect(result.applied).toEqual([note.id])
-    expect(unresolvedRecoveryCopies(local).map((copy) => copy.key).sort()).toEqual(['mic:note-recovery:v1:future:writer-x', 'mic:note-recovery:v1:junk:writer-x'])
+    expect(unresolvedRecoveryCopies(local, 'writer-now').map((copy) => copy.key).sort()).toEqual([`${LEGACY_RECOVERY_KEY_PREFIX}junk:writer-x`, 'mic:note-recovery:v2:future:writer-x:c'])
   })
 
-  it("skips this page's own copies, and deletion cleanup removes every tab's copies of the note or board", async () => {
+  it("skips this page's own copies", async () => {
     const { note } = await freshNote()
     put(copyOf(note, 'MINE', { writerId: 'writer-now' }))
     expect((await recoverNotes(deps(), 'writer-now')).applied).toEqual([])
-    put(copyOf(note, 'TAB B', { writerId: 'w-b' }))
-    removeRecoveryCopiesFor({ noteId: note.id }, local)
-    expect(listRecoveryCopies(local)).toHaveLength(0)
+    expect(markdowns()).toEqual(['MINE'])
   })
 
-  it('a failed copy write leaves the previous copy in place', () => {
+  it('a refused capture write leaves the earlier capture in place, and writes nothing', () => {
     const note: Note = { id: 'n-q', boardId: 'b', title: 'T', content: 'C', createdAt: 1, updatedAt: 1, revision: 'r' }
     const key = put(copyOf(note, 'EARLIER COPY', { writerId: 'w' }))
     local.failWrites = true
-    expect(writeRecoveryCopy(copyOf(note, 'NEWER COPY', { writerId: 'w' }), local)).toBe(false)
+    expect(writeRecoveryCopy(copyOf(note, 'NEWER COPY', { writerId: 'w', generation: 9 }), local)).toBeNull()
     expect(JSON.parse(local.getItem(key)!).markdown).toBe('EARLIER COPY')
+    expect(listRecoveryCopies(local)).toHaveLength(1)
+  })
+})
+
+describe('P2F: recovery races with the page that wrote the copy (barriers inside the real run)', () => {
+  // The "other page" captures newer writing at an exact point of the starting page's run.
+  const newer = (note: Note, markdown = 'GEN-7') => put(copyOf(note, markdown, { generation: 7, captureId: `newer-${Math.random()}` }))
+
+  it('Race A, before the transaction: a capture written while the starting page reads the note survives, and is applied after', async () => {
+    const { note } = await freshNote()
+    put(copyOf(note, 'GEN-5', { generation: 5 }))
+    let newerKey = ''
+    await recoverNotes(deps({ getNote: async (id) => { const found = await storage.getNote(id); newerKey = newer(note); return found } }), 'writer-B')
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-5')
+    expect(local.getItem(newerKey)).not.toBeNull()
+    // The next start applies it: same lineage, continuing from the recovered generation 5.
+    await recoverNotes(deps(), 'writer-C')
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-7')
+    expect(local.getItem(newerKey)).toBeNull()
+  })
+
+  it('Race A, after the transaction: a capture written between the commit and the cleanup survives', async () => {
+    const { note } = await freshNote()
+    const olderKey = put(copyOf(note, 'GEN-5', { generation: 5 }))
+    let newerKey = ''
+    await recoverNotes(deps({ applyRecoveredNote: async (recovered) => { const outcome = await storage.applyRecoveredNote(recovered); newerKey = newer(note); return outcome } }), 'writer-B')
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-5')
+    expect(local.getItem(olderKey)).toBeNull()
+    expect(JSON.parse(local.getItem(newerKey)!).markdown).toBe('GEN-7')
+  })
+
+  it('Race B: marking a conflict never replaces a newer capture; the state applies to the capture it describes', async () => {
+    const { note } = await freshNote()
+    const olderKey = put(copyOf(note, 'GEN-5', { generation: 5 }))
+    await storage.updateNoteRecord({ ...note, content: 'COMPETING', revision: createRevision() })
+    let newerKey = ''
+    await recoverNotes(deps({ getNote: async (id) => { const found = await storage.getNote(id); newerKey = newer(note); return found } }), 'writer-B')
+    expect(stateOf(olderKey)).toBe('changed')
+    expect(JSON.parse(local.getItem(newerKey)!).markdown).toBe('GEN-7')
+    expect(stateOf(newerKey)).toBeNull()
+    expect(markdowns()).toEqual(['GEN-5', 'GEN-7'])
+  })
+
+  it('Race C: redundant-copy cleanup removes only the capture proven redundant', async () => {
+    const { note } = await freshNote('SAME')
+    put(copyOf(note, 'SAME', { generation: 5, title: 'T' }))
+    let newerKey = ''
+    await recoverNotes(deps({ getNote: async (id) => { const found = await storage.getNote(id); newerKey = newer(note); return found } }), 'writer-B')
+    expect(markdowns()).toEqual(['GEN-7'])
+    expect(local.getItem(newerKey)).not.toBeNull()
+  })
+
+  it('Race D: a discard from a list read earlier never removes writing the person was not shown', () => {
+    const note: Note = { id: 'n-d', boardId: 'b', title: 'T', content: 'C', createdAt: 1, updatedAt: 1, revision: 'r' }
+    const shownKey = put(copyOf(note, 'SHOWN'))
+    const shown = listRecoveryCopies(local)[0]
+    const newerKey = put(copyOf(note, 'NEWER, NEVER SHOWN', { generation: 9 }))
+    expect(discardRecoveryCopy(shown.key, shown.raw, local)).toBe(true)
+    expect(local.getItem(shownKey)).toBeNull()
+    expect(local.getItem(newerKey)).not.toBeNull()
+    // Already gone (recovered or removed in another tab): nothing happens.
+    expect(discardRecoveryCopy(shown.key, shown.raw, local)).toBe(false)
+    // A P2 copy rewritten in place by a P2 page still open: refused, kept.
+    const legacyKey = `${LEGACY_RECOVERY_KEY_PREFIX}${note.id}:w-old`
+    local.setItem(legacyKey, JSON.stringify({ ...legacyOf(note, 'OLD'), markdown: 'OLD' }))
+    const legacyShown = listRecoveryCopies(local).find((copy) => copy.key === legacyKey)!
+    local.setItem(legacyKey, JSON.stringify({ ...legacyOf(note, 'REWRITTEN'), generation: 99 }))
+    expect(discardRecoveryCopy(legacyKey, legacyShown.raw, local)).toBe(false)
+    expect(local.getItem(legacyKey)).not.toBeNull()
+  })
+
+  it('Race E: the writer\'s own older queued save cannot replace the writing another page recovered from it', async () => {
+    for (const when of ['queued', 'retry', 'commits-first'] as const) {
+      const { note } = await freshNote('A')
+      const revB = createRevision()
+      // Writer A captured B for saving (generation 5), then copied C (generation 7) while hidden.
+      const origin = { writerId: 'writer-old', lineageId: 'lineage-1', generation: 5 }
+      if (when === 'commits-first') expect(await storage.updateNoteRecord({ ...note, content: 'B', revision: revB }, origin)).toEqual({ status: 'written' })
+      put(copyOf(note, 'C', { generation: 7, pendingRevisions: [revB] }))
+      expect((await recoverNotes(deps(), 'writer-B')).applied).toEqual([note.id])
+      // B, still queued or waiting for a retry, now runs.
+      if (when !== 'commits-first') expect(await storage.updateNoteRecord({ ...note, content: 'B', revision: revB }, origin), when).toMatchObject({ status: 'superseded' })
+      expect((await storage.getNote(note.id))!.content, when).toBe('C')
+    }
+  })
+})
+
+/** A P2 (version 1) copy, as P2 wrote it. */
+const legacyOf = (note: Note, markdown: string) => ({
+  version: 1, recoveryId: `r-${Math.random()}`, writerId: 'w-old', boardId: note.boardId, noteId: note.id,
+  baseRevision: committedIdentity(note), pendingRevisions: [], generation: 3, capturedAt: 10, final: true, title: 'T', markdown,
+})
+
+describe('P2F: copies kept by P2 (version 1)', () => {
+  it('are applied when safe, kept with their recorded conflict, and never rewritten', async () => {
+    const a = await freshNote(); const b = await freshNote()
+    const keyA = `${LEGACY_RECOVERY_KEY_PREFIX}${a.note.id}:w-old`
+    local.setItem(keyA, JSON.stringify(legacyOf(a.note, 'FROM P2')))
+    const keyB = `${LEGACY_RECOVERY_KEY_PREFIX}${b.note.id}:w-old`
+    const rawB = JSON.stringify({ ...legacyOf(b.note, 'P2 CONFLICT'), conflict: { reason: 'changed', detectedAt: 1 } })
+    local.setItem(keyB, rawB)
+    const result = await recoverNotes(deps(), 'writer-now')
+    expect(result.applied).toEqual([a.note.id])
+    expect((await storage.getNote(a.note.id))!.content).toBe('FROM P2')
+    expect(local.getItem(keyA)).toBeNull()
+    expect((await storage.getNote(b.note.id))!.content).toBe('COMMITTED-A')
+    expect(local.getItem(keyB)).toBe(rawB)
+    expect(unresolvedRecoveryCopies(local, 'writer-now').map((copy) => [copy.key, copy.state?.reason])).toEqual([[keyB, 'changed']])
+    // A second start changes nothing: no repeated copying or migration.
+    await recoverNotes(deps(), 'writer-later')
+    expect(local.getItem(keyB)).toBe(rawB)
+    expect(listRecoveryCopies(local)).toHaveLength(1)
+  })
+})
+
+describe('P2F: a restore that storage refuses', () => {
+  const refusing = (times: number) => {
+    let left = times
+    return { applyRecoveredNote: async (recovered: Parameters<typeof storage.applyRecoveredNote>[0]) => {
+      if (left-- > 0) throw new DOMException('injected', 'QuotaExceededError')
+      return storage.applyRecoveredNote(recovered)
+    } }
+  }
+
+  it('keeps the copy, offers it now, and succeeds on a later try against the note as it is then', async () => {
+    const { note } = await freshNote()
+    const key = put(copyOf(note, 'TO RESTORE'))
+    const first = await recoverNotes(deps(refusing(2)), 'writer-now')
+    expect(first).toMatchObject({ applied: [], failed: 1 })
+    expect((await storage.getNote(note.id))!.content).toBe('COMMITTED-A')
+    expect(stateOf(key)).toBe('restore-failed')
+    expect(unresolvedRecoveryCopies(local, 'writer-now').map((copy) => copy.key)).toEqual([key])
+    // Refused again: still kept.
+    expect(await recoverNotes(deps(refusing(1)), 'writer-2')).toMatchObject({ failed: 1 })
+    expect(local.getItem(key)).not.toBeNull()
+    // Then storage accepts it.
+    expect((await recoverNotes(deps(), 'writer-3')).applied).toEqual([note.id])
+    expect((await storage.getNote(note.id))!.content).toBe('TO RESTORE')
+    expect(local.getItem(key)).toBeNull()
+    expect(listRecoveryCopies(local)).toHaveLength(0)
+  })
+
+  it('a transaction abort, a transient error and a refused read all keep the copy', async () => {
+    for (const error of [new DOMException('aborted', 'AbortError'), new Error('transient')]) {
+      const { note } = await freshNote()
+      const key = put(copyOf(note, 'KEPT'))
+      await recoverNotes(deps({ applyRecoveredNote: async () => { throw error } }), 'writer-now')
+      expect(stateOf(key)).toBe('restore-failed')
+    }
+    const { note } = await freshNote()
+    const key = put(copyOf(note, 'KEPT'))
+    await recoverNotes(deps({ getNote: async () => { throw new Error('read refused') } }), 'writer-now')
+    expect(stateOf(key)).toBe('restore-failed')
+    expect((await storage.getNote(note.id))!.content).toBe('COMMITTED-A')
+  })
+
+  it('the retry decides again inside its transaction: a commit landing between the decision and the write is not overwritten', async () => {
+    const { note } = await freshNote()
+    const key = put(copyOf(note, 'MINE'))
+    await recoverNotes(deps(refusing(1)), 'writer-now')
+    expect(stateOf(key)).toBe('restore-failed')
+    // The retry: the decision is made against the note as read, then another tab commits, then the write.
+    await recoverNotes(deps({ applyRecoveredNote: async (recovered) => {
+      await storage.updateNoteRecord({ ...note, content: 'LANDED IN BETWEEN', revision: createRevision() })
+      return storage.applyRecoveredNote(recovered)
+    } }), 'writer-2')
+    expect((await storage.getNote(note.id))!.content).toBe('LANDED IN BETWEEN')
+    expect(stateOf(key)).toBe('changed')
+  })
+
+  it('the retry decides again: a competing commit in between is not overwritten; a deleted note is not recreated', async () => {
+    const a = await freshNote()
+    const keyA = put(copyOf(a.note, 'MINE'))
+    await recoverNotes(deps(refusing(1)), 'writer-now')
+    await storage.updateNoteRecord({ ...a.note, content: 'COMPETING', revision: createRevision() })
+    await recoverNotes(deps(), 'writer-2')
+    expect((await storage.getNote(a.note.id))!.content).toBe('COMPETING')
+    expect(stateOf(keyA)).toBe('changed')
+    const b = await freshNote()
+    const keyB = put(copyOf(b.note, 'MINE'))
+    await recoverNotes(deps(refusing(1)), 'writer-now')
+    await storage.deleteNote(b.note.id)
+    await recoverNotes(deps(), 'writer-2')
+    expect(await storage.getNote(b.note.id)).toBeUndefined()
+    expect(stateOf(keyB)).toBe('deleted-note')
+  })
+})
+
+describe('P2F: replacing a capture near the storage quota', () => {
+  const note: Note = { id: 'n-big', boardId: 'b', title: 'T', content: 'C', createdAt: 1, updatedAt: 1, revision: 'r' }
+  const big = (fill: string, generation: number) => copyOf(note, fill.repeat(3000), { writerId: 'w', generation })
+
+  it('writes the new capture, then removes the previous one', () => {
+    const previous = put(big('a', 1))
+    const key = replaceRecoveryCopy(big('b', 2), previous, local)!
+    expect(local.getItem(previous)).toBeNull()
+    expect(JSON.parse(local.getItem(key)!).markdown[0]).toBe('b')
+  })
+
+  it('when both do not fit, the previous one is set aside for the new one', () => {
+    local.limit = 5000
+    const previous = put(big('a', 1))
+    const key = replaceRecoveryCopy(big('b', 2), previous, local)
+    expect(key).not.toBeNull()
+    expect(local.getItem(previous)).toBeNull()
+    expect(JSON.parse(local.getItem(key!)!).generation).toBe(2)
+  })
+
+  it('when the new one does not fit even alone, the previous one is put back exactly as it was', () => {
+    const previous = put(big('a', 1))
+    const before = local.getItem(previous)
+    local.limit = 3500
+    expect(replaceRecoveryCopy(copyOf(note, 'b'.repeat(4000), { writerId: 'w', generation: 2 }), previous, local)).toBeNull()
+    expect(local.getItem(previous)).toBe(before)
+    expect(listRecoveryCopies(local)).toHaveLength(1)
+  })
+
+  it('a previous capture another page already removed is not put back', () => {
+    const previous = put(big('a', 1))
+    removeRecoveryCopy(previous, local)
+    local.failWrites = true
+    expect(replaceRecoveryCopy(big('b', 2), previous, local)).toBeNull()
+    expect(local.length).toBe(0)
+  })
+})
+
+describe('P2F: deliberate deletion and retention', () => {
+  it('names exactly the captures there are now; one captured afterwards is kept, retrievable, and never recreates the note', async () => {
+    const { note } = await freshNote()
+    put(copyOf(note, 'OTHER TAB', { writerId: 'w-other' }))
+    put(copyOf(note, 'MINE', { writerId: 'writer-now', lineageId: 'mine' }))
+    const discards = deletionDiscards({ noteId: note.id }, local, 'writer-now')
+    expect(discards).toMatchObject({ unrestored: 1 })
+    expect(discards.keys).toHaveLength(2)
+    // While the confirmation is open, a stale tab captures more writing.
+    const lateKey = put(copyOf(note, 'CAPTURED DURING THE CONFIRMATION', { writerId: 'w-stale' }))
+    await storage.deleteNote(note.id)
+    for (const key of discards.keys) removeRecoveryCopy(key, local)
+    expect(markdowns()).toEqual(['CAPTURED DURING THE CONFIRMATION'])
+    await recoverNotes(deps(), 'writer-next')
+    expect(await storage.getNote(note.id)).toBeUndefined()
+    expect(stateOf(lateKey)).toBe('deleted-note')
+    expect(unresolvedRecoveryCopies(local, 'writer-next')).toHaveLength(1)
+  })
+
+  it('a board deletion covers every note on the board; nothing is said when there is nothing unrestored', async () => {
+    const { board, note } = await freshNote()
+    const second: Note = { ...note, id: `${note.id}-2` }
+    await storage.createNoteRecord(second)
+    put(copyOf(note, 'ONE', { writerId: 'w-1' }))
+    put(copyOf(second, 'TWO', { writerId: 'w-2' }))
+    expect(deletionDiscards({ boardId: board.id }, local, 'writer-now')).toMatchObject({ unrestored: 2 })
+    expect(recoveryCopiesFor({ boardId: board.id }, local)).toHaveLength(2)
+    expect(deletionDiscards({ boardId: 'another-board' }, local, 'writer-now')).toEqual({ keys: [], unrestored: 0 })
+  })
+
+  it('kept copies do not expire; a state with no capture beside it is cleared', async () => {
+    const { note } = await freshNote()
+    const key = put(copyOf(note, 'KEPT', { capturedAt: 0, baseRevision: 'rev-elsewhere' }))
+    await recoverNotes(deps(), 'writer-1')
+    await recoverNotes(deps(), 'writer-2')
+    expect(local.getItem(key)).not.toBeNull()
+    expect(stateOf(key)).toBe('changed')
+    removeRecoveryCopy(key, local)
+    local.setItem(`${RECOVERY_STATE_PREFIX}gone:w:c`, JSON.stringify({ reason: 'changed', detectedAt: 1 }))
+    await recoverNotes(deps(), 'writer-3')
+    expect(local.length).toBe(0)
+  })
+
+  it('a state is never recorded for a capture that is no longer there', () => {
+    markRecoveryState(recoveryKey({ noteId: 'n', writerId: 'w', captureId: 'c' }), 'changed', local)
+    expect(local.length).toBe(0)
   })
 })

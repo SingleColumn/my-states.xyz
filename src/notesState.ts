@@ -4,10 +4,10 @@ import { applyRecoveredNote, boardExists, createNoteRecord, deleteNote as delete
 import { createId } from './utils'
 import { SaveQueue } from './saveQueue'
 import type { SaveStatusStore } from './saveStatus'
-import { acknowledgeWrite, adoptLineage, emptyLineage, hasUncapturedEdits, recordEdit, takeCapture, type NoteLineage } from './noteLineage'
+import { acknowledgeSuperseded, acknowledgeWrite, adoptLineage, emptyLineage, hasUncapturedEdits, recordEdit, takeCapture, type NoteLineage } from './noteLineage'
 import { captureDelay, classifyNoteWriteFailure, isPermanentNoteWriteFailure, retryDelay } from './noteSaveSchedule'
-import { createRevision, createToken } from './noteRevision'
-import { recoverNotes, recoveryKey, removeRecoveryCopiesFor, removeRecoveryCopy, writeRecoveryCopy, WRITER_ID, type NoteRecoveryRecord } from './noteRecovery'
+import { committedIdentity, createRevision, createToken } from './noteRevision'
+import { recoverNotes, recoveryCopiesFor, removeRecoveryCopy, replaceRecoveryCopy, WRITER_ID, type NoteRecoveryRecord, type RecoveryCaptureEvent } from './noteRecovery'
 import { recoveryNotices } from './noteRecoveryNotices'
 import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
 import { BoardOperation } from './boardOperation'
@@ -67,7 +67,12 @@ export interface NotesState {
   /** A blank note, or one opened from a Markdown file the reader chose. */
   createNote(panelId: string, opening?: NoteOpening): Promise<void>
   selectNote(id: string, panelId: string): Promise<void>
-  deleteNote(id: string, panelId: string): Promise<void>
+  /**
+   * `discarding` is the recovery captures the person was told this deletion
+   * discards (P2F); only those, and this page's own, are removed. Without it,
+   * the captures there are when the deletion starts.
+   */
+  deleteNote(id: string, panelId: string, discarding?: readonly string[]): Promise<void>
   flush(): Promise<void>
 }
 
@@ -162,12 +167,14 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       const revision = createRevision()
       const { generation } = takeCapture(state, revision)
       const snapshot: Note = { ...note, revision }
+      const origin = { writerId: WRITER_ID, lineageId: state.lineageId, generation }
       // Each panel's draft needs its own acknowledgement, even when two
       // panels refer to the same note. Coalescing by note id loses one ack.
       saveQueue.enqueue(`${panelId}:${note.id}`, async () => {
+        let outcome: Awaited<ReturnType<typeof updateNoteRecord>>
         try {
           // An update, never a creation: a note or board deleted elsewhere stays deleted.
-          await updateNoteRecord(snapshot)
+          outcome = await updateNoteRecord(snapshot, origin)
         } catch (caught) {
           const failure = classifyNoteWriteFailure(caught)
           if (!isPermanentNoteWriteFailure(failure)) throw caught
@@ -182,7 +189,12 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
           writes.refresh()
           return
         }
-        const { removeRecovery } = acknowledgeWrite(state, { noteId: snapshot.id, revision, generation })
+        // Superseded: another page already put back later writing of this same
+        // editing from its recovery copy (P2F). This older save is not written;
+        // what is committed is this lineage's own newer writing.
+        const { removeRecovery } = outcome.status === 'superseded'
+          ? acknowledgeSuperseded(state, { noteId: snapshot.id, revision, committedRevision: committedIdentity(outcome.note), recoveredGeneration: outcome.note.recoveredFrom!.generation })
+          : acknowledgeWrite(state, { noteId: snapshot.id, revision, generation })
         if (removeRecovery) removeRecoveryCopy(removeRecovery)
         writes.flags.queueFailed = false
         writes.flags.retryAttempt = 0
@@ -384,7 +396,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     })
   }, [flush, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
 
-  const deleteNote = useCallback((id: string, panelId: string) => runNoteOperation(async () => {
+  const deleteNote = useCallback((id: string, panelId: string, discarding?: readonly string[]) => runNoteOperation(async () => {
     // deleteStoredNote deletes by id alone, with no board to scope it to.
     // A stale or foreign id (retained across a board switch, say) must
     // never reach it: it would permanently delete a note out of whichever
@@ -397,10 +409,16 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     // `notes` still holds the one just left, and a foreign note's id would
     // otherwise be found "valid" in that stale array.
     if (notesLoadedForRef.current !== loadKey || !notes.some((note) => note.id === id)) return
+    // The deletion's boundary (P2F): the captures known now, or those the person was told about.
+    const covered = discarding ?? recoveryCopiesFor({ noteId: id }).map((copy) => copy.key)
     await flush(panelId)
     await deleteStoredNote(id)
-    // A deliberate deletion: no copy of this note, from any tab, is recovered afterwards.
-    removeRecoveryCopiesFor({ noteId: id })
+    // A deliberate deletion discards the recovered writing it covered, and this
+    // page's own captures of the note. A capture another tab makes afterwards
+    // is kept, retrievable, and never recreates the note.
+    for (const key of covered) removeRecoveryCopy(key)
+    for (const copy of recoveryCopiesFor({ noteId: id })) if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+    recoveryNotices.refreshConflicts()
     const nextNotes = notes.filter((note) => note.id !== id)
     setNotes(nextNotes)
     const fallback = nextNotes[0] ?? null
@@ -519,18 +537,23 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   }, [scheduleSave])
 
   /**
-   * Writes a recovery copy of every note with writing not yet confirmed
+   * Writes a recovery capture of every note with writing not yet confirmed
    * saved, synchronously, as the page is hidden or left (P2). Every Writing
    * panel's note is considered, whether or not its editor is mounted, and
    * whatever the queue holds for it: queued or in flight is not committed.
-   * One copy failing never stops the others.
+   * One capture failing never stops the others.
+   *
+   * Each capture is a new, immutable record under its own key (P2F). The
+   * page's previous capture of the same note is removed only once the new one
+   * is stored, so a refused write leaves the earlier capture in place.
    */
-  const captureRecovery = useCallback((final: boolean) => {
+  const captureRecovery = useCallback((event: RecoveryCaptureEvent) => {
     let failed = 0
     for (const [panelId, state] of notesPanelRuntimeStates) {
       if (!state.activeNote || !state.dirty || state.noteId !== state.activeNote.id) continue
-      // Nothing new since this page's last copy: the copy stands.
-      if (state.recovery && state.recovery.generation === state.generation && (state.recovery.final || !final)) continue
+      // Nothing new since this page's last capture: it stands, whatever event
+      // it was taken at (recovery never depends on which).
+      if (state.recovery && state.recovery.generation === state.generation) continue
       let note: Note | null
       try {
         note = settleMarkdown(panelId)
@@ -540,31 +563,32 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       }
       if (!note) continue
       const record: NoteRecoveryRecord = {
-        version: 1,
-        recoveryId: createToken('recovery'),
+        version: 2,
+        captureId: createToken('capture'),
         writerId: WRITER_ID,
+        lineageId: state.lineageId,
         boardId: note.boardId,
         noteId: note.id,
         baseRevision: state.committedRevision ?? '',
         pendingRevisions: [...state.pendingRevisions],
         generation: state.generation,
         capturedAt: Date.now(),
-        final,
+        capturedOn: event,
         title: note.title,
         markdown: note.content,
       }
-      // One key per note for this page: replacing it is a single write that
-      // leaves the previous copy in place if the browser refuses.
-      if (writeRecoveryCopy(record)) state.recovery = { key: recoveryKey(note.id), generation: state.generation, final }
-      else failed++
+      // The new capture replaces this page's previous one only once it is stored (noteRecovery.ts).
+      const key = replaceRecoveryCopy(record, state.recovery?.key ?? null)
+      if (key === null) { failed++; continue }
+      state.recovery = { key, generation: state.generation }
     }
     // Only while the page is still here (hidden, not left) can it say so.
-    if (failed && !final) recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
+    if (failed && event === 'hidden') recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
   }, [settleMarkdown])
 
   useEffect(() => {
-    const whenHidden = () => { if (document.visibilityState === 'hidden') captureRecovery(false) }
-    const whenLeaving = () => captureRecovery(true)
+    const whenHidden = () => { if (document.visibilityState === 'hidden') captureRecovery('hidden') }
+    const whenLeaving = () => captureRecovery('pagehide')
     document.addEventListener('visibilitychange', whenHidden)
     window.addEventListener('pagehide', whenLeaving)
     return () => {
@@ -645,7 +669,8 @@ function startupRecovery(): Promise<void> {
   startupRecoveryRun ??= recoverNotes({ storage: window.localStorage, boardExists, getNote, applyRecoveredNote })
     .then((result) => {
       if (result.applied.length) recoveryNotices.announceRecovered(result.applied.length)
-      recoveryNotices.refreshConflicts(result.conflicts > 0)
+      if (result.failed) recoveryNotices.announceRestoreFailed()
+      recoveryNotices.refreshConflicts(result.conflicts > 0 || result.failed > 0)
     })
     .catch(() => { recoveryNotices.refreshConflicts(true) })
   return startupRecoveryRun

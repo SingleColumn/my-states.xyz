@@ -9,6 +9,7 @@ import type {
   Note,
   Panel,
   PanelType,
+  RecoveredFrom,
 } from './types'
 import { createId } from './utils'
 import { createRevision } from './noteRevision'
@@ -550,7 +551,7 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
   if (shareId) await tx.objectStore('shareImports').add({ shareId, boardId: board.id })
   await tx.objectStore('boards').put(record)
 
-  for (const note of content.notes) {
+  for (const { recoveredFrom: _local, ...note } of content.notes as Note[]) {
     await tx.objectStore('notes').put({
       ...note,
       id: noteIdMap.get(note.id) ?? createId('note'),
@@ -657,8 +658,18 @@ export async function createNoteRecord(note: Note) {
   }
 }
 
+/**
+ * The page and editing lineage a save comes from, and the edit generation it
+ * holds (P2F). Given, an update is refused when the stored note was put back
+ * from a recovery copy of a later generation of this same lineage: the save is
+ * older writing that recovery has already replaced.
+ */
+export interface NoteWriteOrigin { writerId: string; lineageId: string; generation: number }
+
+export type NoteUpdateOutcome = { status: 'written' } | { status: 'superseded'; note: Note }
+
 /** Updates an existing note: the board and the note must exist and belong together. Never creates. */
-export async function updateNoteRecord(note: Note) {
+export async function updateNoteRecord(note: Note, origin?: NoteWriteOrigin): Promise<NoteUpdateOutcome> {
   const db = await dbPromise
   const tx = db.transaction(['boards', 'notes'], 'readwrite')
   const done = tx.done
@@ -668,8 +679,16 @@ export async function updateNoteRecord(note: Note) {
     const existing = await tx.objectStore('notes').get(note.id)
     if (!existing) throw new NoteWriteRejected('note-missing', NOTE_GONE_MESSAGE)
     if (existing.boardId !== note.boardId) throw new NoteWriteRejected('wrong-board', 'This note belongs to a different board.')
-    await tx.objectStore('notes').put(note)
+    const recovered = existing.recoveredFrom
+    if (origin && recovered && recovered.writerId === origin.writerId && recovered.lineageId === origin.lineageId && recovered.generation >= origin.generation) {
+      await done
+      return { status: 'superseded', note: existing }
+    }
+    // An ordinary save is newer writing of its own: the recovery stamp goes.
+    const { recoveredFrom: _cleared, ...written } = note
+    await tx.objectStore('notes').put(written)
     await done
+    return { status: 'written' }
   } catch (error) {
     try { tx.abort() } catch { /* already finished */ }
     throw error
@@ -685,12 +704,13 @@ export type RecoveredNoteOutcome =
 
 /**
  * Writes recovered content only if the committed note is still a version the
- * recovered writing was made from (`acceptableRevisions`, compared as
- * `committedIdentity`). Check and write are one transaction: a save from
- * another tab cannot land in between. A note or board that no longer exists
- * is never recreated.
+ * recovered writing was made from (`accepts`, decided by the caller from the
+ * copy's lineage). Check and write are one transaction: a save from another
+ * tab cannot land in between. A note or board that no longer exists is never
+ * recreated. The written version records where it came from (`recoveredFrom`),
+ * so an older save from the same editing cannot replace it afterwards.
  */
-export async function applyRecoveredNote(recovered: { noteId: string; boardId: string; content: string; title: string; acceptableRevisions: readonly string[]; identityOf: (note: Note) => string; revision: string }): Promise<RecoveredNoteOutcome> {
+export async function applyRecoveredNote(recovered: { noteId: string; boardId: string; content: string; title: string; revision: string; recoveredFrom: RecoveredFrom; accepts: (committed: Note) => boolean }): Promise<RecoveredNoteOutcome> {
   const db = await dbPromise
   const tx = db.transaction(['boards', 'notes'], 'readwrite')
   const done = tx.done
@@ -701,11 +721,11 @@ export async function applyRecoveredNote(recovered: { noteId: string; boardId: s
     if (!existing || existing.boardId !== recovered.boardId) { await done; return { status: 'note-missing' } }
     // Already holds exactly this writing (a recovery applied before cleanup was interrupted, or saved normally).
     if (existing.content === recovered.content) { await done; return { status: 'unchanged', note: existing } }
-    if (!recovered.acceptableRevisions.includes(recovered.identityOf(existing))) { await done; return { status: 'conflict', note: existing } }
+    if (!recovered.accepts(existing)) { await done; return { status: 'conflict', note: existing } }
     // Written as Markdown, with no stored document: the editor reads the
     // Markdown, which carries everything the editor can hold (P2 report, G).
     const { document: _replaced, ...rest } = existing
-    const note: Note = { ...rest, content: recovered.content, title: recovered.title, updatedAt: Date.now(), revision: recovered.revision }
+    const note: Note = { ...rest, content: recovered.content, title: recovered.title, updatedAt: Date.now(), revision: recovered.revision, recoveredFrom: recovered.recoveredFrom }
     await tx.objectStore('notes').put(note)
     await done
     return { status: 'applied', note }

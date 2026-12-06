@@ -13,10 +13,12 @@ export interface RecoveryNoticeState {
   unresolved: number
   /** A new conflict was found this visit: worth saying once. */
   newConflict: boolean
+  /** Recovered writing could not be put back because storage refused it (P2F): kept, and worth saying. */
+  restoreFailed: boolean
   warning: string | null
 }
 
-let state: RecoveryNoticeState = { recovered: 0, unresolved: 0, newConflict: false, warning: null }
+let state: RecoveryNoticeState = { recovered: 0, unresolved: 0, newConflict: false, restoreFailed: false, warning: null }
 const listeners = new Set<() => void>()
 const publish = (next: Partial<RecoveryNoticeState>) => {
   state = { ...state, ...next }
@@ -30,6 +32,7 @@ export const recoveryNotices = {
     return () => { listeners.delete(listener) }
   },
   announceRecovered(count: number) { publish({ recovered: state.recovered + count }) },
+  announceRestoreFailed() { publish({ restoreFailed: true }) },
   /** Counts the kept copies again; `found` says a conflict was found just now. */
   refreshConflicts(found = false) {
     const unresolved = unresolvedRecoveryCopies().length
@@ -37,6 +40,6 @@ export const recoveryNotices = {
   },
   warn(message: string) { publish({ warning: message }) },
   dismissRecovered() { publish({ recovered: 0 }) },
-  dismissConflictNotice() { publish({ newConflict: false }) },
+  dismissConflictNotice() { publish({ newConflict: false, restoreFailed: false }) },
   dismissWarning() { publish({ warning: null }) },
 }

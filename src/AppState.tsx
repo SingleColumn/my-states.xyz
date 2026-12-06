@@ -31,7 +31,8 @@ import { getSlideshowPanelRuntimeState, useSlideshowState, type SlideshowState }
 import { useSpotifyState, type SpotifyState } from './spotifyState'
 
 import { shareAsComposed } from './shareActivation'
-import { removeRecoveryCopiesFor } from './noteRecovery'
+import { recoveryCopiesFor, removeRecoveryCopy, WRITER_ID } from './noteRecovery'
+import { recoveryNotices } from './noteRecoveryNotices'
 
 /** Said to the person receiving a board when part of how it was presented could not be carried over. */
 const PARTIAL_SHARED_PRESENTATION_NOTICE = 'Some of the way this board was shown could not be carried over, so a panel may need "Restore panel to default size". Everything on the board is here.'
@@ -53,7 +54,12 @@ interface BoardsState {
   rename(name: string): Promise<void>
   /** Pins a theme to the active board; null returns it to the global theme. */
   setTheme(themeId: string | null): Promise<void>
-  remove(boardId: string): Promise<void>
+  /**
+   * `discarding` is the recovery captures the person was told this deletion
+   * discards (P2F); only those, and this page's own, are removed. Without it,
+   * the captures there are when the deletion starts.
+   */
+  remove(boardId: string, discarding?: readonly string[]): Promise<void>
   /** A copy of the active board, named "<name> (copy)" or the next free number, opened once made. Never asks: the name is chosen to already be free. */
   /** Resolves to a notice when a panel could not be given back its ordinary size in the copy, or null. */
   duplicate(): Promise<string | null>
@@ -157,12 +163,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }),
       rename: (name) => boardCore.operation.run(() => boardCore.rename(name)),
       setTheme: (themeId) => boardCore.operation.run(() => boardCore.setTheme(themeId)),
-      remove: (boardId) => boardCore.operation.run(async () => {
+      remove: (boardId, discarding) => boardCore.operation.run(async () => {
+        // The deletion's boundary (P2F): the captures known now, or those the person was told about.
+        const covered = discarding ?? recoveryCopiesFor({ boardId }).map((copy) => copy.key)
         await notes.flush()
         await boardCore.flush()
         await boardCore.remove(boardId)
-        // A deliberate deletion: no copy of writing on this board, from any tab, is recovered afterwards.
-        removeRecoveryCopiesFor({ boardId })
+        // A deliberate deletion discards the recovered writing it covered, and
+        // this page's own captures for the board. A capture another tab makes
+        // afterwards is kept, retrievable, and never recreates anything.
+        for (const key of covered) removeRecoveryCopy(key)
+        for (const copy of recoveryCopiesFor({ boardId })) if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+        recoveryNotices.refreshConflicts()
       }),
       duplicate: () => boardCore.operation.run(async () => {
         assertBoardsCanChange()

@@ -1394,7 +1394,13 @@ function AppContent() {
   // One board is one page, so tldraw's "Move to page" has nowhere to move a
   // panel to. Declaring the limit hides that submenu instead of leaving a
   // dead end in the menu.
-  const editorOptions = useMemo(() => ({ maxPages: 1 }), [])
+  // createTextOnCanvasDoubleClick: tldraw makes an empty text shape, already
+  // being edited, when the canvas is double-clicked -- including a double-click
+  // (or two quick clicks) on a panel's title, which tldraw reads as the canvas.
+  // That hidden editor then took the keyboard: Delete no longer reached the
+  // selected panel, and typing left stray text on a canvas meant to hold only
+  // panels (see uiOverrides below; P2F).
+  const editorOptions = useMemo(() => ({ maxPages: 1, createTextOnCanvasDoubleClick: false }), [])
 
   const uiOverrides = useMemo<TLUiOverrides>(() => ({
     // Hiding the Toolbar component (below) only hides its buttons: tldraw's

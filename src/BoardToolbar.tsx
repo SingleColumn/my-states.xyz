@@ -8,6 +8,7 @@ import { RecoveredWriting } from './RecoveredWriting'
 import { importNameSuggestion } from './utils'
 import { getPanelDefinition } from './panelRegistry'
 import type { PanelType } from './types'
+import { deletionDiscards } from './noteRecovery'
 
 interface BoardToolbarProps {
   onBusyChange(busy: boolean): void
@@ -179,8 +180,14 @@ export function BoardToolbar({ onBusyChange, isCanvasReady, editorMode, canUseSe
   function deleteBoard() {
     const current = boards.activeBoard
     if (!current) return
-    if (window.confirm(`Delete "${current.name}"? This permanently removes this app's local copies of its images and notes. Original files and exported archives are unaffected.`)) {
-      void run(() => boards.remove(current.id))
+    // Recovered writing the deletion would discard is said first (P2F), and
+    // only the copies said here are discarded.
+    const discards = deletionDiscards({ boardId: current.id })
+    const recovered = discards.unrestored
+      ? '\n\nThis board contains recovered writing that has not been restored. Deleting the board will also discard those copies. To read or keep them first, cancel and choose Recovered writing at the top of the page.'
+      : ''
+    if (window.confirm(`Delete "${current.name}"? This permanently removes this app's local copies of its images and notes. Original files and exported archives are unaffected.${recovered}`)) {
+      void run(() => boards.remove(current.id, discards.keys))
     }
   }
 
