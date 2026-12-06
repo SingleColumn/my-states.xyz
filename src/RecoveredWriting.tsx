@@ -17,7 +17,7 @@ const REASONS: Record<RecoveryConflictReason, string> = {
   'deleted-note': 'The note has been deleted, so this writing was not put back.',
   'deleted-board': 'The board has been deleted, so this writing was not put back.',
   unreadable: 'This copy could not be read, so it was not put back.',
-  'restore-failed': 'This writing could not be put back into its note yet, because the browser could not save it. The saved note was not changed. Try again reloads the page and puts it back if it is still safe to.',
+  'restore-failed': 'This writing could not be put back into its note yet, because the browser could not save it. The saved note was not changed. Try again saves your current work, reloads the page and puts it back if it is still safe to.',
 }
 
 const fileName = (title: string, readable: boolean) => `${(title.trim() || 'Recovered writing').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)}${readable ? '.md' : '.txt'}`
@@ -87,7 +87,39 @@ function RecoveredWritingDialog({ onClose }: { onClose(): void }) {
   const [copies, setCopies] = useState<StoredRecovery[]>(() => unresolvedRecoveryCopies())
   const [copied, setCopied] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
   const refresh = () => { setCopies(unresolvedRecoveryCopies()); recoveryNotices.refreshConflicts() }
+
+  /**
+   * Try again reloads the page, so that recovery runs again before any note
+   * is open (P2F). A reload the app starts itself can first save what the
+   * person has now (P3A): every note's writing and the board, through the
+   * ordinary awaited flush. The page reloads only once that has committed and,
+   * checked again just before reloading, nothing newer is waiting (an edit
+   * made while the flush ran is flushed too, a bounded number of times). If
+   * saving fails, the page stays as it is: the writing, the board and the
+   * recovered copy are all still here.
+   */
+  async function tryRestoreAgain() {
+    setPreparing(true)
+    setNotice(null)
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await boards.flush()
+        const status = boards.saveStatus.get()
+        if (status === 'saved') {
+          window.location.reload()
+          return
+        }
+        if (status === 'failed') break
+      }
+      setNotice('Your current work could not be saved first, so the page was not reloaded. Nothing was lost: your writing is still here and the recovered copy is kept. Use Retry save, then Try again.')
+    } catch {
+      setNotice('Your current work could not be saved first, so the page was not reloaded. Nothing was lost: your writing is still here and the recovered copy is kept. Use Retry save, then Try again.')
+    } finally {
+      setPreparing(false)
+    }
+  }
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }
@@ -128,7 +160,7 @@ function RecoveredWritingDialog({ onClose }: { onClose(): void }) {
                 }}>{copied === copy.key ? 'Copied' : 'Copy text'}</button>
                 <button type="button" className="app-chrome-control" onClick={() => download(text, fileName(title, Boolean(record)))}>Download</button>
                 {reason === 'restore-failed' ? (
-                  <button type="button" className="app-chrome-control" onClick={() => window.location.reload()}>Try again</button>
+                  <button type="button" className="app-chrome-control" disabled={preparing} onClick={() => { void tryRestoreAgain() }}>{preparing ? 'Saving your work…' : 'Try again'}</button>
                 ) : null}
                 <button type="button" className="app-chrome-control" onClick={() => {
                   if (!window.confirm(`Discard the recovered writing for "${title}"? This copy cannot be brought back.`)) return

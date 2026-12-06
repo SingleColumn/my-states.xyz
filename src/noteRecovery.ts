@@ -181,36 +181,24 @@ export function writeRecoveryCopy(record: NoteRecoveryRecord, storage: Storage =
 }
 
 /**
- * Replaces this page's own previous capture of a note with a new one (P2F).
+ * Replaces this page's own previous capture of a note with a new one.
  *
- * The new capture is written first, under its own key, and only then is the
- * previous one removed. If the browser refuses the new one -- near the
- * storage quota, holding both a large note's old and new capture may not fit
- * -- the previous capture is set aside for one more attempt and put back, as
- * it was, if that fails too. So a refused replacement always leaves the
- * earlier capture in place, and a note too large to hold twice can still be
- * replaced. Only this page ever writes its own capture, so nothing else can
- * change it in between; another page may only remove it, and then nothing is
- * put back.
+ * The new capture is written first, under its own key, and only once it is
+ * stored is the previous one removed. If the browser refuses the new one, the
+ * previous capture is left exactly as it was: an existing capture is never put
+ * at risk to try storing a newer one (P3A; P2F briefly removed it to make
+ * room, which another page taking that space, or the page ending at that
+ * moment, could turn into losing both). Near the storage quota a very large
+ * note may therefore keep only an earlier capture; the caller reports that
+ * the latest writing could not be copied. If removing the previous capture
+ * fails after the new one is stored, both remain, and the next start-up
+ * removes the earlier as superseded within its lineage.
  */
 export function replaceRecoveryCopy(record: NoteRecoveryRecord, previousKey: string | null, storage: Storage = window.localStorage): string | null {
   const key = writeRecoveryCopy(record, storage)
-  if (key !== null) {
-    if (previousKey) removeRecoveryCopy(previousKey, storage)
-    return key
-  }
-  if (!previousKey) return null
-  let previous: string | null
-  try { previous = storage.getItem(previousKey) } catch { return null }
-  if (previous === null) return null
-  try { storage.removeItem(previousKey) } catch { return null }
-  const retried = writeRecoveryCopy(record, storage)
-  if (retried !== null) {
-    try { storage.removeItem(stateKeyOf(previousKey)) } catch { /* its state goes with it, or is cleared later */ }
-    return retried
-  }
-  try { storage.setItem(previousKey, previous) } catch { /* the space it held was just freed */ }
-  return null
+  if (key === null) return null
+  if (previousKey) removeRecoveryCopy(previousKey, storage)
+  return key
 }
 
 /**

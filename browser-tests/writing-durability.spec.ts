@@ -437,13 +437,16 @@ test('K: with localStorage full, typing and saving still work; leaving while the
   await typeAndSettle(s.page, 'P2-K-BASE')
   // Fill this origin's localStorage.
   await s.reader.evaluate(() => { let n = 4_000_000; let i = 0; while (n >= 1) { try { localStorage.setItem(`filler-${i++}`, 'x'.repeat(n)) } catch { n = Math.floor(n / 2) } } })
-  // The save fails once, so the writing is still unsaved when the page is hidden however slow typing is; its retry then saves it.
-  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1 } })
+  // Saves fail until the warning has shown, so the writing is still unsaved when the page is hidden however
+  // slow automated typing is (WebKit); then saving works again, and the next edit saves everything.
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1000 } })
   await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.type(' P2-K-TYPED')
   // Hidden but still here: the copy cannot be written, and the person is warned.
   await s.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
   await expect(s.page.getByText(/could not be copied for recovery/)).toBeVisible()
   await s.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }) })
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 0 } })
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.insertText('.')
   await expect.poll(async () => has(await storedNotes(s.reader), 'P2-K-TYPED'), { timeout: 3000 }).toBe(true)
   expect(await recoveryCopies(s.reader)).toEqual([])
   await s.reader.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('filler-')) localStorage.removeItem(key) })
@@ -640,5 +643,163 @@ test('P2F D: the Recovered writing dialog discards only the copy it showed; one 
   await dialog.getByRole('button', { name: 'Discard' }).click()
   await expect(dialog.getByText(/nothing was discarded/)).toBeVisible()
   expect((await recoveryCopies(s.reader)).map((copy) => copy.record.markdown)).toEqual(['P2F-D-NEWER-NEVER-SHOWN'])
+  await s.context.close()
+})
+
+// ---------------------------------------------------------------- P3A
+
+test('P3A quota: a newer capture that does not fit is refused, the earlier capture is left exactly as it was, the person is warned, and saving carries on', async ({ browser }) => {
+  const s = await session(browser)
+  await typeAndSettle(s.page, 'P3A-Q-BASE')
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1000 } })
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End')
+  await s.page.keyboard.type(' P3A-Q-ONE')
+  await hideSynthetically(s.page)
+  const [earlier] = await recoveryCopies(s.reader)
+  expect(earlier.record.markdown).toContain('P3A-Q-ONE')
+  const earlierRaw = await s.reader.evaluate((key) => localStorage.getItem(key), earlier.key)
+  // Fill the origin's localStorage, leaving less room than one more capture needs.
+  await s.reader.evaluate(() => { let n = 4_000_000; let i = 0; while (n >= 1) { try { localStorage.setItem(`filler-${i++}`, 'x'.repeat(n)) } catch { n = Math.floor(n / 2) } } })
+  await s.page.keyboard.type(' P3A-Q-TWO')
+  await hideSynthetically(s.page)
+  await expect(s.page.getByText(/could not be copied for recovery/)).toBeVisible()
+  const after = await recoveryCopies(s.reader)
+  expect(after.map((copy) => copy.key)).toEqual([earlier.key])
+  expect(await s.reader.evaluate((key) => localStorage.getItem(key), earlier.key)).toBe(earlierRaw)
+  // Normal saving is unaffected: once storage accepts writes, the latest writing commits and the earlier capture goes.
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 0 } })
+  // The next edit starts saving again (the automatic retries were used up while storage refused).
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.type(' P3A-Q-THREE')
+  await expect.poll(async () => has(await storedNotes(s.reader), 'P3A-Q-THREE'), { timeout: 10000 }).toBe(true)
+  expect(has(await storedNotes(s.reader), 'P3A-Q-TWO')).toBe(true)
+  await expect.poll(async () => (await recoveryCopies(s.reader)).length, { timeout: 5000 }).toBe(0)
+  await s.reader.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('filler-')) localStorage.removeItem(key) })
+  await s.context.close()
+})
+
+/** The Images panel's stored x, read from the committed board document without running the app. */
+const storedPanelX = (reader: Page, panelId: string) => reader.evaluate((panelId) => new Promise<number | null>((resolve) => {
+  const request = indexedDB.open('my-states')
+  request.onsuccess = () => {
+    const all = request.result.transaction(['boards']).objectStore('boards').getAll()
+    all.onsuccess = () => {
+      request.result.close()
+      for (const board of all.result as Array<{ document?: { store?: Record<string, { typeName?: string; x?: number; props?: { panelId?: string } }> } }>) {
+        for (const record of Object.values(board.document?.store ?? {})) if (record.typeName === 'shape' && record.props?.panelId === panelId) return resolve(record.x ?? null)
+      }
+      resolve(null)
+    }
+  }
+}), panelId)
+
+/** A page whose first restore attempt is refused by storage: the copy is kept as restore-failed. */
+async function failedRestoreSession(browser: Browser, tag: string) {
+  const s = await session(browser)
+  await typeAndSettle(s.page, `${tag}-BASE`)
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1000 } })
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End')
+  await s.page.keyboard.type(` ${tag}-RECOVERED`)
+  await s.page.close({ runBeforeUnload: true })
+  await sleep(s.reader, 400)
+  // Storage refuses note writes on a page while sessionStorage says so (set before the first load).
+  await s.context.addInitScript(() => { if (sessionStorage.getItem('refuse-notes') !== 'off') (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'quota', count: 1000 } })
+  const page = await open(s.context)
+  await expect(page.getByText('Your recent writing was kept, but it could not be put back into its note yet.')).toBeVisible()
+  await page.evaluate(() => { (window as unknown as { __marker: number }).__marker = 1 })
+  return { s, page }
+}
+const reloaded = async (page: Page) => (await page.evaluate(() => (window as unknown as { __marker?: number }).__marker ?? null)) === null
+const openRecoveredWriting = async (page: Page) => {
+  await page.getByRole('button', { name: 'Recovered writing', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Recovered writing' })
+}
+
+test('P3A Try again: current writing and a pending Canvas change are committed before the reload; the restore is then decided against the note as it is', async ({ browser }) => {
+  const { s, page } = await failedRestoreSession(browser, 'P3A-R1')
+  // Storage works again; the person writes something new and moves a panel, then Try again at once.
+  await page.evaluate(() => { sessionStorage.setItem('refuse-notes', 'off'); (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'quota', count: 0 } })
+  await editor(page).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' P3A-R1-NOW')
+  const images = await panelOfType(page, 'slideshow')
+  await page.evaluate((id) => window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 777, y: 120 }), images.panelId)
+  const dialog = await openRecoveredWriting(page)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await waitForCanvas(page)
+  expect(await reloaded(page)).toBe(true)
+  // Saved before the reload: the writing, and the panel where it was put.
+  expect(has(await storedNotes(s.reader), 'P3A-R1-NOW')).toBe(true)
+  expect(await storedPanelX(s.reader, images.panelId)).toBe(777)
+  // The note changed since the copy was made (by this person, just now): the copy is kept, not applied.
+  expect(await editorText(page)).toContain('P3A-R1-NOW')
+  expect((await recoveryCopies(s.reader)).map((copy) => copy.record.markdown.includes('P3A-R1-RECOVERED'))).toEqual([true])
+  await s.context.close()
+})
+
+test('P3A Try again: when the current writing cannot be saved, the page is not reloaded and nothing is lost', async ({ browser }) => {
+  const { s, page } = await failedRestoreSession(browser, 'P3A-R2')
+  // Note writes still refused: new writing cannot be saved.
+  await editor(page).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' P3A-R2-UNSAVED')
+  const dialog = await openRecoveredWriting(page)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByText(/could not be saved first, so the page was not reloaded/)).toBeVisible({ timeout: 15000 })
+  expect(await reloaded(page)).toBe(false)
+  await expect(dialog.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  expect(await editorText(page)).toContain('P3A-R2-UNSAVED')
+  expect((await recoveryCopies(s.reader)).some((copy) => copy.record.markdown.includes('P3A-R2-RECOVERED'))).toBe(true)
+  await s.context.close()
+})
+
+test('P3A Try again: an edit made while the preparation is saving is saved too before the reload', async ({ browser }) => {
+  const { s, page } = await failedRestoreSession(browser, 'P3A-R3')
+  await page.evaluate(() => {
+    sessionStorage.setItem('refuse-notes', 'off')
+    const w = window as unknown as { __noteFault: unknown; __holdNotes: boolean }
+    w.__noteFault = { mode: 'quota', count: 0 }
+    // While __holdNotes is set, a note write keeps its transaction open (reads chained one after another)
+    // until the test releases it: the preparation is then provably still saving when the edit is made.
+    w.__holdNotes = true
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key)
+      if (this.name === 'notes' && w.__holdNotes) {
+        const store = this
+        const giveUp = performance.now() + 20000
+        const next = () => { if (w.__holdNotes && performance.now() < giveUp) store.get('hold').onsuccess = next }
+        next()
+      }
+      return request
+    }
+  })
+  const notes = await panelOfType(page, 'notes')
+  const dialog = await openRecoveredWriting(page)
+  // What the save label said at the moment the page was left: the reload must come only once everything is saved.
+  await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('status-at-reload', document.querySelector('.board-save-status')?.textContent ?? '')))
+  await page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'note.setContent', panelId: id, content: 'P3A-R3-BASE P3A-R3-FIRST' }) }, notes.panelId)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByRole('button', { name: 'Saving your work…' })).toBeVisible()
+  // While the preparation's write is held: more writing in the note (the dialog covers the editor, so
+  // through the command surface), and in the same moment the held write is released. The new writing
+  // is still waiting for its 250 ms save when the flush finishes: only the re-check before reloading
+  // can catch it.
+  await page.evaluate((id) => {
+    void window.myStates!.dispatch({ kind: 'note.setContent', panelId: id, content: 'P3A-R3-BASE P3A-R3-FIRST P3A-R3-DURING' })
+    ;(window as unknown as { __holdNotes: boolean }).__holdNotes = false
+  }, notes.panelId)
+  await expect.poll(async () => reloaded(page).catch(() => false), { timeout: 20000 }).toBe(true)
+  await waitForCanvas(page)
+  // Committed before the reload, by the preparation: the label said Saved as the page was left.
+  expect(await page.evaluate(() => sessionStorage.getItem('status-at-reload'))).toContain('Saved')
+  expect(has(await storedNotes(s.reader), 'P3A-R3-DURING')).toBe(true)
+  await s.context.close()
+})
+
+test('P3A Try again: when the restore is refused again, the copy stays retrievable', async ({ browser }) => {
+  const { s, page } = await failedRestoreSession(browser, 'P3A-R4')
+  // Nothing unsaved now; storage still refuses note writes on the next load too.
+  const dialog = await openRecoveredWriting(page)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await waitForCanvas(page)
+  expect(await reloaded(page)).toBe(true)
+  await expect(page.getByText('Your recent writing was kept, but it could not be put back into its note yet.')).toBeVisible()
+  expect((await recoveryCopies(s.reader)).some((copy) => copy.record.markdown.includes('P3A-R4-RECOVERED'))).toBe(true)
   await s.context.close()
 })

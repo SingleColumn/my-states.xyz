@@ -26,7 +26,9 @@ class MemoryStorage implements Storage {
   clear() { this.#values.clear() }
   getItem(key: string) { return this.#values.get(key) ?? null }
   key(index: number) { return [...this.#values.keys()][index] ?? null }
-  removeItem(key: string) { this.#values.delete(key) }
+  failRemoves = false
+  removals = 0
+  removeItem(key: string) { if (this.failRemoves) throw new DOMException('refused', 'UnknownError'); this.removals++; this.#values.delete(key) }
   setItem(key: string, value: string) {
     const others = [...this.#values].filter(([k]) => k !== key).reduce((total, [, v]) => total + v.length, 0)
     if (this.failWrites || others + String(value).length > this.limit) throw new DOMException('full', 'QuotaExceededError')
@@ -470,41 +472,55 @@ describe('P2F: a restore that storage refuses', () => {
   })
 })
 
-describe('P2F: replacing a capture near the storage quota', () => {
+describe('P3A: replacing a capture never puts the earlier one at risk', () => {
   const note: Note = { id: 'n-big', boardId: 'b', title: 'T', content: 'C', createdAt: 1, updatedAt: 1, revision: 'r' }
   const big = (fill: string, generation: number) => copyOf(note, fill.repeat(3000), { writerId: 'w', generation })
 
-  it('writes the new capture, then removes the previous one', () => {
-    const previous = put(big('a', 1))
-    const key = replaceRecoveryCopy(big('b', 2), previous, local)!
-    expect(local.getItem(previous)).toBeNull()
-    expect(JSON.parse(local.getItem(key)!).markdown[0]).toBe('b')
+  it('writes the new capture, then removes the previous one; repeated replacement leaves exactly one', () => {
+    let previous = put(big('a', 1))
+    for (let generation = 2; generation <= 5; generation++) {
+      const key = replaceRecoveryCopy(big(String(generation), generation), previous, local)!
+      expect(local.getItem(previous)).toBeNull()
+      previous = key
+    }
+    expect(listRecoveryCopies(local).map((copy) => copy.record!.generation)).toEqual([5])
   })
 
-  it('when both do not fit, the previous one is set aside for the new one', () => {
-    local.limit = 5000
+  it('when both do not fit, the new one is refused and the previous one is left exactly as it was, untouched', () => {
     const previous = put(big('a', 1))
-    const key = replaceRecoveryCopy(big('b', 2), previous, local)
-    expect(key).not.toBeNull()
-    expect(local.getItem(previous)).toBeNull()
-    expect(JSON.parse(local.getItem(key!)!).generation).toBe(2)
+    const other = put(copyOf({ ...note, id: 'n-other' }, 'OTHER UNRESOLVED', { writerId: 'w-other' }))
+    const before = local.getItem(previous)
+    local.limit = (before!.length + local.getItem(other)!.length) + 1000
+    const removalsBefore = local.removals
+    expect(replaceRecoveryCopy(big('b', 2), previous, local)).toBeNull()
+    // Nothing was removed at all: not the previous capture, not an unrelated one.
+    expect(local.removals).toBe(removalsBefore)
+    expect(local.getItem(previous)).toBe(before)
+    expect(local.getItem(other)).not.toBeNull()
+    expect(listRecoveryCopies(local)).toHaveLength(2)
   })
 
-  it('when the new one does not fit even alone, the previous one is put back exactly as it was', () => {
+  it('a refused write after another page took space also leaves the previous capture', () => {
     const previous = put(big('a', 1))
     const before = local.getItem(previous)
-    local.limit = 3500
-    expect(replaceRecoveryCopy(copyOf(note, 'b'.repeat(4000), { writerId: 'w', generation: 2 }), previous, local)).toBeNull()
+    local.setItem('mic:other-page-data', 'x'.repeat(2000))
+    local.limit = before!.length + 2000 + 100
+    expect(replaceRecoveryCopy(big('b', 2), previous, local)).toBeNull()
     expect(local.getItem(previous)).toBe(before)
-    expect(listRecoveryCopies(local)).toHaveLength(1)
   })
 
-  it('a previous capture another page already removed is not put back', () => {
-    const previous = put(big('a', 1))
-    removeRecoveryCopy(previous, local)
-    local.failWrites = true
-    expect(replaceRecoveryCopy(big('b', 2), previous, local)).toBeNull()
-    expect(local.length).toBe(0)
+  it('if removing the previous capture fails after the new one is stored, both remain, and start-up keeps only the later', async () => {
+    const { note: stored } = await freshNote('COMMITTED')
+    const previous = put(copyOf(stored, 'EARLIER', { generation: 3 }))
+    local.failRemoves = true
+    const key = replaceRecoveryCopy(copyOf(stored, 'LATER', { generation: 4 }), previous, local)!
+    local.failRemoves = false
+    expect(local.getItem(previous)).not.toBeNull()
+    expect(local.getItem(key)).not.toBeNull()
+    const result = await recoverNotes(deps(), 'writer-now')
+    expect(result.applied).toEqual([stored.id])
+    expect((await storage.getNote(stored.id))!.content).toBe('LATER')
+    expect(listRecoveryCopies(local)).toHaveLength(0)
   })
 })
 
@@ -554,5 +570,66 @@ describe('P2F: deliberate deletion and retention', () => {
   it('a state is never recorded for a capture that is no longer there', () => {
     markRecoveryState(recoveryKey({ noteId: 'n', writerId: 'w', captureId: 'c' }), 'changed', local)
     expect(local.length).toBe(0)
+  })
+})
+
+describe('P3A: what the recovery stamp (recoveredFrom) does and does not guarantee', () => {
+  // Real fake-indexeddb transactions, storage level. Writer A's lineage L1 was recovered at generation 7.
+  const stamp = { writerId: 'writer-A', lineageId: 'L1', generation: 7 }
+  async function recovered() {
+    const { note } = await freshNote('A')
+    expect(await storage.applyRecoveredNote({ noteId: note.id, boardId: note.boardId, content: 'GEN-7', title: 'GEN-7', revision: createRevision(), recoveredFrom: stamp, accepts: () => true })).toMatchObject({ status: 'applied' })
+    return note
+  }
+  const save = (note: Note, content: string, origin?: { writerId: string; lineageId: string; generation: number }) =>
+    storage.updateNoteRecord({ ...note, content, revision: createRevision() }, origin)
+
+  it('Sequence A: an older (or equal) save of the recovered lineage is refused while the stamp is there', async () => {
+    const note = await recovered()
+    expect(await save(note, 'GEN-5', { ...stamp, generation: 5 })).toMatchObject({ status: 'superseded' })
+    expect(await save(note, 'GEN-7 AGAIN', { ...stamp, generation: 7 })).toMatchObject({ status: 'superseded' })
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-7')
+  })
+
+  it('Sequence B: a newer save of the recovered lineage is written, and clears the stamp', async () => {
+    const note = await recovered()
+    expect(await save(note, 'GEN-8', { ...stamp, generation: 8 })).toEqual({ status: 'written' })
+    const after = (await storage.getNote(note.id))!
+    expect(after.content).toBe('GEN-8')
+    expect(after.recoveredFrom).toBeUndefined()
+  })
+
+  it('Sequence C: a competing writer\'s ordinary save clears the stamp; an older save of the recovered lineage is then written (last writer wins)', async () => {
+    const note = await recovered()
+    expect(await save(note, 'WRITER-B', { writerId: 'writer-B', lineageId: 'LB', generation: 1 })).toEqual({ status: 'written' })
+    expect((await storage.getNote(note.id))!.recoveredFrom).toBeUndefined()
+    // Storage level only: in the app this older save could not still be queued (see the P2F final corrections report).
+    expect(await save(note, 'GEN-5', { ...stamp, generation: 5 })).toEqual({ status: 'written' })
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-5')
+  })
+
+  it('Sequence D: after the same lineage\'s newer save cleared the stamp, an older save of that lineage is written at the storage level', async () => {
+    const note = await recovered()
+    await save(note, 'GEN-8', { ...stamp, generation: 8 })
+    expect(await save(note, 'GEN-5', { ...stamp, generation: 5 })).toEqual({ status: 'written' })
+    expect((await storage.getNote(note.id))!.content).toBe('GEN-5')
+  })
+
+  it('Sequence E: a reopened note is a new lineage; its saves are never compared with the recovered lineage\'s generations', async () => {
+    const note = await recovered()
+    // Reopened: lineage L2 starts again at generation 1, lower than 7, and is written.
+    expect(await save(note, 'REOPENED GEN-1', { writerId: 'writer-A', lineageId: 'L2', generation: 1 })).toEqual({ status: 'written' })
+    expect((await storage.getNote(note.id))!.content).toBe('REOPENED GEN-1')
+    // A save without an origin (renaming an old-format note, say) is ordinary too, and clears any stamp.
+    const other = await recovered()
+    expect(await storage.updateNoteRecord({ ...other, content: 'NO ORIGIN', revision: createRevision() })).toEqual({ status: 'written' })
+    expect((await storage.getNote(other.id))!.recoveredFrom).toBeUndefined()
+  })
+
+  it('a later recovery of the same lineage replaces the stamp with its own generation', async () => {
+    const note = await recovered()
+    expect(await storage.applyRecoveredNote({ noteId: note.id, boardId: note.boardId, content: 'GEN-9', title: 'GEN-9', revision: createRevision(), recoveredFrom: { ...stamp, generation: 9 }, accepts: () => true })).toMatchObject({ status: 'applied' })
+    expect((await storage.getNote(note.id))!.recoveredFrom).toEqual({ ...stamp, generation: 9 })
+    expect(await save(note, 'GEN-8', { ...stamp, generation: 8 })).toMatchObject({ status: 'superseded' })
   })
 })
