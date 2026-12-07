@@ -51,9 +51,12 @@ export function diffChangesPresentation(diff: RecordsDiff<TLRecord>): boolean {
  * A change rolled back by a failed transaction may still leave the flag
  * set; that costs one extra save, never a missed one.
  */
-export function createUnsavedCanvasTracker(store: TLStore) {
+export function createUnsavedCanvasTracker(store: TLStore, onChange?: (unsaved: boolean) => void) {
   let unsaved = false
-  const markUnsaved = () => { unsaved = true }
+  // P3B: reported at once, from inside the store transaction, so the save
+  // schedule and the save status start when the change actually happens (the
+  // store listener only hears of it an animation frame later).
+  const markUnsaved = () => { unsaved = true; onChange?.(true) }
   const unregister = (Object.keys(store.schema.types) as TLRecord['typeName'][])
     .filter((typeName) => isBoardRecordType(store, typeName))
     .flatMap((typeName) => [
@@ -63,11 +66,11 @@ export function createUnsavedCanvasTracker(store: TLStore) {
     ])
   // The presentation facts are saved with the board (Step 5).
   unregister.push(store.sideEffects.registerAfterChangeHandler('instance_page_state', (previous, next) => {
-    if (presentationFactsChanged(previous, next)) unsaved = true
+    if (presentationFactsChanged(previous, next)) markUnsaved()
   }))
   return {
     hasUnsavedChanges: () => unsaved,
-    markSaved: () => { unsaved = false },
+    markSaved: () => { unsaved = false; onChange?.(false) },
     dispose: () => unregister.forEach((dispose) => dispose()),
   }
 }

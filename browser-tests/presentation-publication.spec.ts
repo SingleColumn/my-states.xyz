@@ -375,6 +375,55 @@ test('when canvas undo cannot be cleared, the canvas stops and writing carries o
   await expect(page.locator('.is-full-screen')).toHaveCount(0)
 })
 
+test('P3B: with board saving stopped, no deadline, hiding or flush writes the unverified canvas, the label says Not saved, and an earlier valid capture that failed is retried alone', async ({ page }) => {
+  const ids = await setUp(page)
+  // A valid change made just before, not yet saved -- and its board write will fail once.
+  await page.evaluate((ids) => window.__presentation!.publish([{ panelId: ids.notes, y: ids.notesY + 23 }], null, 'valid'), ids)
+  await page.evaluate(() => {
+    const w = window as unknown as { __boardPutContents: string[] }
+    w.__boardPutContents = []
+    let fail = 1
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (this.name === 'boards') {
+        w.__boardPutContents.push(JSON.stringify(value))
+        const request = put.call(this, value, key)
+        if (fail-- > 0) this.transaction.abort()
+        return request
+      }
+      return put.call(this, value, key)
+    }
+  })
+  await failNextPresentationWrite(page)
+  const result = await page.evaluate((changes) => {
+    const boardId = window.myStates!.describe().board!.id
+    let calls = 0
+    return window.__presentation!.publish(changes, {}, 'arrange', { currentBoardId: () => (calls++ === 0 ? boardId : null) })
+  }, groupedChange(ids))
+  expect(result).toMatchObject({ status: 'unsafe', reason: 'records-not-restored' })
+  // The earlier valid capture: its first write failed, its automatic retry commits it.
+  await expect.poll(async () => (await readStorage(page, ids.boardId)).panels.find((panel) => panel.panelId === ids.notes)!.y, { timeout: 5000 }).toBe(ids.notesY + 23)
+  const savedAt = (await readStorage(page, ids.boardId)).updatedAt
+  // Every write attempted after the failure carried one and the same capture -- the one taken before
+  // the change (its failed write, then its retry) -- and no capture of the canvas as it stands.
+  const written = await page.evaluate(() => (window as unknown as { __boardPutContents: string[] }).__boardPutContents)
+  expect(written.length).toBe(2)
+  const documents = written.map((record) => JSON.stringify((JSON.parse(record) as { document: unknown; local?: unknown }).document) + JSON.stringify((JSON.parse(record) as { local?: unknown }).local))
+  expect(new Set(documents).size).toBe(1)
+  // Deadlines come due, the page is hidden (the flush), more time passes: nothing more is written.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete (document as unknown as { visibilityState?: unknown }).visibilityState
+  })
+  await page.waitForTimeout(2500)
+  expect((await readStorage(page, ids.boardId)).updatedAt).toBe(savedAt)
+  expect(await page.evaluate(() => (window as unknown as { __boardPutContents: string[] }).__boardPutContents.length)).toBe(written.length)
+  // The label does not contradict the notice: the canvas as it stands is not saved.
+  await expect(page.locator('.board-save-status.is-failed')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'changes to it are not being saved' })).toBeVisible()
+})
+
 test('when the rollback cannot be confirmed, board saving stops but earlier work is kept', async ({ page }) => {
   const ids = await setUp(page)
   // A valid change made just before, not yet saved.

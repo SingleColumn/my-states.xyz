@@ -16,7 +16,7 @@ import { getPanelDefinition } from './panelRegistry'
 import { getPanelShape, isPanelShape, listPanels, listPanelShapes } from './panelStore'
 import { PanelCommandsProvider } from './PanelHeader'
 import { isTextInputTarget } from './panelSurface'
-import { debounce } from './utils'
+import { createCanvasSaveScheduler } from './canvasSaveSchedule'
 import { prepareCanvasRestore, withRestoreWriteAccess } from './canvasRestore'
 import { createUnsavedCanvasTracker, diffChangesBoard, diffChangesPresentation, registerHiddenCanvasPersistence, saveActivity } from './canvasPersistence'
 import { captureLocalPresentationRecovery, validateRecoveryForPanels, type LocalPresentationRecovery, type PanelProvenance } from './presentationRecovery'
@@ -149,7 +149,10 @@ function AppContent() {
   const chromeRectRef = useRef<AppChromeRect | null>(null)
   const restoringCanvasRef = useRef(false)
   const canvasBoardIdRef = useRef<string | null>(null)
-  const persistCanvasRef = useRef<ReturnType<typeof debounce> | null>(null)
+  // Requests a Canvas save soon even with nothing changed (a migration, a
+  // continued newer-version board); and the scheduler, so a board load can
+  // drop a deadline that belonged to the board before it (P3B).
+  const persistCanvasRef = useRef<{ request(): void; cancel(): void } | null>(null)
   const boardsRef = useRef(boards)
   const panelsRef = useRef(panels)
   const appStateRef = useRef(appState)
@@ -351,6 +354,9 @@ function AppContent() {
     // board is loaded (and after the preflight above, so a refused switch
     // leaves the outgoing board held as it was).
     setCompatibilityHold(editor, null)
+    // Nothing scheduled for the outgoing board may run against this one (its
+    // changes were flushed before the switch, boardState.ts loadBoard).
+    persistCanvasRef.current?.cancel()
     restoringCanvasRef.current = true
     try {
       withRestoreWriteAccess(editor, () => editor.run(() => {
@@ -416,7 +422,7 @@ function AppContent() {
     // it is migrated without waiting for an edit. The old memory goes only
     // when that save has committed (saveNow, legacyCleanupRef).
     if (migrate) {
-      if (persistCanvasRef.current) persistCanvasRef.current()
+      if (persistCanvasRef.current) persistCanvasRef.current.request()
       else migrationSaveOnMountRef.current = true
     }
     // The panel is laid out again for this window, which may not be the
@@ -443,42 +449,117 @@ function AppContent() {
     // Whatever changes on the canvas, by the user's hand or the app's, the
     // document snapshot is what the board keeps. Loads are the one exception
     // and are fenced off by the ref.
-    const saveNow = () => {
+    //
+    // P3B: when a save happens is decided by the scheduler (canvasSaveSchedule.ts:
+    // 150 ms after the latest change, at most 1 s after the first one not yet
+    // captured) and by a completed gesture (below), both reported from the
+    // synchronous dirty-state boundary. Every trigger -- deadline, gesture
+    // end, flush, hiding -- comes through saveNow and its checks; none
+    // captures by itself.
+    let forceNextSave = false
+    // The latest capture handed to storage, and the latest one confirmed
+    // committed: the Canvas is "saved" only when nothing is left uncaptured and
+    // the latest capture has committed (an older one committing says nothing
+    // about a newer change).
+    let capturedSeq = 0
+    let committedSeq = 0
+    const canvasStatus = boardsRef.current.saveStatus.source()
+    const refreshCanvasStatus = () => {
+      const safety = getCanvasSafety()
+      // Live changes that may not be saved (a containment stop) are not saved:
+      // the label must not say otherwise beside the notice that says so.
+      if (safety.status === 'unsafe' && safety.persistenceSuspended) canvasStatus.set('failed')
+      // A board held for a newer version is deliberately never written: what is
+      // stored is the board as the newer version left it, intact, and the hold
+      // notice says so. A camera move on it is not "waiting to be saved".
+      else if (getCompatibilityHold() !== null && committedSeq >= capturedSeq) canvasStatus.set('saved')
+      else canvasStatus.set(unsavedCanvas.hasUnsavedChanges() || committedSeq < capturedSeq ? 'pending' : 'saved')
+    }
+    const saveNow = (force = false) => {
       const boardId = canvasBoardIdRef.current
-      if (restoringCanvasRef.current || !boardId) return
+      if (restoringCanvasRef.current || !boardId) { scheduler.settle(); return }
       // After a failed presentation change whose rollback could not be
       // confirmed, the records on the canvas are not trusted, so they are
       // not written over the last good save. See canvasSafety.ts.
-      if (!canSaveCanvas()) return
+      if (!canSaveCanvas()) { scheduler.settle(); return }
+      // Nothing changed since the last capture: nothing to write (a deadline
+      // or gesture end that a prompt capture already covered).
+      if (!force && !forceNextSave && !unsavedCanvas.hasUnsavedChanges()) { scheduler.settle(); return }
+      forceNextSave = false
       saveActivity.writes += 1
       // Document, camera and presentation recovery from this one moment, in
       // one queued write (one record put). "Saved" below means captured and
       // queued; the commit is reported through onCommitted.
       const capture = captureBoardSave(editor)
-      boardsRef.current.updateDocument(boardId, capture.document, capture.camera, capture.localPresentation, () => {
+      scheduler.settle()
+      const seq = ++capturedSeq
+      const settled = () => { committedSeq = Math.max(committedSeq, seq); refreshCanvasStatus() }
+      const queued = boardsRef.current.updateDocument(boardId, capture.document, capture.camera, capture.localPresentation, () => {
         // Committed: the board now carries its own recovery, so the browser's
         // old full-screen memory has no authority left and can go.
         if (capture.localPresentation && legacyCleanupRef.current.delete(boardId)) forgetFullScreen(boardId)
-      })
+        settled()
+      }, settled)
+      // Not queued (the board is no longer the open one): nothing to wait for.
+      if (!queued) committedSeq = Math.max(committedSeq, seq)
       unsavedCanvas.markSaved()
     }
-    const unsavedCanvas = createUnsavedCanvasTracker(editor.store)
+    const scheduler = createCanvasSaveScheduler(() => saveNow())
+    // The select tool states of a gesture in progress (see the gesture trigger below).
+    const GESTURE_STATES = ['select.translating', 'select.resizing', 'select.rotating', 'select.dragging_handle']
+    const unsavedCanvas = createUnsavedCanvasTracker(editor.store, (unsaved) => {
+      // A change made by a gesture in progress waits for the gesture's end, or
+      // the maximum wait; any other change, for the trailing delay.
+      if (unsaved && !restoringCanvasRef.current) scheduler.change(editor.isInAny(...GESTURE_STATES))
+      refreshCanvasStatus()
+    })
     unsavedCanvasRef.current = unsavedCanvas
-    const persist = debounce(saveNow, 300)
+    const removeSafetyStatus = subscribeCanvasSafety(refreshCanvasStatus)
+    const persist = {
+      request: () => { forceNextSave = true; scheduler.change() },
+      cancel: () => scheduler.cancel(),
+    }
     persistCanvasRef.current = persist
     if (migrationSaveOnMountRef.current) {
       migrationSaveOnMountRef.current = false
-      persist()
+      persist.request()
     }
+    // A completed gesture -- a panel moved, resized or rotated by hand -- is
+    // saved at once rather than after the delay: it is the moment a person
+    // has finished, and a page left just after it keeps the result. tldraw
+    // emits each input event after its tools have handled it, so when an
+    // event finds the select tool no longer translating, resizing, rotating
+    // or dragging a handle, the gesture has just completed or been cancelled
+    // (a cancel puts the records back through history, which marks the board
+    // changed like any edit). The save waits for the current task to end, so
+    // the maintenance that follows a change (fits, provenance, queued as
+    // microtasks) has settled into the records first. Only a gesture that
+    // left the board changed is saved: a click, a selection or a hover is
+    // not a change and writes nothing.
+    let inGesture = false
+    let gestureSave: number | undefined
+    const onEditorEvent = () => {
+      if (editor.isInAny(...GESTURE_STATES)) { inGesture = true; return }
+      if (!inGesture) return
+      inGesture = false
+      window.clearTimeout(gestureSave)
+      gestureSave = window.setTimeout(() => {
+        gestureSave = undefined
+        if (editorRef.current === editor && unsavedCanvas.hasUnsavedChanges()) saveNow()
+      }, 0)
+    }
+    editor.on('event', onEditorEvent)
+    // Escape cancels a gesture inside tldraw's own key handling, which emits no
+    // event of its own: the check runs again once a key press has been handled,
+    // so a cancelled gesture is saved then, not when the key is released.
+    const afterKeyDown = () => { window.setTimeout(onEditorEvent, 0) }
+    window.addEventListener('keydown', afterKeyDown, true)
     // A flush takes a fresh snapshot rather than only firing a pending save:
     // tldraw delivers store changes on the next animation frame, and a hidden
     // tab has no frames, so a change made just before the tab was hidden may
     // not have reached the listener below at all. The same is true when the
     // tab goes hidden or is closed, so both save directly too.
-    const unregisterCanvasFlush = boards.registerCanvasFlush(() => {
-      persist.cancel()
-      saveNow()
-    })
+    const unregisterCanvasFlush = boards.registerCanvasFlush(() => saveNow())
     // A board shared as composed (Step 6B) carries the part of the Canvas the
     // sender could see: the usable area below the toolbar, the same area
     // fitBoundsInUsableViewport fits panels into, in Canvas units. tldraw
@@ -547,12 +628,13 @@ function AppContent() {
       // them alone (search put away with no geometry change, its undo) is
       // a change to save, like a change to the document.
       if (!diffChangesBoard(editor.store, changes) && !diffChangesPresentation(changes)) return
+      // Counted only (the Developer panel report): saving is scheduled from the
+      // change itself, a frame earlier (P3B, the tracker above).
       saveActivity.boardUpdates += 1
-      persist()
     }, { source: 'all', scope: 'all' })
     const removeHiddenPersistence = registerHiddenCanvasPersistence(editor.store,
       () => document.visibilityState === 'hidden' && !restoringCanvasRef.current,
-      () => { persist.cancel(); saveNow() },
+      () => saveNow(),
     )
 
     // A copy of a panel shape arrives with the original's panelId (tldraw's
@@ -617,7 +699,7 @@ function AppContent() {
         // nothing is read again after a failure.
         const capture = captureBoardSave(editor)
         return () => {
-          persist.cancel()
+          scheduler.cancel()
           saveActivity.writes += 1
           boardsRef.current.updateDocument(boardId, capture.document, capture.camera, capture.localPresentation)
         }
@@ -749,7 +831,14 @@ function AppContent() {
       unregisterCanvasPause()
       unregisterCanvasRestore()
       inputEvents.forEach((name) => window.removeEventListener(name, blockInputWhileSaving, true))
+      // The scheduler, the gesture trigger and the status all belong to this
+      // editor: nothing of them outlives it.
       persist.cancel()
+      editor.off('event', onEditorEvent)
+      window.removeEventListener('keydown', afterKeyDown, true)
+      window.clearTimeout(gestureSave)
+      removeSafetyStatus()
+      canvasStatus.set('saved')
       removeCopyHandler()
       persistCanvasRef.current = null
       removeStoreListener()
@@ -1255,7 +1344,7 @@ function AppContent() {
     // Continued: saved at once with what this version writes, the reset
     // board and its (empty) presentation facts in one record, even when the
     // layout was already the original one and nothing on the canvas moved.
-    if (continuing) persistCanvasRef.current?.()
+    if (continuing) persistCanvasRef.current?.request()
     setSelectedPanelId(null)
     fitBoundsInUsableViewport(editor, getPanelBounds(editor), chromeRectRef.current)
   }, [runPresentationCommand])

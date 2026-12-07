@@ -373,6 +373,18 @@ export async function createBoard(name: string) {
 }
 
 /**
+ * A board-document save that can never succeed by trying again (P3B): the
+ * board is gone, or was saved by a newer version of the app. A retry must
+ * not repeat it, and nothing may recreate or downgrade the board.
+ */
+export class BoardWriteRejected extends Error {
+  readonly name = 'BoardWriteRejected'
+  constructor(readonly reason: 'board-missing' | 'newer-version', message: string) {
+    super(message)
+  }
+}
+
+/**
  * The canvas has produced the document for a board; the draft has done its
  * job. Read and replace in one transaction so a slow save cannot overwrite a
  * rename or a deletion that landed in between.
@@ -391,10 +403,10 @@ export async function saveBoardDocument(boardId: string, document: Board['docume
   const done = tx.done
   void done.catch(() => {})
   const current = await tx.store.get(boardId)
-  if (!current) throw new Error('This board no longer exists. Your changes have not been saved.')
-  if (current.schemaVersion > BOARD_SCHEMA_VERSION) throw new Error('This board needs a newer version of my-states.')
+  if (!current) throw new BoardWriteRejected('board-missing', 'This board no longer exists. Your changes have not been saved.')
+  if (current.schemaVersion > BOARD_SCHEMA_VERSION) throw new BoardWriteRejected('newer-version', 'This board needs a newer version of my-states.')
   // Every field the record has is named here: a field left out would be
-  // dropped by the next canvas save, silently, 300 ms after any drag.
+  // dropped by the next canvas save, silently, moments after any drag.
   const local = localPresentation ? { ...current.local, presentationRecovery: localPresentation } : current.local
   const next: StoredBoardRecord = {
     id: current.id, name: current.name, createdAt: current.createdAt,

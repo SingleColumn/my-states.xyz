@@ -17,11 +17,19 @@ export const NOTE_SAVE_MAX_WAIT_MS = 2000
 /** Bounded automatic retry of a failed note write: four attempts, then wait for the person or the next edit. */
 export const NOTE_SAVE_RETRY_DELAYS_MS = [500, 1000, 2000, 4000] as const
 
+/**
+ * Milliseconds from `now` until a capture is due: `debounceMs` after the
+ * latest change, but never later than `maxWaitMs` after the first change not
+ * yet captured (`unsavedSince`). Shared by the Writing and Canvas schedulers,
+ * each with its own timing (P3B).
+ */
+export function boundedSaveDelay(now: number, unsavedSince: number, debounceMs: number, maxWaitMs: number): number {
+  return Math.max(0, Math.min(now + debounceMs, unsavedSince + maxWaitMs) - now)
+}
+
 /** Milliseconds from `now` until the capture is due, given when the unsaved interval began. */
 export function captureDelay(now: number, unsavedSince: number): number {
-  const trailing = now + NOTE_SAVE_DEBOUNCE_MS
-  const deadline = unsavedSince + NOTE_SAVE_MAX_WAIT_MS
-  return Math.max(0, Math.min(trailing, deadline) - now)
+  return boundedSaveDelay(now, unsavedSince, NOTE_SAVE_DEBOUNCE_MS, NOTE_SAVE_MAX_WAIT_MS)
 }
 
 /** The delay before retry number `attempt` (1-based), or null once the attempts are used up. */

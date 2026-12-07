@@ -9,12 +9,14 @@ import {
   getBoardSummaries,
   initializeBoards,
   renameBoard,
+  BoardWriteRejected,
   saveBoardDocument,
   setBoardTheme,
   subscribeStorageStatus,
   setActiveBoardId,
 } from './storage'
 import { SaveQueue } from './saveQueue'
+import { retryDelay } from './noteSaveSchedule'
 import type { PortableFraming } from './presentationRecovery'
 
 /** See registerCanvasFraming. Both null when the view cannot be measured. */
@@ -37,15 +39,35 @@ export function useBoardState() {
   const [error, setError] = useState<string | null>(null)
   const activeBoardRef = useRef<Board | null>(null)
   const [saveStatus] = useState(createSaveStatusStore)
+  // Bounded automatic retry of failed board writes (P3B), as Writing has
+  // (noteSaveSchedule.ts): the queue is tried again after 0.5, 1, 2 and 4 s,
+  // then waits for Retry save, a flush or a new capture. One timer for the
+  // queue: a retry runs the queue's pending writes -- the captures already
+  // taken, each for its own board -- and never captures the live canvas. A
+  // write that can never succeed (the board is gone, or newer) is not left
+  // pending at all (updateDocument), so it is never retried.
+  const [retry] = useState(() => ({ attempt: 0, timer: null as number | null }))
+  const [boardWrites] = useState(() => saveStatus.source())
   const [saveQueue] = useState(() => {
-    const boardWrites = saveStatus.source()
-    return new SaveQueue(
+    const queue: SaveQueue = new SaveQueue(
       (caught) => {
         boardWrites.markFailed()
         setError(caught instanceof Error ? caught.message : 'Could not save the board. Keep this tab open and try again.')
+        if (retry.timer !== null) window.clearTimeout(retry.timer)
+        retry.attempt += 1
+        const delay = retryDelay(retry.attempt)
+        retry.timer = delay === null ? null : window.setTimeout(() => {
+          retry.timer = null
+          void queue.flush().catch(() => {})
+        }, delay)
       },
-      boardWrites.markBusy,
+      (busy) => {
+        boardWrites.markBusy(busy)
+        // Emptied without a failure: the next failure starts a fresh set of retries.
+        if (!busy && !queue.hasPending) retry.attempt = 0
+      },
     )
+    return queue
   })
   const [operation] = useState(() => new BoardOperation())
   const canvasFlushRef = useRef<(() => void | Promise<void>) | null>(null)
@@ -139,8 +161,11 @@ export function useBoardState() {
     // tldraw has not delivered its animation-frame listener yet.
     const canvasFlush = canvasFlushRef.current?.()
     await canvasFlush
+    // An explicit flush (Retry save, a board operation) is a new attempt: once
+    // the automatic retries are used up it may start them again.
+    if (retry.timer === null) retry.attempt = 0
     await saveQueue.flush()
-  }, [saveQueue])
+  }, [retry, saveQueue])
 
   const loadBoard = useCallback(async (boardId: string, flushCurrent = true) => {
     assertBoardsCanChange()
@@ -246,19 +271,35 @@ export function useBoardState() {
   // travel in one closure, so coalescing keeps a newer capture whole and a
   // retry writes the same coherent payload. `onCommitted` runs only after the
   // IndexedDB transaction has committed -- not when the write is queued.
-  const updateDocument = useCallback((boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: LocalPresentationRecovery, onCommitted?: () => void) => {
+  const updateDocument = useCallback((boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: LocalPresentationRecovery, onCommitted?: () => void, onRejected?: () => void): boolean => {
     // A delayed listener from the outgoing canvas must not save into the
     // destination, or resurrect a board the user has just removed.
-    if (activeBoardRef.current?.id !== boardId) return
+    if (activeBoardRef.current?.id !== boardId) return false
+    // A new capture after a failure deserves its own retries (one timer, still).
+    if (retry.timer === null && retry.attempt > 0) retry.attempt = 0
     saveQueue.enqueue(`document:${boardId}`, async () => {
-      const saved = await saveBoardDocument(boardId, document, camera, localPresentation)
+      let saved
+      try {
+        saved = await saveBoardDocument(boardId, document, camera, localPresentation)
+      } catch (caught) {
+        if (!(caught instanceof BoardWriteRejected)) throw caught
+        // Permanent: the board is gone (deleted in another tab) or was saved by
+        // a newer version. Not retried, not recreated, not downgraded: the
+        // write is dropped, and the person is told. The status stays failed
+        // until a later write succeeds.
+        setError(caught.message)
+        boardWrites.markFailed()
+        onRejected?.()
+        return
+      }
       onCommitted?.()
       // This ref describes committed storage, not an optimistic snapshot.
       // The queue retains unsaved snapshots independently for retry.
       if (activeBoardRef.current?.id === saved.id) activeBoardRef.current = saved
       setError(null)
     })
-  }, [saveQueue])
+    return true
+  }, [boardWrites, retry, saveQueue])
 
   return {
     isReady,

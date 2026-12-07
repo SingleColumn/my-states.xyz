@@ -88,7 +88,13 @@ interface BoardsState {
    */
   importFile(file: File, name?: string): Promise<string | null>
   /** The canvas has changed; this is the whole of what a board persists about it. */
-  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: import('./presentationRecovery').LocalPresentationRecovery, onCommitted?: () => void): void
+  /**
+   * Queues a captured board document. False when it was not queued (the board
+   * is no longer the open one). `onCommitted` runs once its transaction has
+   * committed; `onRejected` if it can never be saved (the board is gone or
+   * newer), in which case it is not retried (P3B).
+   */
+  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: import('./presentationRecovery').LocalPresentationRecovery, onCommitted?: () => void, onRejected?: () => void): boolean
   /** Last successfully read/written board, including its document. React's activeBoard is not updated on every document save. */
   getActiveBoardRecord(): Board | null
   registerCanvasFlush(flush: () => void | Promise<void>): () => void
