@@ -579,6 +579,134 @@ test('K: a layout applied and an immediate board switch: the outgoing board keep
   await s.context.close()
 })
 
+// ---------------------------------------------------------------- R1: a permanently rejected write
+
+/** The stored board as a newer version of the app would leave it (a higher schema version), written from the test. */
+const markBoardNewer = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
+  const id = window.myStates!.describe().board!.id
+  const request = indexedDB.open('my-states')
+  request.onsuccess = () => {
+    const tx = request.result.transaction('boards', 'readwrite')
+    const store = tx.objectStore('boards')
+    const get = store.get(id)
+    get.onsuccess = () => { store.put({ ...get.result, schemaVersion: (get.result.schemaVersion ?? 0) + 1 }) }
+    tx.oncomplete = () => { request.result.close(); resolve() }
+  }
+}))
+const storedSchema = (reader: Page) => reader.evaluate(() => new Promise<number>((resolve) => {
+  const request = indexedDB.open('my-states')
+  request.onsuccess = () => { const all = request.result.transaction('boards').objectStore('boards').getAll(); all.onsuccess = () => { request.result.close(); resolve(all.result[0].schemaVersion) } }
+}))
+const failedLabel = (page: Page) => page.locator('.board-save-status.is-failed')
+
+test('R1 A: a Canvas change refused because the board was saved by a newer version stays Not saved after an unrelated rename succeeds', async ({ browser }) => {
+  const s = await session(browser)
+  const images = await panelOfType(s.page, 'slideshow')
+  const before = await storedPanel(s.reader, images.panelId)
+  await markBoardNewer(s.page)
+  await s.page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 515, y: 55 }) }, images.panelId)
+  await expect(s.page.getByText('This board needs a newer version of my-states.')).toBeVisible({ timeout: 5000 })
+  await expect(failedLabel(s.page)).toBeVisible()
+  // A rename in this tab: its own write succeeds (it keeps the newer record as it is).
+  s.page.once('dialog', (dialog) => void dialog.accept('Renamed after refusal'))
+  await s.page.getByRole('button', { name: 'Board and panel options' }).click()
+  await s.page.getByRole('menuitem', { name: /Rename/ }).click()
+  await expect.poll(async () => (await storedBoards(s.reader))[0].name).toBe('Renamed after refusal')
+  await s.page.waitForTimeout(800)
+  // The refused change was never written, and the label must not say otherwise.
+  expect(await storedPanel(s.reader, images.panelId)).toMatchObject({ x: before!.x, y: before!.y })
+  await expect(failedLabel(s.page)).toBeVisible()
+  expect(await label(s.page)).not.toContain('Saved')
+  await s.context.close()
+})
+
+test('R1 B: after a refused write leaves nothing queued, Retry save does not report success', async ({ browser }) => {
+  const s = await session(browser)
+  const images = await panelOfType(s.page, 'slideshow')
+  await markBoardNewer(s.page)
+  await s.page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 525, y: 56 }) }, images.panelId)
+  await expect(failedLabel(s.page)).toBeVisible({ timeout: 5000 })
+  // An explicit flush with an empty queue: still Not saved, the message still there.
+  await s.page.getByRole('button', { name: 'Retry save' }).click()
+  await s.page.waitForTimeout(800)
+  await expect(failedLabel(s.page)).toBeVisible()
+  await expect(s.page.getByText('This board needs a newer version of my-states.')).toBeVisible()
+  expect(await storedSchema(s.reader)).toBeGreaterThan(2)
+  await s.context.close()
+})
+
+test('R1 C: a board write failing for now holds back a rename behind it; nothing reads Saved until both commit', async ({ browser }) => {
+  const s = await session(browser)
+  const images = await panelOfType(s.page, 'slideshow')
+  await s.page.evaluate(() => { (window as unknown as { __boardFault: unknown }).__boardFault = { count: 1000 } })
+  await s.page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 535, y: 57 }) }, images.panelId)
+  await expect(failedLabel(s.page)).toBeVisible({ timeout: 3000 })
+  s.page.once('dialog', (dialog) => void dialog.accept('Renamed while failing'))
+  await s.page.getByRole('button', { name: 'Board and panel options' }).click()
+  await s.page.getByRole('menuitem', { name: /Rename/ }).click()
+  await s.page.waitForTimeout(1500)
+  expect(await label(s.page)).not.toContain('Saved')
+  // Storage recovers: Retry save writes both, and only then Saved.
+  await s.page.evaluate(() => { (window as unknown as { __boardFault: unknown }).__boardFault = { count: 0 } })
+  await s.page.getByRole('button', { name: 'Retry save' }).click()
+  await expect.poll(async () => (await storedPanel(s.reader, images.panelId))?.x).toBe(535)
+  await expect.poll(async () => (await storedBoards(s.reader))[0].name).toBe('Renamed while failing')
+  await expect.poll(async () => label(s.page)).toContain('Saved')
+  await s.context.close()
+})
+
+test('R1 E: after a refused write, Export, Duplicate and Share refuse rather than package the older stored board as the latest', async ({ browser }) => {
+  const s = await session(browser)
+  const images = await panelOfType(s.page, 'slideshow')
+  await markBoardNewer(s.page)
+  await s.page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 545, y: 58 }) }, images.panelId)
+  await expect(failedLabel(s.page)).toBeVisible({ timeout: 5000 })
+  let downloaded = false
+  s.page.on('download', () => { downloaded = true })
+  await chooseBoardMenuItem(s.page, 'Export board')
+  await s.page.waitForTimeout(1000)
+  expect(downloaded).toBe(false)
+  await chooseBoardMenuItem(s.page, 'Duplicate board')
+  await s.page.waitForTimeout(1000)
+  expect((await storedBoards(s.reader)).length).toBe(1)
+  // Share: nothing is uploaded (the share service is stood in for; any upload would be recorded).
+  let uploads = 0
+  await s.page.route('**/api/boardShares?action=create*', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'a'.repeat(48), uploadToken: 't', url: 'https://trial-r2.example.test/staging/a.zip', headers: { 'Content-Type': 'application/zip', 'If-None-Match': '*' } }) }))
+  await s.page.route('https://trial-r2.example.test/staging/a.zip', (route) => { if (route.request().method() === 'PUT') uploads++; return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' } }) })
+  await s.page.getByRole('button', { name: 'Share', exact: true }).click()
+  await s.page.getByRole('dialog', { name: 'Share a board' }).getByRole('button', { name: 'Share', exact: true }).click()
+  await s.page.waitForTimeout(1500)
+  expect(uploads).toBe(0)
+  await expect(s.page.getByLabel('Share link')).toHaveCount(0)
+  await expect(failedLabel(s.page)).toBeVisible()
+  await s.context.close()
+})
+
+test('R1 E: a board deleted in another tab: the stale tab says Not saved, and moving to another board starts clean there', async ({ browser }) => {
+  const s = await session(browser)
+  s.page.once('dialog', (dialog) => void dialog.accept('Survivor'))
+  await s.page.getByRole('combobox', { name: 'Open board' }).click(); await s.page.getByRole('button', { name: 'New board' }).click()
+  await waitForCanvas(s.page)
+  await s.page.getByRole('combobox', { name: 'Open board' }).click(); await s.page.getByRole('listbox', { name: 'Boards' }).getByRole('option', { name: 'A new board', exact: true }).click()
+  await waitForCanvas(s.page)
+  const stale = await open(s.context)
+  const images = await panelOfType(stale, 'slideshow')
+  s.page.once('dialog', (dialog) => void dialog.accept())
+  await s.page.getByRole('button', { name: 'Board and panel options' }).click()
+  await s.page.getByRole('menuitem', { name: /Delete board/ }).click()
+  await expect.poll(async () => (await storedBoards(s.reader)).length).toBe(1)
+  await stale.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 555, y: 59 }) }, images.panelId)
+  await expect(stale.getByText('This board no longer exists. Your changes have not been saved.')).toBeVisible({ timeout: 5000 })
+  await expect(failedLabel(stale)).toBeVisible()
+  expect((await storedBoards(s.reader)).length).toBe(1)
+  // Moving to the remaining board: that board's state is what the label now describes.
+  await stale.getByRole('combobox', { name: 'Open board' }).click(); await stale.getByRole('listbox', { name: 'Boards' }).getByRole('option', { name: 'Survivor', exact: true }).click()
+  await waitForCanvas(stale)
+  await expect.poll(async () => label(stale)).toContain('Saved')
+  expect((await storedBoards(s.reader)).map((board) => board.name)).toEqual(['Survivor'])
+  await s.context.close()
+})
+
 // ---------------------------------------------------------------- L: local imported pictures
 
 test('L: a board with pictures imported from this computer: a drag is saved promptly, the document holds no picture data, and it reopens with its pictures', async ({ browser }, testInfo) => {

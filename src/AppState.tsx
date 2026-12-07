@@ -188,6 +188,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         if (!current) throw new Error('No board is open.')
         await notes.flush()
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
         const name = nextDuplicateName(current.name, boardCore.boards.map((summary) => summary.name))
         // The copy is a board of its own, in ordinary presentation: no full
         // screen, focus view or put-away search carried over without what
@@ -202,6 +204,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
         let incomplete = false
         const blob = await exportBoardArchive(boardCore.activeBoard.id, {
           presentation: 'ordinary',
@@ -217,6 +221,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
         // Shared as composed: the document and the recovery saved with it,
         // read from one stored record after the flush, and the region of the
         // Canvas the sender sees, worked out from that record's own camera.

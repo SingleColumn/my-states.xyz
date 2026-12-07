@@ -748,6 +748,31 @@ test('P3A Try again: when the current writing cannot be saved, the page is not r
   await s.context.close()
 })
 
+test('R1 D: Try again with a Canvas change refused for good (the board was saved by a newer version): the page is not reloaded', async ({ browser }) => {
+  const { s, page } = await failedRestoreSession(browser, 'R1-D')
+  // Note writes work again; the board record is then left as a newer version would leave it.
+  await page.evaluate(() => { sessionStorage.setItem('refuse-notes', 'off'); (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'quota', count: 0 } })
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const id = window.myStates!.describe().board!.id
+    const request = indexedDB.open('my-states')
+    request.onsuccess = () => {
+      const tx = request.result.transaction('boards', 'readwrite')
+      const get = tx.objectStore('boards').get(id)
+      get.onsuccess = () => { tx.objectStore('boards').put({ ...get.result, schemaVersion: (get.result.schemaVersion ?? 0) + 1 }) }
+      tx.oncomplete = () => { request.result.close(); resolve() }
+    }
+  }))
+  const images = await panelOfType(page, 'slideshow')
+  await page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 565, y: 66 }) }, images.panelId)
+  await expect(page.locator('.board-save-status.is-failed')).toBeVisible({ timeout: 5000 })
+  const dialog = await openRecoveredWriting(page)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByText(/could not be saved first, so the page was not reloaded/)).toBeVisible({ timeout: 15000 })
+  expect(await reloaded(page)).toBe(false)
+  expect((await page.evaluate((id) => window.myStates!.describe().panels.find((p) => p.panelId === id)!.x, images.panelId))).toBe(565)
+  await s.context.close()
+})
+
 test('P3A Try again: an edit made while the preparation is saving is saved too before the reload', async ({ browser }) => {
   const { s, page } = await failedRestoreSession(browser, 'P3A-R3')
   await page.evaluate(() => {

@@ -48,6 +48,18 @@ export function useBoardState() {
   // pending at all (updateDocument), so it is never retried.
   const [retry] = useState(() => ({ attempt: 0, timer: null as number | null }))
   const [boardWrites] = useState(() => saveStatus.source())
+  // R1: a board-document write refused for good (the board is gone, or newer)
+  // has not committed, and nothing later in the queue may make it look as if
+  // it had. The refusal is kept per board, in a status source of its own that
+  // only two things clear: a later document write for that board committing,
+  // or another board (or the same one, freshly read) being loaded in its place.
+  // Queue activity -- a rename, a theme, an empty flush -- does not.
+  const [rejections] = useState(() => new Map<string, string>())
+  const [rejectionStatus] = useState(() => saveStatus.source())
+  const refreshRejection = useCallback(() => {
+    const id = activeBoardRef.current?.id
+    rejectionStatus.set(id !== undefined && rejections.has(id) ? 'failed' : 'saved')
+  }, [rejectionStatus, rejections])
   const [saveQueue] = useState(() => {
     const queue: SaveQueue = new SaveQueue(
       (caught) => {
@@ -183,6 +195,9 @@ export function useBoardState() {
     // canvas and the board its saves go to never disagree.
     const previous = activeBoardRef.current
     activeBoardRef.current = board
+    // The board is read afresh: any refusal of earlier changes to it is over.
+    rejections.delete(boardId)
+    refreshRejection()
     try {
       restore?.()
     } catch (error) {
@@ -192,7 +207,7 @@ export function useBoardState() {
     setActiveBoard(board)
     setError(null)
     await setActiveBoardId(boardId)
-  }, [flush])
+  }, [flush, refreshRejection, rejections])
 
   const open = useCallback(async (boardId: string) => {
     assertBoardsCanChange()
@@ -288,10 +303,12 @@ export function useBoardState() {
         // write is dropped, and the person is told. The status stays failed
         // until a later write succeeds.
         setError(caught.message)
-        boardWrites.markFailed()
+        rejections.set(boardId, caught.message)
+        refreshRejection()
         onRejected?.()
         return
       }
+      if (rejections.delete(boardId)) refreshRejection()
       onCommitted?.()
       // This ref describes committed storage, not an optimistic snapshot.
       // The queue retains unsaved snapshots independently for retry.
@@ -299,7 +316,14 @@ export function useBoardState() {
       setError(null)
     })
     return true
-  }, [boardWrites, retry, saveQueue])
+  }, [refreshRejection, rejections, retry, saveQueue])
+
+  /** Throws while the open board's latest changes were refused for good: they are not in storage (R1). */
+  const assertNoRefusedChanges = useCallback(() => {
+    const id = activeBoardRef.current?.id
+    const message = id === undefined ? undefined : rejections.get(id)
+    if (message !== undefined) throw new Error(message)
+  }, [rejections])
 
   return {
     isReady,
@@ -321,5 +345,6 @@ export function useBoardState() {
     registerCanvasFraming,
     canvasFraming: () => canvasFramingRef.current,
     flush,
+    assertNoRefusedChanges,
   }
 }
