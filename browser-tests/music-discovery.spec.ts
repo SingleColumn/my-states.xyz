@@ -2,13 +2,20 @@ import { expect, test, type Page } from '@playwright/test'
 import { cameraZoom, choosePanelMenuItem, describeCanvas, dispatch, expectCanvasSaved, openApp, panelOfType, shapeOf, waitForCanvas } from './helpers'
 
 /**
- * The Music panel with no Spotify session — which is how everyone arrives.
+ * The Music panel as every visitor has it: no account with this app, and no
+ * Spotify sign-in inside it (removed in 451e984). Searching and suggestions go
+ * to this app's own endpoints, answered by the mocks below; what is chosen is
+ * played by Spotify's own Embed player, which logs in, if at all, on
+ * Spotify's site in a tab of its own.
  *
- * Every test here runs in a fresh browser profile, so there are no Spotify
- * tokens: this is literally the first-visit panel. Spotify is never reached;
- * the app's own discovery endpoints are answered by the mocks below, which is
- * also what proves the panel asks this app rather than Spotify when nobody
- * has connected.
+ * Spotify itself is never reached. Where a player is needed, Spotify's
+ * iframe API is a stand-in (`withStandInPlayer`) that records what it is
+ * asked to load: these tests establish what the app hands Spotify's player,
+ * not that Spotify plays audio (R1 report, section F).
+ *
+ * R1: the tests for the removed "Connect Spotify" sign-in -- its invitation
+ * glow, its return context, its failed-sign-in recovery -- are gone with it;
+ * the ones about search, choice and layout now test the current panel.
  */
 
 const playlistResults = [
@@ -85,16 +92,16 @@ async function openMusicPanel(page: Page) {
 }
 
 test.describe('the Music panel, before Spotify is connected', () => {
-  test('opens on a working search and an offer to connect, not on a login wall', async ({ page }) => {
+  test('opens on a working search and its suggestions, not on a login wall', async ({ page }) => {
     const { calls } = await withDiscovery(page)
     await withCuratedPool(page, curatedIds)
     const { shape } = await openMusicPanel(page)
 
     await expect(shape.getByLabel('Search playlists')).toBeVisible()
-    await expect(shape.getByRole('button', { name: 'Connect Spotify', exact: true })).toBeVisible()
     await expect(shape.getByText('Suggested for this session')).toBeVisible()
     await expect(shape.locator('.suggestion-card')).toHaveCount(6)
-    // The card that used to be the whole body when logged out.
+    // No sign-in inside the app (removed in 451e984): the only login is Spotify's own, in a tab of its own.
+    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(0)
     await expect(shape.getByText('Play a playlist')).toHaveCount(0)
 
     expect(calls.every((url) => url.includes('/api/spotify/'))).toBe(true)
@@ -147,74 +154,71 @@ test.describe('the Music panel, before Spotify is connected', () => {
       .not.toEqual(before)
     expect(page.url()).toContain('127.0.0.1')
   })
+})
 
-  // A click on a result is not a disguised login button: it chooses the
-  // playlist, the page stays where it is, and nothing plays.
-  test('chooses a playlist without leaving the page for Spotify', async ({ page }) => {
+/**
+ * Spotify's iframe API, stood in for: a frame titled "Test player" in place of
+ * Spotify's, and a record of every entity the app asks it to load. Registered
+ * after `withDiscovery`, so it takes precedence over that blanket refusal.
+ */
+async function withStandInPlayer(page: Page, behaviour: 'loads' | 'fails' = 'loads') {
+  await page.route('https://open.spotify.com/embed/iframe-api/v1', (route) => behaviour === 'fails'
+    ? route.abort()
+    : route.fulfill({
+      contentType: 'application/javascript',
+      body: `(() => { window.__embedLoads = window.__embedLoads || []; const api = { createController(element, options, callback) { window.__embedLoads.push(options.uri); const frame = document.createElement('iframe'); frame.title = 'Test player'; frame.srcdoc = '<button>Play</button>'; frame.style.border = '0'; element.replaceWith(frame); callback({ loadEntity(uri) { window.__embedLoads.push(uri) }, play() {}, pause() {}, resume() {}, togglePlay() {}, addListener() {}, destroy() { frame.remove() } }) } }; if (window.onSpotifyIframeApiReady) window.onSpotifyIframeApiReady(api) })()`,
+    }))
+}
+const embedLoads = (page: Page) => page.evaluate(() => (window as unknown as { __embedLoads?: string[] }).__embedLoads ?? [])
+const musicConfig = async (page: Page, panelId: string) => (await describeCanvas(page)).panels.find((panel) => panel.panelId === panelId)?.config as { playlist: { id: string | null; name: string | null } } | undefined
+/** Hides the previews card for good, as a visitor can, so it does not cover the panel in tests about something else. */
+const withoutPreviewCard = (page: Page) => page.addInitScript(() => window.localStorage.setItem('mic:spotify-preview-notice-hidden', '1'))
+
+test.describe('the Music panel, choosing music', () => {
+  // A click on a result is not a disguised login: it chooses the music, the
+  // page stays where it is, and Spotify's own player is handed that music.
+  test('chooses a playlist without leaving the page, and hands it to Spotify\'s player', async ({ page }) => {
     await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
     const { shape, music } = await openMusicPanel(page)
     const urlBefore = page.url()
-
-    const connect = shape.getByRole('button', { name: /connect spotify/i })
-    // Nothing chosen yet, so nothing to draw the eye to.
-    await expect(connect).not.toHaveClass(/is-inviting/)
 
     await shape.getByLabel('Search playlists').fill('rain')
     await shape.getByRole('button', { name: /Rain on Glass/ }).click()
 
-    await expect.poll(async () => (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)?.config)
-      .toMatchObject({ playlist: { id: 'r1', name: 'Rain on Glass' } })
+    await expect.poll(async () => (await musicConfig(page, music.panelId))?.playlist).toMatchObject({ id: 'r1', name: 'Rain on Glass' })
     expect(page.url()).toBe(urlBefore)
-
-    // Now that something is chosen and only connecting can play it, the one
-    // button that does that carries a halo.
-    await expect(connect).toHaveClass(/is-inviting/)
-
-    // It is the About button's slow halo, not a quick flash: the same twenty
-    // seconds, run once, made of slow pulses.
-    const animation = await connect.evaluate((element) => {
-      const computed = getComputedStyle(element)
-      return { name: computed.animationName, duration: computed.animationDuration, iterations: computed.animationIterationCount }
-    })
-    expect(animation).toEqual({ name: 'spotify-connect-invite', duration: '20s', iterations: '1' })
-
-    // And it is actually glowing at some point in that sequence, in the same
-    // theme colour the About button uses.
-    const glow = await connect.evaluate((element) => {
-      const running = element.getAnimations()[0]
-      running.pause()
-      running.currentTime = 3_000 // inside the first pulse's hold
-      return { boxShadow: getComputedStyle(element).boxShadow, glowColour: getComputedStyle(document.documentElement).getPropertyValue('--color-attention-glow').trim() }
-    })
-    expect(glow.boxShadow).not.toBe('none')
-    expect(glow.glowColour).not.toBe('')
-
-    // A click that seems to do nothing reads as broken, so the panel says why
-    // it is not playing and that connecting brings the visitor back.
-    const note = shape.getByRole('status')
-    await expect(note).toContainText('Connect Spotify to play this playlist here')
-    await expect(note).toContainText('come straight back to this page')
-
-    // One way to connect, however much has been chosen -- and no way out of
-    // the app to Spotify, which would leave the visitor with nothing to return to.
-    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(1)
-    await expect(shape.getByRole('link')).toHaveCount(0)
+    await expect(shape.frameLocator('iframe[title="Test player"]').getByRole('button', { name: 'Play' })).toBeVisible()
+    expect(await embedLoads(page)).toContain('spotify:playlist:r1')
+    // The way to whole songs sits under the player: Spotify's own login, in a tab of its own.
+    const login = shape.getByRole('link', { name: 'Log in to Spotify to hear whole songs' })
+    await expect(login).toHaveAttribute('href', 'https://accounts.spotify.com/login')
+    await expect(login).toHaveAttribute('target', '_blank')
+    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(0)
   })
 
   // A dropdown beside the field made it the narrower half of its row. What the
   // search looks for is a setting, so it lives in the panel's menu and the
-  // field runs the full width of the row under it.
+  // field runs the full width of the row, as wide as the buttons that come
+  // under it once something is chosen.
   test('gives the search field the whole row, with the search type in the panel menu', async ({ page }) => {
     await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
     const { shape } = await openMusicPanel(page)
 
     await expect(shape.getByLabel('Search type')).toHaveCount(0)
     await expect(shape.locator('.panel-body select')).toHaveCount(0)
+    // The actions under the field (Reset panel, Hide search) come with a choice.
+    await expect(shape.locator('.spotify-search-actions')).toHaveCount(0)
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await shape.getByLabel('Search playlists').fill('')
 
     const field = await shape.getByLabel('Search playlists').boundingBox()
     const buttons = await shape.locator('.spotify-search-actions').boundingBox()
     expect(field && buttons).toBeTruthy()
-    // The same left and right edges as the buttons beneath it.
     expect(Math.abs(field!.x - buttons!.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(field!.width - buttons!.width)).toBeLessThanOrEqual(1)
 
@@ -228,9 +232,14 @@ test.describe('the Music panel, before Spotify is connected', () => {
   // buttons and looked like it was touching them.
   test('keeps the focus ring of the search field clear of the buttons under it', async ({ page }) => {
     await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
     const { shape } = await openMusicPanel(page)
     const field = shape.getByLabel('Search playlists')
     await field.fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await field.fill('rain')
+    await field.focus()
     await expect(field).toBeFocused()
 
     const zoom = await cameraZoom(page)
@@ -240,187 +249,193 @@ test.describe('the Music panel, before Spotify is connected', () => {
       return {
         reach: Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset),
         gap: buttons.getBoundingClientRect().top - element.getBoundingClientRect().bottom,
-        // The space the two buttons keep between themselves: the standard the
-        // field should keep from them, ring included.
         betweenButtons: Number.parseFloat(getComputedStyle(buttons).columnGap),
       }
     })
 
     expect(measured.reach).toBeGreaterThan(0)
-    // Rects are in screen pixels and the ring in the panel's own, so the
-    // canvas zoom is divided out. What is left once the ring is counted must
-    // be at least the space between the buttons, or the ring reads as touching.
     expect(measured.gap / zoom - measured.reach).toBeGreaterThanOrEqual(measured.betweenButtons - 0.5)
   })
 
-  // The music saved in a board is part of the board, shown whether or not
-  // Spotify is connected: someone opening an imported or shared board chose it
-  // along with the board. The glow on the button follows a click, not the
-  // board, so a playlist saved some other day does not set it off.
-  test('shows a playlist saved in the board, and glows only once one is chosen now', async ({ page }) => {
+  // The music saved in a board is part of the board: someone opening an
+  // imported or shared board chose it along with the board.
+  test('plays a playlist saved in the board, and a new choice replaces it', async ({ page }) => {
     await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
     const { shape, music } = await openMusicPanel(page)
     await dispatch(page, {
       kind: 'panel.update',
       panelId: music.panelId,
       config: { playlist: { id: 's1', uri: 'spotify:playlist:s1', name: 'Saved Earlier', url: 'https://open.spotify.com/playlist/s1', image: null } },
     })
-    // The board does hold it...
-    await expect.poll(async () => (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)?.config)
-      .toMatchObject({ playlist: { id: 's1', name: 'Saved Earlier' } })
-
-    // ...and the panel shows it, large, with the step left to play it -- but
-    // nothing glows, since nobody has clicked anything.
-    await expect(shape.locator('.spotify-chosen.is-featured')).toContainText('Saved Earlier')
-    await expect(shape.getByRole('status')).toContainText('Connect Spotify to play this playlist here')
+    await expect.poll(async () => (await musicConfig(page, music.panelId))?.playlist).toMatchObject({ id: 's1', name: 'Saved Earlier' })
     await expect(shape.locator('.card-footer-meta')).toHaveText('Saved Earlier')
-    const connect = shape.getByRole('button', { name: /connect spotify/i })
-    await expect(connect).not.toHaveClass(/is-inviting/)
+    await expect.poll(() => embedLoads(page)).toContain('spotify:playlist:s1')
 
     await shape.getByLabel('Search playlists').fill('rain')
     await shape.getByRole('button', { name: /Rain on Glass/ }).click()
-
-    // Chosen now: named in the row under the results, explained, and the button glows.
-    await expect(shape.locator('.spotify-chosen-item')).toContainText('Rain on Glass')
     await expect(shape.locator('.card-footer-meta')).toHaveText('Rain on Glass')
-    await expect(shape.getByRole('status')).toContainText('Connect Spotify to play this playlist here')
-    await expect(connect).toHaveClass(/is-inviting/)
-  })
-
-  test('is a steady ring rather than movement for someone who asks for less motion', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await withDiscovery(page)
-    const { shape } = await openMusicPanel(page)
-    await shape.getByLabel('Search playlists').fill('rain')
-    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
-
-    const connect = shape.getByRole('button', { name: /connect spotify/i })
-    await expect(connect).toHaveClass(/is-inviting/)
-    const style = await connect.evaluate((element) => {
-      const computed = getComputedStyle(element)
-      return { animationName: computed.animationName, boxShadow: computed.boxShadow }
-    })
-    expect(style.animationName).toBe('none')
-    expect(style.boxShadow).not.toBe('none')
+    await expect.poll(() => embedLoads(page)).toContain('spotify:playlist:r1')
+    // One player throughout: the new choice is loaded into it, not a second frame.
+    await expect(shape.locator('iframe[title="Test player"]')).toHaveCount(1)
   })
 
   test('still lays itself out when the panel is made small, and in the focus view', async ({ page }) => {
     await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
     await withCuratedPool(page, curatedIds)
     const { shape, music } = await openMusicPanel(page)
     await expect(shape.locator('.suggestion-card')).toHaveCount(6)
 
-    // The results list is the part that measures itself against the room it
-    // has. A search, then a much smaller panel, is where that measurement
-    // used to leave a sliced row or push the footer off the bottom.
+    // The results list measures itself against the room it has: a search,
+    // then a much smaller panel, used to leave a sliced row or push the
+    // footer off the bottom.
     await shape.getByLabel('Search playlists').fill('rain')
     await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toBeVisible()
-
     await dispatch(page, { kind: 'panel.resize', panelId: music.panelId, w: 340, h: 340 })
     await expect(shape.locator('.card-footer')).toBeVisible()
     await expect(shape.getByLabel('Search playlists')).toBeVisible()
 
+    // The focus view with nothing chosen: no search, no suggestions, a way back to them.
     await choosePanelMenuItem(shape, 'Focus view')
-    await expect(shape.locator('.spotify-focus-connect').getByText('Not connected')).toBeVisible()
-    await expect(shape.getByRole('button', { name: 'Connect Spotify', exact: true })).toBeVisible()
-    // The focus view is too small for six cards or for a search field.
+    await expect(shape.getByText('No music chosen yet.')).toBeVisible()
     await expect(shape.locator('.suggestion-card')).toHaveCount(0)
     await expect(shape.getByLabel('Search playlists')).toHaveCount(0)
-
     await choosePanelMenuItem(shape, 'Focus view')
     await expect(shape.getByLabel('Search playlists')).toBeVisible()
+
+    // With music chosen, the focus view is the player, the footer names the music and offers the login.
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await choosePanelMenuItem(shape, 'Focus view')
+    await expect(shape.locator('.card-footer-meta')).toHaveText('Playlist: Rain on Glass')
+    await expect(shape.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', 'https://accounts.spotify.com/login')
+    await expect(shape.locator('iframe[title="Test player"]')).toHaveCount(1)
   })
 })
 
-// The redirect to Spotify wipes everything the panel held in memory. What comes
-// back is read from the tab's own sessionStorage, and the real hook then asks
-// Spotify -- with the visitor's own token this time -- for the same search.
-test.describe('the Music panel, coming back from connecting Spotify', () => {
-  /**
-   * The visitor is signed in, and Spotify's own search is answered here. Returns
-   * the requests it was asked, so a test can say what did and did not go to it.
-   */
-  async function connectedSpotify(page: Page) {
-    const spotifyCalls: Array<{ url: string; authorization: string | undefined }> = []
-
-    await page.addInitScript(() => {
-      window.localStorage.setItem('mic:spotify-tokens', JSON.stringify({ accessToken: 'test-access', refreshToken: null, expiresAt: Date.now() + 3_600_000 }))
-    })
-
-    // The Web Playback SDK is Spotify's to serve and is not what is under test.
-    await page.route('**://sdk.scdn.co/**', (route) => route.abort())
-    await page.route('**://api.spotify.com/v1/search*', async (route) => {
-      const request = route.request()
-      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, OPTIONS' }
-      if (request.method() === 'OPTIONS') {
-        await route.fulfill({ status: 204, headers: cors })
-        return
-      }
-      spotifyCalls.push({ url: request.url(), authorization: request.headers().authorization })
-      await route.fulfill({
-        headers: cors,
-        json: {
-          playlists: {
-            next: null,
-            items: playlistResults.map(([id, name]) => ({
-              id, name, uri: `spotify:playlist:${id}`, external_urls: { spotify: `https://open.spotify.com/playlist/${id}` }, images: [], owner: { display_name: 'Someone' }, tracks: { total: 40 },
-            })),
-          },
-        },
-      })
-    })
-    return spotifyCalls
-  }
-
-  /**
-   * What the app leaves in this tab's storage when it sends the visitor to
-   * Spotify, and then the page coming back. The ids are the app's own, read from
-   * the open board: a context belongs to one panel in one board, and only the
-   * real ones are restored. `boardId` says whose it is claimed to be.
-   */
-  async function comeBack(page: Page, whose: { boardId?: string } = {}) {
-    await openApp(page)
-    // The reload below has to find this same board, so let its first save land.
-    await expectCanvasSaved(page)
-    const canvas = await describeCanvas(page)
-    const music = await panelOfType(page, 'spotify')
-    await page.evaluate(
-      (context) => window.sessionStorage.setItem('mic:spotify-return-context', JSON.stringify(context)),
-      { panelId: music.panelId, boardId: whose.boardId ?? canvas.board!.id, choice: null, query: 'rain', searchType: 'playlists' },
-    )
-    await page.reload()
-    await waitForCanvas(page)
-    return shapeOf(page, (await panelOfType(page, 'spotify')).panelId)
-  }
-
-  test("brings the search back with its results, answered by the visitor's own Spotify", async ({ page }) => {
-    const spotifyCalls = await connectedSpotify(page)
-
-    const shape = await comeBack(page)
-
-    await expect(shape.getByLabel('Search playlists')).toHaveValue('rain')
-    await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toBeVisible()
-    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(0)
-
-    expect(spotifyCalls.length).toBeGreaterThan(0)
-    expect(spotifyCalls[0].authorization).toBe('Bearer test-access')
-    // Read once: a reload must not restore the same visit a second time.
-    expect(await page.evaluate(() => window.sessionStorage.getItem('mic:spotify-return-context'))).toBeNull()
+test.describe('the Music panel and Spotify\'s player', () => {
+  test('opens with a way to log in at Spotify, and the previews explained once, when music is first chosen', async ({ page }) => {
+    await withDiscovery(page)
+    await withStandInPlayer(page)
+    const { shape } = await openMusicPanel(page)
+    // Before anything is chosen there is already a way to Spotify's own login (in the body, or the
+    // footer when suggestions fill the body), and a card explains previews once music is chosen.
+    await expect(shape.getByRole('link', { name: /Log in to Spotify/ }).first()).toHaveAttribute('href', 'https://accounts.spotify.com/login')
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    const notice = page.getByRole('dialog', { name: 'Before you press play' })
+    await expect(notice).toContainText('30-second previews')
+    await notice.getByRole('checkbox', { name: "Don't show this again" }).check()
+    await notice.getByRole('button', { name: 'Close' }).click()
+    await expect(notice).toHaveCount(0)
+    // Not again on the next choice, and not after a reload.
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain at Night/ }).click()
+    await expect(notice).toHaveCount(0)
+    await page.reload(); await waitForCanvas(page)
+    const again = await shapeOf(page, (await panelOfType(page, 'spotify')).panelId)
+    await again.getByLabel('Search playlists').fill('rain')
+    await again.getByRole('button', { name: /Rain on Glass/ }).click()
+    await expect(notice).toHaveCount(0)
   })
 
-  // Another tab can open a different board while this one is at Spotify, and the
-  // page that comes back opens whichever is active in storage every tab shares.
-  // What this tab saved belongs to the board it was saved in.
-  test('does not restore into a board it was not saved for', async ({ page }) => {
-    const spotifyCalls = await connectedSpotify(page)
+  // The panel cannot see a Spotify login: after the visitor leaves through
+  // the login link and comes back, it says how to check. (The tab is hidden
+  // and shown by script here: Playwright keeps its own pages visible.)
+  test('says "Welcome back" after the visitor leaves through the login link and returns', async ({ page }) => {
+    await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
+    await page.context().route('https://accounts.spotify.com/**', (route) => route.abort())
+    const { shape } = await openMusicPanel(page)
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await expect(shape.locator('iframe[title="Test player"]')).toHaveCount(1)
+    const popup = page.waitForEvent('popup')
+    await shape.getByRole('link', { name: 'Log in to Spotify to hear whole songs' }).click()
+    await (await popup).close()
+    expect(page.url()).not.toContain('spotify.com')
+    const setVisibility = (state: 'hidden' | 'visible') => page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await expect(shape.getByRole('status')).toContainText('Welcome back. Press play')
+  })
 
-    const shape = await comeBack(page, { boardId: 'board_opened_in_another_tab' })
+  test('when Spotify\'s player cannot load: says so, offers Try again and the music on Spotify itself', async ({ page }) => {
+    await withDiscovery(page)
+    await withStandInPlayer(page, 'fails')
+    await withoutPreviewCard(page)
+    const { shape, music } = await openMusicPanel(page)
+    await dispatch(page, {
+      kind: 'panel.update',
+      panelId: music.panelId,
+      config: { playlist: { id: 's1', uri: 'spotify:playlist:s1', name: 'Saved Earlier', url: 'https://open.spotify.com/playlist/s1', image: null } },
+    })
+    await expect(shape.getByRole('status')).toContainText('Spotify’s player could not load here. Try again, or listen on Spotify.')
+    await expect(shape.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/s1')
+    await expect(shape.getByRole('button', { name: 'Try again' })).toBeVisible()
+    // The music stays chosen and named, as a cover, while the player is missing.
+    await expect(shape.locator('.spotify-chosen.is-featured')).toContainText('Saved Earlier')
+    expect((await musicConfig(page, music.panelId))?.playlist).toMatchObject({ id: 's1' })
+  })
 
-    // The context has been read and used up; the panel has decided what to do with it.
-    await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('mic:spotify-return-context'))).toBeNull()
-    await expect(shape.getByLabel('Search playlists')).toHaveValue('')
-    await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toHaveCount(0)
-    expect(spotifyCalls).toHaveLength(0)
+  test('Reset panel takes the music off the board and Undo brings it back; Hide search and Find music put the search away and back', async ({ page }) => {
+    await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
+    const { shape, music } = await openMusicPanel(page)
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await shape.getByLabel('Search playlists').fill('')
+    await shape.getByRole('button', { name: 'Hide search' }).click()
+    await expect(shape.getByLabel('Search playlists')).toHaveCount(0)
+    await shape.getByRole('button', { name: 'Find music' }).click()
+    await expect(shape.getByLabel('Search playlists')).toBeVisible()
+    await shape.getByRole('button', { name: 'Reset panel' }).click()
+    await expect.poll(async () => (await musicConfig(page, music.panelId))?.playlist.id ?? null).toBeNull()
+    await expect(shape.locator('.card-footer-meta')).toHaveText('No playlist loaded')
+    await page.locator('.tl-container').focus()
+    await page.keyboard.press('ControlOrMeta+Z')
+    await expect.poll(async () => (await musicConfig(page, music.panelId))?.playlist.id).toBe('r1')
+  })
+
+  test('the music is kept with its board: after a reload, and across a switch to another board and back', async ({ page }) => {
+    await withDiscovery(page)
+    await withStandInPlayer(page)
+    await withoutPreviewCard(page)
+    const { shape } = await openMusicPanel(page)
+    await shape.getByLabel('Search playlists').fill('rain')
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await expectCanvasSaved(page)
+    await page.reload(); await waitForCanvas(page)
+    const reopened = await panelOfType(page, 'spotify')
+    expect((reopened.config as { playlist: { id: string } }).playlist.id).toBe('r1')
+    await expect.poll(() => embedLoads(page)).toContain('spotify:playlist:r1')
+    // Another board has its own Music panel, with nothing chosen.
+    page.once('dialog', (dialog) => void dialog.accept('Quiet board'))
+    await page.getByRole('combobox', { name: 'Open board' }).click(); await page.getByRole('button', { name: 'New board' }).click()
+    await expect.poll(async () => (await describeCanvas(page)).board?.name).toBe('Quiet board')
+    await waitForCanvas(page)
+    expect(((await panelOfType(page, 'spotify')).config as { playlist: { id: string | null } }).playlist.id).toBeNull()
+    await page.getByRole('combobox', { name: 'Open board' }).click(); await page.getByRole('listbox', { name: 'Boards' }).getByRole('option', { name: 'A new board', exact: true }).click()
+    await expect.poll(async () => (await describeCanvas(page)).board?.name).toBe('A new board')
+    await waitForCanvas(page)
+    expect(((await panelOfType(page, 'spotify')).config as { playlist: { id: string } }).playlist.id).toBe('r1')
+  })
+
+  test('a resource that is not a well-formed Spotify reference is refused, and the board keeps what it had', async ({ page }) => {
+    await withDiscovery(page)
+    const { music } = await openMusicPanel(page)
+    const before = await musicConfig(page, music.panelId)
+    const outcome = await page.evaluate((id) => Promise.resolve(window.myStates!.dispatch({ kind: 'panel.update', panelId: id, config: { playlist: { id: 42, uri: ['not', 'a', 'uri'] } } } as never)).then((result) => JSON.stringify(result ?? null), (error) => `threw: ${String(error)}`), music.panelId)
+    expect(outcome).not.toBe('null')
+    expect(await musicConfig(page, music.panelId)).toEqual(before)
   })
 })
 
@@ -458,76 +473,5 @@ test.describe("the dev server's copy of the Spotify API", () => {
     const response = await request.fetch('/api/spotify/nothing-here', { method: 'POST' })
 
     expect(response.status()).not.toBe(405)
-  })
-})
-
-// Cancelling at Spotify brings the visitor back to /callback?error=..., signed
-// out, on a page that has reloaded. The search and what they chose used to be
-// gone; the search and a chosen playlist now come back. A song cannot, since it
-// was only ever held in memory.
-test.describe('the Music panel, after a sign-in that did not succeed', () => {
-  /** A playlist chosen and saved in the board, and what the app left behind when it sent the visitor to Spotify. */
-  async function leaveForSpotify(page: Page) {
-    await withDiscovery(page)
-    await openApp(page)
-    const music = await panelOfType(page, 'spotify')
-    await dispatch(page, {
-      kind: 'panel.update',
-      panelId: music.panelId,
-      config: { playlist: { id: 'r1', uri: 'spotify:playlist:r1', name: 'Rain on Glass', url: 'https://open.spotify.com/playlist/r1', image: null } },
-    })
-    // The visit to /callback below reloads the page, and has to find this board again.
-    await expectCanvasSaved(page)
-    const canvas = await describeCanvas(page)
-    await page.evaluate(
-      (context) => window.sessionStorage.setItem('mic:spotify-return-context', JSON.stringify(context)),
-      { panelId: music.panelId, boardId: canvas.board!.id, choice: { kind: 'playlist', spotifyId: 'r1' }, query: 'rain', searchType: 'playlists' },
-    )
-    return music.panelId
-  }
-
-  async function panelShape(page: Page) {
-    await waitForCanvas(page)
-    return shapeOf(page, (await panelOfType(page, 'spotify')).panelId)
-  }
-
-  test('gives back the search and the chosen playlist when the visitor cancels at Spotify', async ({ page }) => {
-    await leaveForSpotify(page)
-
-    await page.goto('/callback?error=access_denied')
-    const shape = await panelShape(page)
-
-    await expect(page.getByText('Spotify login failed: access_denied')).toBeVisible()
-    await expect(shape.getByLabel('Search playlists')).toHaveValue('rain')
-    await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toBeVisible()
-    // The playlist is named again, with what happens next, and they are still signed out.
-    await expect(shape.locator('.spotify-chosen-item')).toContainText('Rain on Glass')
-    await expect(shape.getByRole('status')).toContainText('Connect Spotify to play this playlist here')
-    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(1)
-    expect(await page.evaluate(() => window.sessionStorage.getItem('mic:spotify-return-context'))).toBeNull()
-  })
-
-  // The other way a return fails: a code arrives that cannot be exchanged.
-  test('gives it back when the code cannot be exchanged either', async ({ page }) => {
-    await leaveForSpotify(page)
-
-    await page.goto('/callback?code=not-a-real-code&state=not-the-state-we-sent')
-    const shape = await panelShape(page)
-
-    await expect(shape.getByLabel('Search playlists')).toHaveValue('rain')
-    await expect(shape.locator('.spotify-chosen-item')).toContainText('Rain on Glass')
-    await expect(shape.getByRole('button', { name: /connect spotify/i })).toHaveCount(1)
-  })
-
-  // A page that merely opens signed out, with no failed sign-in behind it, must
-  // leave the context for a sign-in that is about to succeed.
-  test('leaves the context alone on an ordinary visit', async ({ page }) => {
-    await leaveForSpotify(page)
-
-    await page.goto('/')
-    const shape = await panelShape(page)
-
-    await expect(shape.getByLabel('Search playlists')).toHaveValue('')
-    expect(await page.evaluate(() => window.sessionStorage.getItem('mic:spotify-return-context'))).not.toBeNull()
   })
 })
