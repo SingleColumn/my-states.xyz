@@ -1,5 +1,7 @@
 # Persistence P3B: Canvas durability implementation report
 
+> **R1 qualifications (added after commit `4f5eeb9`).** Four statements were narrowed: gesture cancellation (an intermediate state can remain if the page ends before the reverted capture commits), the WebKit window (not only the ~30 ms transaction), mutations M9 and M11 (survived without violating the safety invariants, but are not behaviourally equivalent), and scheduling (the 150 ms and 1 s values are targets, not durable-completion guarantees). The approved policy is unchanged.
+
 ## A. Executive summary
 
 **What was implemented.** The P3A recommendations, with the owner's approved settings, and nothing else:
@@ -40,7 +42,7 @@
 No Canvas recovery copy was introduced.
 
 **Remaining limitations**, all accepted by the owner:
-- A change is lost if the page ends before its transaction commits. For a gesture that window is a few milliseconds in Chromium and about 30 ms in WebKit (its transaction time). For other changes it is about 150 ms.
+- A change is lost if the page ends before its transaction commits. For a gesture that window is the page's own processing of the pointer release, the scheduling of the capture task, and the queue and transaction time: about 10–15 ms in Chromium, and in WebKit 24–99 ms before the write is even issued, plus about 31 ms of transaction (R1 qualification; section L). For other changes it is about 150 ms.
 - `pagehide` still cannot complete a board write.
 
 **Status:** **P3B is accepted with explicitly documented bounded limitations** (section R). Every material acceptance criterion is met. The limitations are the owner-accepted residual window, which in WebKit is wider than the transaction time because the page itself is slow to process a pointer release, and the scenarios that can only be exercised on the dev server.
@@ -210,7 +212,7 @@ gesture ends (event / keydown) ─► setTimeout 0 ─► saveNow() ◄── fl
 - The trigger therefore also re-checks after every keydown (capture listener, `setTimeout(0)`).
 - The reverted records are a store change like any other. The tracker marks them unsaved, and the save is issued promptly: under 100 ms from the in-page keydown, asserted. In Chromium it is a few milliseconds.
 
-**Intermediate captured states.** During a long gesture the 1 s maximum wait captures intermediate geometry. The reverted capture is queued after it in the same ordered key (`document:<id>`). The queue coalesces a pending older job with the newer one, and an in-flight job is followed by the newer one. So an intermediate capture can never be the last write.
+**Intermediate captured states.** During a long gesture the 1 s maximum wait captures intermediate geometry. The reverted capture is queued after it in the same ordered key (`document:<id>`). The queue coalesces a pending older job with the newer one, and an in-flight job is followed by the newer one. So once the reverted capture commits, an intermediate capture can no longer be the latest stored state. If the page ends before the reverted capture commits, the earlier intermediate state may remain in storage: that is the accepted asynchronous durability limitation, not a guarantee (R1 qualification).
 
 **Permanent tests:**
 - "D: a long drag saved part-way and then cancelled with Escape…" checks:
@@ -418,7 +420,7 @@ A page ending between the two loses the change. Abrupt termination was not newly
 
 **Browser timing.**
 - WebKit's automated pointer moves are ~200 ms apart. This led to the product change that applies only the maximum wait during a gesture (section D).
-- WebKit transactions take ~31 ms, so the residual gesture window there is the transaction time. P3A's prototype lost only tab closes within ~30 ms.
+- WebKit transactions take ~31 ms, but the residual gesture window there is wider than the transaction time: it also includes the page's pointer-release processing and the scheduling of the capture task (measurements below).
 
 **Final lifecycle matrix** (`canvas-lifecycle-xbrowser.mjs`, label `p3b-final`, 2 per cell):
 - **Firefox:** 16 of 16 kept, at every delay from ~9 ms.
@@ -495,7 +497,7 @@ So in WebKit the window is the page's own pointer-release processing and renderi
   - the P3B containment test and `composition-protection.spec.ts`, which need the dev-only `window.__presentation` handle for fault injection and inspection (both pass on the dev server in the full regression);
   - L and J are covered on the dev server only.
 - **Lifecycle sample:** 18 of 18 gestures kept; commands lost at ≤ 25 ms and kept at ~200 ms. | final P3B build |
-| Fault and mutation checks | 9 of 11 properties caught by a permanent test; 2 shown equivalent (below) | final P3B source, each mutation restored |
+| Fault and mutation checks | 9 of 11 properties caught by a permanent test; 2 survived (M9, M11), without violating the principal safety invariants (below) | final P3B source, each mutation restored |
 
 **Mutation checks** (`mutate-p3b.py`, one at a time, restored after each; no `.bak` left, `src` diff unchanged afterwards):
 
@@ -509,21 +511,21 @@ So in WebKit the window is the page's own pointer-release processing and renderi
 | M6 | An older acknowledgement settles all captures | F |
 | M7 | No automatic retry | G |
 | M8 | Permanent rejection retried like a transient failure | H: board deleted (attempt counter) |
-| M9 | A retry flushes (captures) the live Canvas first | Equivalent (below) |
+| M9 | A retry flushes (captures) the live Canvas first | Survived; safety invariants hold (below) |
 | M10 | A new trigger bypasses the safety gate (gate only for forced saves) | P3B: with board saving stopped |
-| M11 | An obsolete deadline survives a board load (`cancel()` removed; also with the dirty check removed, M11b) | Equivalent (below) |
+| M11 | An obsolete deadline survives a board load (`cancel()` removed; also with the dirty check removed, M11b) | Survived; safety invariants hold (below) |
 
-**M9 is equivalent.** The mutation adds a live-Canvas capture before each retry, but that capture goes through `saveNow`:
+**M9 survived; its narrower conclusion.** (R1 qualification: it is not behaviourally equivalent.) The mutation adds a live-Canvas capture before each retry, but that capture goes through `saveNow`:
 - **While the gate is closed** (the P3B publication test), `saveNow` refuses. The retry writes only the earlier authorized capture, so the outcome is identical: exactly two writes, the same payload.
 - **While the gate is open**, the live state is safe and authorized. A capture of it is what the next deadline would write anyway. It supersedes the failed one in the same key, which is the intended supersession.
 
-So no observable state differs: the mutation can neither persist unsafe state nor write an obsolete capture after a newer one. The property it threatens, "retry never captures unsafe live state", is held by the gate, which M10 shows is tested.
+What is established: the mutation can neither persist unsafe state nor write an obsolete capture after a newer one. It can, however, change which valid live state is captured and when (a retry would take a newer live capture earlier than the next deadline would). That is a behavioural difference, not a safety violation. The property it threatens, "retry never captures unsafe live state", is held by the gate, which M10 shows is tested.
 
-**M11 is equivalent.** For a stale deadline to capture the wrong board, a capture would have to pair one board's records with another's id. That cannot happen:
+**M11 survived; its narrower conclusion.** (R1 qualification: it is not universally equivalent.) For a stale deadline to capture the wrong board, a capture would have to pair one board's records with another's id. That cannot happen:
 - Every capture reads the editor's current records and `canvasBoardIdRef` in the same synchronous call.
 - During a load, `restoringCanvasRef` is set, and `saveNow` refuses.
 - After a load, the tracker is marked saved, so a stale deadline finds nothing new and settles.
-- Even with that check removed (M11b), a stale deadline writes the new board's own current state to the new board. That is a redundant but correct write.
+- Even with that check removed (M11b), a stale deadline writes the new board's own current state to the new board. That is a redundant write: correct in content, but an extra write the unmutated code does not make.
 - Every board switch also flushes first, and every `saveNow` path settles the scheduler.
 
 The permanent test "A, then B, then straight back to A" asserts each board's stored panels, and passes with and without the mutation, because the outcome is the same.
@@ -583,7 +585,7 @@ All of these are outside P3B and were not worked on.
 
 | Browser | Check | Expected |
 |---|---|---|
-| Real Safari | Drag a panel, close the tab within a second, reopen | Position kept, except within ~30 ms |
+| Real Safari | Drag a panel, close the tab within a second, reopen | Position kept, except when the tab closes before the save has committed (in Playwright WebKit, up to ~100 ms after release) |
 | Any | Drag, then press Escape before releasing | Panel returns and stays returned after reload |
 | Any | DevTools → Application → IndexedDB → delete the `boards` record in one tab while another tab is moved | The other tab says the board no longer exists and does not bring it back |
 
@@ -633,7 +635,7 @@ All of these are outside P3B and were not worked on.
 28. **Gesture-end capture and commit:** issued 7.5 ms median (10.5 max), committed 8.8 ms median (13.7 max) after release, in Chromium.
 29. **Non-gesture durability window:** about 150 ms plus transaction time. Observed: lost when the page ends at ≤ 118 ms (dev server) or ≤ 25 ms (production), kept after.
 30. **Sustained dragging, resizing, panning:** about one capture per second while it lasts (1015–1049 ms intervals), and the end of a gesture at once. The queue stays bounded: one key, coalesced.
-31. **WebKit versus Chromium:** WebKit transactions take ~31 ms, against ~1–2 ms, and its automated input is slower. Same product behaviour. In WebKit the page takes 13–238 ms before its first task after a release, so the gesture-end write is issued 24–99 ms after release (Chromium: 10–14 ms). Final matrix: 13 of 16 kept, losses only within ~30 ms of release.
+31. **WebKit versus Chromium:** WebKit transactions take ~31 ms, against ~1–2 ms, and its automated input is slower. Same product behaviour. In WebKit the page takes 13–238 ms before its first task after a release, so the gesture-end write is issued 24–99 ms after release (Chromium: 10–14 ms). Final matrix: 13 of 16 kept, with losses only when the page ended within ~30 ms of release (inside that measured window).
 32. **Verified in Firefox:** The whole Canvas spec except L and J (Chromium-only): gestures, cancellation, the label, retry, deleted-board rejection, rename and theme, switching, export, share, duplicate, layout and undo/redo, all passing. The Writing specs also passed. Final lifecycle matrix: 16 of 16 kept.
 33. **Hidden-page persistence:** preserved. Committed while genuinely hidden, with no `pagehide` (test J).
 34. **Effect on automatic Music geometry:** it is saved by the same deadlines. Its semantics are unchanged, and its suites pass.
@@ -644,7 +646,7 @@ All of these are outside P3B and were not worked on.
 39. **Does Try again protect current work?** Yes. It flushes Writing and Canvas, and reloads only once saved.
 40. **Performance cost:** about one extra write per second during sustained activity, at ~1–2 ms each. No frame-time change.
 41. **Residual Canvas loss:**
-    - a gesture whose page ends before its transaction commits (a few ms in Chromium, ~30 ms in WebKit);
+    - a gesture whose page ends before its transaction commits (about 10–15 ms in Chromium; in WebKit the release processing, task scheduling and ~31 ms transaction, observed up to ~100 ms or more);
     - a non-gesture change within ~150 ms plus transaction time;
     - anything uncommitted at a crash or kill.
 42. **Why that risk is accepted:** the owner accepted it. The window is small, the loss is visible and low-consequence, and closing it would need a Canvas recovery system.
