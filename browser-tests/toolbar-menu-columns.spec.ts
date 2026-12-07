@@ -172,3 +172,30 @@ test('screenshot action still enters and exits the clean view', async ({ page })
   await page.keyboard.press('Escape')
   await expect(page.locator('.app-chrome')).toBeVisible()
 })
+
+// R1: in a narrow window the one-row toolbar's groups slid over one another
+// (below about 760 px the board menu and Pan were covered; Share, theme and
+// Settings went off the edge). Every control must be inside the window and be
+// what is actually under its own centre, at each of these sizes.
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [900, 700], [760, 600], [700, 550], [360, 520]] as const) {
+  test(`every toolbar control can be reached at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openApp(page)
+    const unreachable = await page.evaluate(() => {
+      const bar = document.querySelector('.app-chrome')!
+      return ([...bar.querySelectorAll('button, select, [role="combobox"], a')] as HTMLElement[])
+        .filter((element) => element.offsetParent !== null)
+        .filter((element) => {
+          const box = element.getBoundingClientRect()
+          const top = document.elementFromPoint(Math.min(box.x + box.width / 2, innerWidth - 1), box.y + box.height / 2)
+          return box.x < 0 || box.right > innerWidth + 0.5 || !(top === element || element.contains(top))
+        })
+        .map((element) => element.getAttribute('aria-label') || element.textContent?.trim() || element.tagName)
+    })
+    expect(unreachable).toEqual([])
+    // The canvas begins below the toolbar, whatever its height.
+    const chromeBottom = await page.locator('.app-chrome').evaluate((element) => element.getBoundingClientRect().bottom)
+    const panelTops = await page.locator('.tl-shape').evaluateAll((shapes) => shapes.map((shape) => shape.getBoundingClientRect().top))
+    expect(Math.min(...panelTops)).toBeGreaterThan(chromeBottom)
+  })
+}
