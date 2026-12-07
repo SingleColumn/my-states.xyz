@@ -586,7 +586,8 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu, .layout-picke
    allowed to shrink below their content, slid over one another: below about
    760 px the board menu and Pan were covered, and Share, theme and Settings
    went off the right edge. Below 900 px the groups keep their content width
-   and the toolbar takes a second row instead. Its height is measured
+   (the board picker still gives way first) and the toolbar takes a second
+   row only when they do not fit. Its height is measured
    (--app-chrome-height, and the canvas framing), so the canvas starts below
    it whatever its height. Above 900 px nothing changes: one row, the board
    name giving way first. */
@@ -599,8 +600,17 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu, .layout-picke
   .app-chrome-tldraw {
     flex: 0 0 auto;
   }
+  /* The board picker counts as its smallest (48 px) when the row decides
+     whether to wrap, then grows into the room left, up to its full name: a
+     long name gives way (ellipsis) first, and nothing can overlap it. */
   .app-chrome-boards {
     flex: 1 1 auto;
+    min-width: auto;
+  }
+  .app-chrome-boards .board-picker {
+    flex: 1 1 48px;
+    width: 48px;
+    max-width: max-content;
   }
   .app-chrome-spacer {
     display: none;

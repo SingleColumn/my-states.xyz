@@ -33,10 +33,13 @@ test('toolbar layout, controls and keyboard order', async ({ page }) => {
     }
   }
 
-  // A long board name gives way (ellipsis) so the bar stays on one row, even when narrow.
+  // A long board name gives way (ellipsis) so the bar stays on one row while its controls fit. (R1: 880,
+  // not 800. Below that the dev server's bar -- which also carries the draft Layouts control -- wraps onto
+  // a second row instead of letting its groups overlap; a production bar, without it, keeps one row down
+  // to 760. Reachability at every width: toolbar-menu-columns.spec.ts.)
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Canvas' }).click()
   await page.locator('.board-picker-name').evaluate((name) => { name.textContent = 'A very long board name that would otherwise push the controls onto a second row' })
-  for (const width of [1400, 1000, 800]) {
+  for (const width of [1400, 1000, 880]) {
     await page.setViewportSize({ width, height: 900 })
     await page.waitForTimeout(200)
     expect((await page.locator('.app-chrome').boundingBox())!.height).toBeLessThanOrEqual(46)
