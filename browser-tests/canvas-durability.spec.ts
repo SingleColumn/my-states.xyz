@@ -481,9 +481,8 @@ test('E: a hand resize of Music, undone and redone with the keyboard: storage fo
   await expect.poll(async () => (await storedPanel(s.reader, music.panelId))?.w).toBe(resized.w)
   const resizedProvenance = await provenance()
   expect(resizedProvenance).not.toBe(originalProvenance)
-  // Undo: the stored size and its provenance go back together. (The keys go to the canvas: in WebKit,
-  // clicking a panel title leaves the keyboard in the Writing note, where they would undo writing.)
-  await s.page.locator('.tl-container').focus()
+  // Undo: the stored size and its provenance go back together. (No explicit focus step: since R1 a resize
+  // leaves the keyboard on the canvas in WebKit too.)
   await s.page.keyboard.press('Control+z')
   await expect.poll(async () => (await storedPanel(s.reader, music.panelId))?.w).toBe(original.w)
   expect(await provenance()).toBe(originalProvenance)

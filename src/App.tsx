@@ -554,6 +554,23 @@ function AppContent() {
     // so a cancelled gesture is saved then, not when the key is released.
     const afterKeyDown = () => { window.setTimeout(onEditorEvent, 0) }
     window.addEventListener('keydown', afterKeyDown, true)
+    // A canvas drag must not carry the keyboard into a note (R1). WebKit starts
+    // a native text selection when a pointer drag begins on the canvas -- a
+    // panel title, a resize handle, the background -- and when that selection
+    // reaches the Writing note it focuses the note: after a resize, Undo then
+    // undoes writing, and Delete deletes text instead of the selected panel.
+    // While tldraw is handling a pointer gesture that did not start in a text
+    // field, the browser's selection is not started. Nothing is focused or
+    // moved by this; selecting text inside a note, a field or a search box is
+    // untouched (the gesture starts there, so tldraw is not pointing).
+    const CANVAS_POINTER_STATES = [...GESTURE_STATES, 'select.pointing_shape', 'select.pointing_canvas', 'select.pointing_selection', 'select.pointing_resize_handle', 'select.pointing_rotate_handle', 'select.pointing_handle', 'select.brushing']
+    let pointerFromText = false
+    const notePointerOrigin = (event: PointerEvent) => { pointerFromText = isTextInputTarget(event.target) }
+    const preventCanvasDragSelection = (event: Event) => {
+      if (!pointerFromText && editor.isInAny(...CANVAS_POINTER_STATES)) event.preventDefault()
+    }
+    window.addEventListener('pointerdown', notePointerOrigin, true)
+    document.addEventListener('selectstart', preventCanvasDragSelection, true)
     // A flush takes a fresh snapshot rather than only firing a pending save:
     // tldraw delivers store changes on the next animation frame, and a hidden
     // tab has no frames, so a change made just before the tab was hidden may
@@ -836,6 +853,8 @@ function AppContent() {
       persist.cancel()
       editor.off('event', onEditorEvent)
       window.removeEventListener('keydown', afterKeyDown, true)
+      window.removeEventListener('pointerdown', notePointerOrigin, true)
+      document.removeEventListener('selectstart', preventCanvasDragSelection, true)
       window.clearTimeout(gestureSave)
       removeSafetyStatus()
       canvasStatus.set('saved')

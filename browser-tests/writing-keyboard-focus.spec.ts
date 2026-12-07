@@ -41,9 +41,11 @@ for (const [contents, key] of [['an empty note', 'Backspace'], ['an empty note',
     page.on('pageerror', (error) => errors.push(error.message))
     await openApp(page)
     const before = await panelList(page)
-    const notes = await notesPanel(page)
+    let notes = await notesPanel(page)
     const body = noteBodyOf(await shapeOf(page, notes.panelId))
-    if (contents === 'a note with writing') { await body.click(); await page.keyboard.type('Some words to remove') }
+    // The note is recorded once it exists: typing into a panel with no note yet creates one (R1: this
+    // was read before the typing, and the first note is created on a timing of its own).
+    if (contents === 'a note with writing') { await body.click(); await page.keyboard.type('Some words to remove'); await page.waitForTimeout(400); notes = await notesPanel(page) }
     await doubleClickBelowWriting(page, body)
     expect(await shapeErrors(page)).toBe(0)
     await expect(body).toBeFocused()
@@ -205,3 +207,119 @@ for (const target of ['a toolbar control', 'the Music panel search', 'an open di
     await expect(focused).toBeFocused()
   })
 }
+
+// ---------------------------------------------------------------- R1: the keyboard follows the surface the person activated
+
+const geometry = (page: Page, panelId: string) => page.evaluate((id) => { const p = window.myStates!.describe().panels.find((panel) => panel.panelId === id)!; return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h) } }, panelId)
+
+/** Writes in the note and waits for it to be kept, so the writing is its own undo step. */
+async function writeInNote(page: Page, text: string) {
+  const notes = await notesPanel(page)
+  const body = noteBodyOf(await shapeOf(page, notes.panelId))
+  await body.click()
+  await page.keyboard.type(text)
+  await page.waitForTimeout(700)
+  return body
+}
+
+test('R1: a panel resized by its handle: Undo and Redo are the canvas\'s, Delete removes the panel, the writing is untouched', async ({ page }) => {
+  await openApp(page)
+  // The writing is put in through the command surface, so nothing in the note is focused or selected
+  // beforehand: the drag below is the only thing that could take the keyboard there.
+  const notes = await notesPanel(page)
+  await page.evaluate((id) => { void window.myStates!.dispatch({ kind: 'note.setContent', panelId: id, content: 'Kept words' }) }, notes.panelId)
+  const body = noteBodyOf(await shapeOf(page, notes.panelId))
+  await expect(body).toHaveText('Kept words')
+  const music = await panelOfType(page, 'spotify')
+  const original = await geometry(page, music.panelId)
+  await page.mouse.click(...Object.values(await centerOf(await titleOf(page, music.panelId))) as [number, number])
+  // The left handle, dragged left across the space towards the Writing panel (where WebKit's own text
+  // selection used to reach the note and take the keyboard with it).
+  const handle = page.getByTestId('selection.resize.left')
+  const box = (await handle.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(box.x + box.width / 2 - i * 10, box.y + box.height / 2)
+  await page.mouse.up()
+  const resized = await geometry(page, music.panelId)
+  expect(resized.w).not.toBe(original.w)
+  expect(await activeClass(page)).toContain('tl-container')
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect.poll(async () => (await geometry(page, music.panelId)).w).toBe(original.w)
+  await expect(body).toHaveText('Kept words')
+  await page.keyboard.press('ControlOrMeta+Shift+Z')
+  await expect.poll(async () => (await geometry(page, music.panelId)).w).toBe(resized.w)
+  await expect(body).toHaveText('Kept words')
+  // Still selected: Delete removes the panel, not a character of the writing.
+  const before = await panelList(page)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await panelList(page)).length).toBe(before.length - 1)
+  await expect(body).toHaveText('Kept words')
+})
+
+test('R1: writing, then a panel dragged by its title: Undo puts the panel back and leaves the writing', async ({ page }) => {
+  await openApp(page)
+  const body = await writeInNote(page, 'Still here')
+  const images = await panelOfType(page, 'slideshow')
+  const original = await geometry(page, images.panelId)
+  const { x, y } = await centerOf(await titleOf(page, images.panelId))
+  await page.mouse.move(x, y); await page.mouse.down()
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x + i * 12, y + i * 6)
+  await page.mouse.up()
+  expect((await geometry(page, images.panelId)).x).not.toBe(original.x)
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect.poll(async () => geometry(page, images.panelId)).toEqual(original)
+  await expect(body).toHaveText('Still here')
+})
+
+test('R1: writing, then a click on the empty canvas: Backspace and Undo do not reach the writing', async ({ page }) => {
+  await openApp(page)
+  const body = await writeInNote(page, 'Untouched')
+  const before = await panelList(page)
+  // Below the panels: empty canvas.
+  const viewport = page.viewportSize()!
+  await page.mouse.click(viewport.width / 2, viewport.height - 30)
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('ControlOrMeta+Z')
+  await page.waitForTimeout(300)
+  await expect(body).toHaveText('Untouched')
+  expect(await panelList(page)).toEqual(before)
+})
+
+test('R1: the canvas, then the note: Undo is the writing\'s and the panels stay where they are', async ({ page }) => {
+  await openApp(page)
+  const images = await panelOfType(page, 'slideshow')
+  const { x, y } = await centerOf(await titleOf(page, images.panelId))
+  await page.mouse.move(x, y); await page.mouse.down()
+  for (let i = 1; i <= 6; i++) await page.mouse.move(x + i * 10, y)
+  await page.mouse.up()
+  const moved = await geometry(page, images.panelId)
+  const body = await writeInNote(page, 'first')
+  await page.keyboard.type(' second')
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect(body).toHaveText('first')
+  expect(await geometry(page, images.panelId)).toEqual(moved)
+})
+
+test('R1: writing, then the Music search field: typing goes to the search and the writing is untouched', async ({ page }) => {
+  await openApp(page)
+  const body = await writeInNote(page, 'Notes text')
+  const search = page.getByPlaceholder('Search playlists')
+  await search.click()
+  await page.keyboard.type('calm')
+  await expect(search).toHaveValue('calm')
+  await page.keyboard.press('Backspace')
+  await expect(search).toHaveValue('cal')
+  await expect(body).toHaveText('Notes text')
+})
+
+test('R1: selecting writing by dragging across it still selects text, and typing replaces it', async ({ page }) => {
+  await openApp(page)
+  const body = await writeInNote(page, 'select these words')
+  const box = (await body.locator('p').first().boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + box.height / 2); await page.mouse.down()
+  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + 2 + (box.width * i) / 10, box.y + box.height / 2)
+  await page.mouse.up()
+  expect((await page.evaluate(() => document.getSelection()?.toString() ?? '')).length).toBeGreaterThan(5)
+  await page.keyboard.type('replaced')
+  await expect(body).toHaveText('replaced')
+})
