@@ -83,9 +83,14 @@ export function SpikeEditorLayer() {
   const editor = useEditor()
   const spike = useSyncExternalStore(spikeState.subscribe, getSpikeSnapshot)
 
-  // Console access for the spike only.
+  // Console and browser-test access to the editor and the Editor-mode state:
+  // development builds only, like window.__presentation (R1). A production
+  // page does not hand its live editor to anything outside the app.
   useEffect(() => {
-    ;(window as unknown as { __spike: unknown }).__spike = { editor, set: spikeState.set, get: spikeState.get }
+    if (!import.meta.env.DEV) return
+    const handle = window as unknown as { __spike?: unknown }
+    handle.__spike = { editor, set: spikeState.set, get: spikeState.get }
+    return () => { delete handle.__spike }
   }, [editor])
 
   useHiddenCanvasGuards(editor, spike.editorMode && spike.guards)
