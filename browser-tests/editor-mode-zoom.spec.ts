@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { cameraZoom, loadSampleImages, openApp, panelOfType, selectPanel } from './helpers'
+import { cameraZoom, describeCanvas, loadSampleImages, openApp, panelOfType, selectPanel } from './helpers'
 
 /**
  * SPIKE. Editor mode draws its panels at the zoom the canvas was left at,
@@ -188,23 +188,32 @@ test('in Editor mode, Music and Images windows offer focus view in their ⋯ men
   const size = async (window: Locator) => { const box = (await window.boundingBox())!; return { w: Math.round(box.width), h: Math.round(box.height) } }
   const focusViewItem = page.getByRole('menuitemcheckbox', { name: 'Focus view' })
 
-  // Music: a compact player, drawn at the size the canvas gives it (380 x 260
-  // canvas units), scaled by the zoom the panels are drawn at.
+  // Music: drawn at the one focus-view size Music has, the canvas's own --
+  // 520 x 210 canvas units since 2fe724d fitted it to Spotify's player (this
+  // test was written for the earlier 380 x 260; R1) -- scaled by the zoom the
+  // panels are drawn at.
   const music = layer.locator('.spike-window').filter({ has: page.locator('[data-panel="spotify"]') })
   const before = await size(music)
+  const musicPanelId = (await panelOfType(page, 'spotify')).panelId
+  const canvasRect = async () => { const p = (await describeCanvas(page)).panels.find((panel) => panel.panelId === musicPanelId)!; return [p.x, p.y, p.w, p.h, p.focusView] }
+  const canvasBefore = await canvasRect()
   await music.getByRole('button', { name: 'Music panel actions' }).click()
   await expect(focusViewItem).toHaveAttribute('aria-checked', 'false')
   await focusViewItem.click()
   const scale = Math.min(1.25, Math.max(0.7, zoom))
-  await expect.poll(() => size(music)).toEqual({ w: Math.round(380 * scale), h: Math.round(260 * scale) })
+  await expect.poll(() => size(music)).toEqual({ w: Math.round(520 * scale), h: Math.round(210 * scale) })
   await expect(music.locator('.panel-spotify-surface')).toHaveClass(/is-focus-view/)
-  // Its saved size is not edited, so there is nothing to drag.
-  await expect(music.locator('[data-spike-edge]')).toHaveCount(0)
+  // Resizable in focus view too (57390e3; this test predates it): a size set
+  // there is kept apart from the saved one, which comes back when focus view
+  // is left (below).
+  await expect(music.locator('[data-spike-edge]')).toHaveCount(8)
   await music.getByRole('button', { name: 'Music panel actions' }).click()
   await expect(focusViewItem).toHaveAttribute('aria-checked', 'true')
   await focusViewItem.click()
   await expect.poll(() => size(music)).toEqual(before)
   await expect(music.locator('[data-spike-edge]')).toHaveCount(8)
+  // Editor windows are their own presentation: the Music panel's place and size on the canvas are as they were.
+  expect(await canvasRect()).toEqual(canvasBefore)
 
   // Images: keeps its size; the controls give way to the picture.
   const images = layer.locator('.spike-window').filter({ has: page.locator('[data-panel="slideshow"]') })
