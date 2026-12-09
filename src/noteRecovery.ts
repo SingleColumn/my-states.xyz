@@ -1,5 +1,5 @@
 import type { Note, RecoveredFrom } from './types'
-import { committedIdentity, createRevision, createToken } from './noteRevision'
+import { committedIdentity, createRevision, createToken, revisionHolds } from './noteRevision'
 import { noteTitleFromMarkdown } from './noteTitle'
 
 /**
@@ -364,7 +364,13 @@ export interface RecoveryRunResult {
   failed: number
 }
 
-const identityOf = (note: Note) => ({ identity: committedIdentity(note), recoveredFrom: note.recoveredFrom })
+/**
+ * What recovery compares a capture with. The recovery stamp counts only while
+ * the record's revision still holds its writing: an older version of the app
+ * keeps both fields when it saves different writing over them (R2A), so a
+ * stamp on such a record says nothing about the writing now there.
+ */
+export const identityOf = (note: Note) => ({ identity: committedIdentity(note), recoveredFrom: revisionHolds(note) ? note.recoveredFrom : undefined })
 
 /**
  * Applies what can be applied safely, at start-up, before any note is opened.
@@ -412,7 +418,7 @@ export async function recoverNotes(deps: RecoveryStorageDeps, writerId: string =
       try {
         outcome = await deps.applyRecoveredNote({
           noteId: record.noteId, boardId: record.boardId, content: record.markdown, title: noteTitleFromMarkdown(record.markdown),
-          revision: createRevision(), recoveredFrom: { writerId: record.writerId, lineageId: record.lineageId, generation: record.generation },
+          revision: createRevision(record.markdown), recoveredFrom: { writerId: record.writerId, lineageId: record.lineageId, generation: record.generation },
           // Decided again inside the transaction, against the note as it is then.
           accepts: (current) => captureAccepts(record, identityOf(current)),
         })

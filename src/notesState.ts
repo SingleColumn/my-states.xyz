@@ -164,7 +164,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     if (note && note.id === state.noteId && hasUncapturedEdits(state)) {
       // An immutable capture, written as a fresh revision: the version a
       // recovery copy may later be applied over (noteLineage.ts).
-      const revision = createRevision()
+      const revision = createRevision(note.content)
       const { generation } = takeCapture(state, revision)
       const snapshot: Note = { ...note, revision }
       const origin = { writerId: WRITER_ID, lineageId: state.lineageId, generation }
@@ -255,7 +255,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
         // No name: a note is named by its first line, and nothing has been
         // written at the top of this one yet. Every list that shows it says
         // "Untitled note" in place of the empty name.
-        const blank: Note = { id: createId('note'), boardId, title: '', content: '', createdAt: now, updatedAt: now, revision: createRevision() }
+        const blank: Note = { id: createId('note'), boardId, title: '', content: '', createdAt: now, updatedAt: now, revision: createRevision('') }
         await createNoteRecord(blank)
         if (cancelled) return
         setNotes([blank])
@@ -359,7 +359,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       content,
       createdAt: now,
       updatedAt: now,
-      revision: createRevision(),
+      revision: createRevision(content),
     }
     await createNoteRecord(note)
     const state = getNotesPanelRuntimeState(panelId)
@@ -633,11 +633,12 @@ async function withNameAsFirstLine(note: Note): Promise<Note> {
   // is exactly how an older note with a separate title and a headed body was
   // represented, and preserving both is the safe migration.
   if (!stored || stored === 'Untitled note') {
-    const adopted: Note = { ...note, title: derived, revision: createRevision() }
+    const adopted: Note = { ...note, title: derived, revision: createRevision(note.content) }
     return await updateIfStillThere(adopted, note)
   }
 
-  const named: Note = { ...note, content: `${markdownHeadingForText(stored)}\n\n${note.content}`, document: undefined, revision: createRevision() }
+  const content = `${markdownHeadingForText(stored)}\n\n${note.content}`
+  const named: Note = { ...note, content, document: undefined, revision: createRevision(content) }
   return await updateIfStillThere(named, note)
 }
 

@@ -569,7 +569,7 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
       id: noteIdMap.get(note.id) ?? createId('note'),
       boardId: board.id,
       // A fresh version of its own: nothing of the source's local lineage comes along.
-      revision: createRevision(),
+      revision: createRevision(note.content),
     })
   }
 

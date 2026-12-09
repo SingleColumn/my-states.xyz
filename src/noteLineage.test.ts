@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { acknowledgeSuperseded, acknowledgeWrite, adoptLineage, emptyLineage, hasUncapturedEdits, recordEdit, takeCapture } from './noteLineage'
-import { committedIdentity } from './noteRevision'
+import { committedIdentity, writingFingerprint } from './noteRevision'
 import { SaveQueue } from './saveQueue'
 
-const note = { id: 'note', boardId: 'board', title: 'Title', content: 'Old', createdAt: 1, updatedAt: 2, revision: 'rev-loaded' }
+const note = { id: 'note', boardId: 'board', title: 'Title', content: 'Old', createdAt: 1, updatedAt: 2, revision: `rev-loaded.${writingFingerprint('Old')}` }
 
 describe('note save acknowledgement (generation-based, P2)', () => {
   it('keeps a failed draft dirty and retries the same capture; the retry acknowledges it', async () => {
@@ -39,7 +39,7 @@ describe('note save acknowledgement (generation-based, P2)', () => {
 
   it('captures are recorded as pending until confirmed; an acknowledgement for another note changes nothing', () => {
     const lineage = emptyLineage(); adoptLineage(lineage, note)
-    expect(lineage.committedRevision).toBe('rev-loaded')
+    expect(lineage.committedRevision).toBe(note.revision)
     recordEdit(lineage, 0); takeCapture(lineage, 'rev-1')
     recordEdit(lineage, 5); takeCapture(lineage, 'rev-2')
     expect(lineage.pendingRevisions).toEqual(['rev-1', 'rev-2'])
