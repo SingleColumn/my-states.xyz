@@ -3,6 +3,7 @@ import {
   cameraTransform,
   choosePanelMenuItem,
   clickAt,
+  dispatch,
   dragLocator,
   expectArchitectureReportPass,
   geometryOf,
@@ -36,6 +37,32 @@ test.describe('frame: tldraw owns it', () => {
     expect(after.y).toBeGreaterThan(before.y)
     expect({ w: after.w, h: after.h }).toEqual({ w: before.w, h: before.h })
     await expectArchitectureReportPass(page)
+  })
+
+  // Reported: Writing moved partly under Music, its text under Music's
+  // header. A press on that header reached the text beneath and selected
+  // Writing, so Music could not be selected or dragged there.
+  test('a panel over another: pressing and dragging its title selects and moves it, not the panel beneath', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const music = await panelOfType(page, 'spotify')
+    await dispatch(page, { kind: 'panel.bringToFront', panelId: music.panelId })
+    await dispatch(page, { kind: 'panel.move', panelId: notes.panelId, x: music.x - 20, y: music.y - notes.h + 80 })
+    const title = await titleOf(page, music.panelId)
+    const box = (await title.boundingBox())!
+    const at = { x: box.x + 10, y: box.y + box.height / 2 }
+    // The note's text really is beneath that point.
+    expect(await noteBodyOf(await shapeOf(page, notes.panelId)).evaluate((body, { x, y }) => { const r = body.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom }, at)).toBe(true)
+
+    await page.mouse.click(at.x, at.y)
+    expect(await page.evaluate(() => (window as any).__spike.editor.getSelectedShapes().map((s: any) => s.props.panelId))).toEqual([music.panelId])
+
+    const notesBefore = geometryOf(await panelById(page, notes.panelId))
+    await dragLocator(page, title, { dx: 120, dy: 60 })
+    const after = geometryOf(await panelById(page, music.panelId))
+    expect(after.x).toBeGreaterThan(music.x)
+    expect(after.y).toBeGreaterThan(music.y)
+    expect(geometryOf(await panelById(page, notes.panelId))).toEqual(notesBefore)
   })
 
   test('right-clicking a panel title opens the canvas menu with "Hide panel"', async ({ page }) => {

@@ -265,6 +265,8 @@ function handlePanelContextMenu(
   shapeId: PanelShape['id'],
   event: React.MouseEvent<HTMLDivElement>,
 ) {
+  // On the frame, tldraw's menu and tldraw's selection, as for any shape.
+  if (!isInsidePanelContent(event.target)) return
   if (isTextInputTarget(event.target)) {
     event.stopPropagation()
     return
@@ -281,6 +283,10 @@ type PanelPressEvent = React.PointerEvent<HTMLDivElement> | React.TouchEvent<HTM
  * cannot be made in this phase.
  */
 function selectPanelOnPointerDown(editor: ReturnType<typeof useEditor>, shapeId: PanelShape['id'], event: PanelPressEvent) {
+  // A press on the frame is tldraw's, selection included: it reaches the
+  // shell now (panel-shell.css), but selecting here would undo tldraw's own
+  // choices -- several panels selected and dragged together, Shift to add.
+  if (!isInsidePanelContent(event.target)) return
   const isRightClick = 'button' in event && event.button === 2
 
   // Selecting the panel here would pull focus out of the caret, and tldraw
