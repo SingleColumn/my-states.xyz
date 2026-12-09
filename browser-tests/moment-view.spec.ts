@@ -55,6 +55,9 @@ test.describe('Moment view', () => {
     await expect(musicShape.locator('.track-title')).toHaveText('Both Sides Now')
     await expect(musicShape.locator('.transport-row')).toHaveCount(0)
     await expect(musicShape.getByRole('searchbox')).toHaveCount(0)
+    // A screenshot cannot be clicked, so the song's card shows no links (the link back to Spotify included).
+    await expect(musicShape.locator('a').filter({ visible: true })).toHaveCount(0)
+    await expect(musicShape.getByText(/on Spotify/i)).toHaveCount(0)
     await expect(page.locator('.tl-overlays')).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'Esc' })).toBeVisible()
   })

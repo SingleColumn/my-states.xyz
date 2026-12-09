@@ -92,9 +92,9 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'draft',
     reference: { w: 900, h: 900 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 900, h: 473 },
-      { type: 'notes', x: 0, y: 488, w: 510, h: 412 },
-      { type: 'spotify', x: 525, y: 488, w: 375, h: 412 },
+      { type: 'slideshow', x: 0, y: 0, w: 900, h: 435 },
+      { type: 'notes', x: 0, y: 450, w: 399, h: 450 },
+      { type: 'spotify', x: 414, y: 450, w: 486, h: 450 },
     ],
   }),
   definition({
@@ -110,9 +110,9 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'draft',
     reference: { w: 900, h: 900 },
     slots: [
-      { type: 'notes', x: 0, y: 0, w: 525, h: 900 },
-      { type: 'spotify', x: 540, y: 0, w: 360, h: 375 },
-      { type: 'slideshow', x: 540, y: 390, w: 360, h: 510 },
+      { type: 'notes', x: 0, y: 0, w: 399, h: 900 },
+      { type: 'spotify', x: 414, y: 0, w: 486, h: 450 },
+      { type: 'slideshow', x: 414, y: 465, w: 486, h: 435 },
     ],
   }),
   definition({
@@ -143,8 +143,8 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     id: 'images-music-balanced-1-1', family: 'images-music', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
     reference: { w: 750, h: 750 },
     slots: [
-      { type: 'slideshow', x: 0, y: 0, w: 750, h: 465 },
-      { type: 'spotify', x: 0, y: 480, w: 750, h: 270 },
+      { type: 'slideshow', x: 0, y: 0, w: 750, h: 390 },
+      { type: 'spotify', x: 0, y: 405, w: 750, h: 345 },
     ],
   }),
 ])

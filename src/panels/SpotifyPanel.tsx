@@ -186,7 +186,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   const [wholeSongs, setWholeSongs] = useState(() => visitPlayback.wholeSongs)
   const sectionRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
-  const [embedGeneration, setEmbedGeneration] = useState(0)
+  // Per panel rather than in this copy of it: a hidden panel's player plays
+  // on, and the copy drawn when it is shown again must ask for the same one.
+  const [embedGeneration, setEmbedGeneration] = usePanelSessionState(panelId, 'embed-generation', 0)
   // What to expect from Spotify's player, said in a card the first time this
   // visit that someone chooses music, unless they asked not to see it. The
   // footer reopens it.
@@ -421,6 +423,22 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // out separately and deliberately stay outside this: they are a grid of
   // whole cards that is either there or not.
   const listRef = useRef<HTMLDivElement | null>(null)
+  // Fewer than two whole rows of results fit beside the player: while the
+  // visitor searches, the results then cover the player instead (below).
+  // Worked out as if the player were in its place either way, so covering it
+  // does not change the answer.
+  const [roomShort, setRoomShort] = useState(false)
+  // List while choosing, player after: while the visitor searches, the
+  // results get the room and the player is compact; once something is
+  // chosen, the player gets the room back -- its full-size layout is the one
+  // that keeps the play button when the panel is narrow.
+  const [choosing, setChoosing] = useState(false)
+  // Results over the player: where the panel is too short for the player and
+  // a useful list together, the results cover the player while the visitor
+  // searches, and uncover it when something is chosen or they leave the
+  // search. Covered, not hidden or moved: Spotify's player stays exactly as
+  // it is underneath, so what it is playing carries on.
+  const resultsOverPlayer = choosing && roomShort && view.middle === 'results' && !!view.embed && !view.embed.hidden && !focusView
   useEffect(() => {
     // The list sits in a frame, and the frame in the panel's column. The
     // frame takes the list's height, so the room is measured in the column.
@@ -467,13 +485,19 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
         - Number.parseFloat(frameStyle.paddingBottom)
         - Number.parseFloat(frameStyle.borderTopWidth)
         - Number.parseFloat(frameStyle.borderBottomWidth)
+      // A part lifted out of the column (the player, while the results
+      // cover it) takes no room from the list.
+      let lifted = 0
       for (const sibling of column.children) {
         if (sibling === frame) continue
         const siblingStyle = getComputedStyle(sibling)
-        available -= (sibling as HTMLElement).offsetHeight
+        const space = (sibling as HTMLElement).offsetHeight
           + Number.parseFloat(siblingStyle.marginTop)
           + Number.parseFloat(siblingStyle.marginBottom)
+        if (siblingStyle.position === 'absolute') lifted += space
+        else available -= space
       }
+      setRoomShort(available - lifted < (2 * pitch) - gap)
       // Not even one row fits. Asking for one anyway would push the playback
       // controls out of the bottom of a column that does not scroll, and the
       // controls matter more than a whole row does.
@@ -508,7 +532,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
       if (sibling !== list.parentElement) observer.observe(sibling)
     }
     return () => observer.disconnect()
-  }, [searchHidden, searchType, results.length, view.middle, view.nextStep])
+  // resultsOverPlayer: lifting the player out of the column changes no size
+  // the observer sees, so the list is fitted again when it changes.
+  }, [searchHidden, searchType, results.length, view.middle, view.nextStep, resultsOverPlayer])
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -574,10 +600,35 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   // way the strip is drawn. Measured only while the panel is protected.
   const compositionProtected = commands.isCompositionProtected?.(panelId) ?? false
   const [stripBudget, setStripBudget] = useState<number | undefined>(undefined)
+  const [stripWidth, setStripWidth] = useState(0)
+  const linkRoomRef = useRef(0)
+  // Where the room is short, the login link goes to the footer so the
+  // full-size player (the one that keeps its play button) fits: the strip says.
+  const [linkToFooter, setLinkToFooter] = useState(false)
+  const loginMoved = linkToFooter && compositionProtected && stripBudget !== undefined && view.login === 'body' && !!view.embed && !view.embed.hidden
+  // Leaving the search ends choosing: Escape in the field, or a press
+  // anywhere but the field and the results. Pressing a result is the choice
+  // itself, handled where it is made.
+  useEffect(() => {
+    if (!choosing) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      if (target?.closest?.('.spotify-search-row, .spotify-results-frame')) return
+      setChoosing(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [choosing])
   useEffect(() => {
     const body = bodyRef.current
     if (!compositionProtected || !body || typeof ResizeObserver === 'undefined') { setStripBudget(undefined); return }
     const measure = () => {
+      // Results with no room for one whole row are folded away rather than
+      // left as an empty bar. Hidden, not removed, so the room is unchanged.
+      const frame = body.querySelector<HTMLElement>('.spotify-results-frame')
+      const list = frame?.querySelector<HTMLElement>('.playlist-list')
+      const row = list?.firstElementChild as HTMLElement | null | undefined
+      if (frame && list) frame.classList.toggle('is-folded', list.clientHeight < (row?.offsetHeight || 1))
       const strip = body.querySelector<HTMLElement>('.spotify-embed-strip')
       if (!strip || body.clientHeight <= 0) return
       const bodyStyle = getComputedStyle(body)
@@ -587,17 +638,35 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
         const style = getComputedStyle(element)
         if (style.position === 'absolute' || style.display === 'none') continue
         const margins = element.classList.contains('spotify-player-block') ? 0 : Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)
-        needed += element.offsetHeight + margins
+        // A part that gives way (the results' frame) counts at the least it
+        // can shrink to, not the room it has taken: it grows into whatever the
+        // compact player leaves, and counting that would keep the compact
+        // player for good -- without its play button when it is narrow.
+        const givesWay = Number.parseFloat(style.flexShrink) > 0 && style.minHeight !== 'auto'
+        needed += (givesWay ? Number.parseFloat(style.minHeight) || 0 : element.offsetHeight) + margins
       }
-      const budget = Math.floor(strip.offsetHeight + body.clientHeight - needed)
-      setStripBudget((previous) => (previous !== undefined && Math.abs(previous - budget) <= 1 ? previous : budget))
+      // The room is measured without the login link under the player, which
+      // can give its place up to the footer; what it takes is kept from when
+      // it was last there, as it is not measurable from the footer.
+      const link = body.querySelector<HTMLElement>('.spotify-player-block > .spotify-login-link')
+      if (link) {
+        const linkStyle = getComputedStyle(link)
+        const blockGap = Number.parseFloat(getComputedStyle(link.parentElement!).rowGap) || 0
+        linkRoomRef.current = Math.ceil(link.offsetHeight + Number.parseFloat(linkStyle.marginTop) + Number.parseFloat(linkStyle.marginBottom) + blockGap)
+      }
+      const budget = Math.floor(strip.offsetHeight + body.clientHeight - needed + (link ? linkRoomRef.current : 0))
+      // Covered by the results, the player keeps the size it had: with it
+      // lifted out of the column the room looks larger than it is, and a
+      // player that changed size under the cover would change back on a choice.
+      if (!resultsOverPlayer) setStripBudget((previous) => (previous !== undefined && Math.abs(previous - budget) <= 1 ? previous : budget))
+      setStripWidth(strip.offsetWidth)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(body)
     for (const child of body.children) observer.observe(child)
     return () => observer.disconnect()
-  }, [compositionProtected, focusView, searchHidden, embedEntity])
+  }, [compositionProtected, focusView, searchHidden, embedEntity, view.middle, resultsOverPlayer])
 
   function explainPreviewsOnce() {
     setReturnCheck(null)
@@ -613,12 +682,14 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
    * own player below loads it, waiting for the visitor to press play.
    */
   function choosePlaylist(playlist: SpotifyPlaylistSummary, source: 'search' | 'curated') {
+    setChoosing(false)
     if (source === 'curated') posthog.capture('spotify_curated_playlist_selected')
     spotify.selectPlaylist(playlist, panelId)
     explainPreviewsOnce()
   }
 
   function chooseTrack(track: SpotifyTrackSummary) {
+    setChoosing(false)
     spotify.selectTrack(track, panelId)
     explainPreviewsOnce()
   }
@@ -644,8 +715,9 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
 
   // The one action that goes with the line about Spotify's player, when there
   // is one: reload after a login elsewhere, or listen on Spotify itself when
-  // its player cannot load here.
-  const embedHelp = view.offerReload ? (
+  // its player cannot load here. Never in a moment: it is a picture of the
+  // board, where nothing can be pressed.
+  const embedHelp = momentView ? null : view.offerReload ? (
     <button className="card-icon-button is-wide spotify-embed-action" type="button" onClick={() => window.location.reload()}>
       <RotateCcw size={16} aria-hidden="true" />
       Reload page
@@ -674,7 +746,7 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
   ) : null
 
   return (
-    <section ref={sectionRef} className={`panel panel-spotify-surface${focusView && !momentView ? ' is-focus-view' : ''}${searchHidden ? ' is-search-hidden' : ''}${momentView && !view.chosen ? ' is-moment-empty' : ''}${view.middle === 'player' ? ' is-player-middle' : ''}`}>
+    <section ref={sectionRef} className={`panel panel-spotify-surface${focusView && !momentView ? ' is-focus-view' : ''}${searchHidden ? ' is-search-hidden' : ''}${momentView && !view.chosen ? ' is-moment-empty' : ''}${view.middle === 'player' ? ' is-player-middle' : ''}${resultsOverPlayer ? ' is-results-over-player' : ''}`}>
       <PanelHeader
         panelId={panelId}
         panelType="spotify"
@@ -739,8 +811,12 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
                 const next = event.target.value
                 if (query.trim() === '' && next.trim() !== '') commands.expandPanelFromStartingHeight(panelId)
                 setQuery(next)
+                setChoosing(true)
                 setReturnCheck(null)
               }}
+              onFocus={() => setChoosing(true)}
+              onPointerDown={() => setChoosing(true)}
+              onKeyDown={(event) => { if (event.key === 'Escape') setChoosing(false) }}
               placeholder={searchType === 'tracks' ? 'Search songs' : 'Search playlists'}
             />
             {/* Clears what was typed and nothing else, inside the field it
@@ -796,6 +872,10 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               <div className="track-copy">
                 <p className="track-title">{view.chosen.title}</p>
                 <p className="track-meta">{view.chosen.meta}</p>
+                {/* No link back here: this cover stands in for Spotify's player
+                    only in a moment (a screenshot, where nothing can be
+                    clicked) and when the player failed to load, where Open in
+                    Spotify below already is the link. */}
               </div>
             ) : null}
             {view.nextStep ? <p className="spotify-chosen-note">{view.nextStep}</p> : null}
@@ -808,17 +888,19 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               {suggestionCards.map((suggestion) => {
                 const isChosen = suggestion.id === shownPlaylist.id
                 return (
-                  <button
-                    className={isChosen ? 'suggestion-card is-current' : 'suggestion-card'}
-                    type="button"
-                    key={suggestion.id}
-                    aria-pressed={isChosen}
-                    disabled={busy}
-                    onClick={() => choosePlaylist(suggestion, 'curated')}
-                  >
-                    {suggestion.image ? <img src={suggestion.image} alt="" /> : <div className="suggestion-card-art" />}
-                    <strong>{suggestion.name}</strong>
-                  </button>
+                  <div className="spotify-choice is-card" key={suggestion.id}>
+                    <button
+                      className={isChosen ? 'suggestion-card is-current' : 'suggestion-card'}
+                      type="button"
+                      aria-pressed={isChosen}
+                      disabled={busy}
+                      onClick={() => choosePlaylist(suggestion, 'curated')}
+                    >
+                      {suggestion.image ? <img src={suggestion.image} alt="" /> : <div className="suggestion-card-art" />}
+                      <strong>{suggestion.name}</strong>
+                    </button>
+                    <SpotifyLinkBack url={suggestion.url} name={suggestion.name} />
+                  </div>
                 )
               })}
             </div>
@@ -842,20 +924,22 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
             {spotify.tracks.map((track) => {
               const isChosen = spotify.selectedTrack?.id === track.id
               return (
-                <button
-                  className={isChosen ? 'playlist-option is-current' : 'playlist-option'}
-                  type="button"
-                  key={track.id}
-                  aria-pressed={isChosen}
-                  disabled={busy}
-                  onClick={() => chooseTrack(track)}
-                >
-                  {track.image ? <img src={track.image} alt="" /> : <div />}
-                  <span>
-                    <strong>{track.name}</strong>
-                    <small>{track.artists} - {track.album}</small>
-                  </span>
-                </button>
+                <div className="spotify-choice is-row" key={track.id}>
+                  <button
+                    className={isChosen ? 'playlist-option is-current' : 'playlist-option'}
+                    type="button"
+                    aria-pressed={isChosen}
+                    disabled={busy}
+                    onClick={() => chooseTrack(track)}
+                  >
+                    {track.image ? <img src={track.image} alt="" /> : <div />}
+                    <span>
+                      <strong>{track.name}</strong>
+                      <small>{track.artists} - {track.album}</small>
+                    </span>
+                  </button>
+                  <SpotifyLinkBack url={track.url} name={track.name} />
+                </div>
               )
             })}
             {searchState === 'searching' ? <p className="playlist-list-note">Looking for songs…</p> : null}
@@ -868,27 +952,29 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
             {spotify.playlists.map((playlist) => {
               const isChosen = playlist.id === shownPlaylist.id
               return (
-                <button
-                  className={isChosen ? 'playlist-option is-current' : 'playlist-option'}
-                  type="button"
-                  key={playlist.id}
-                  aria-pressed={isChosen}
-                  disabled={busy}
-                  // Chooses the playlist; Spotify's player loads it.
-                  onClick={() => choosePlaylist(playlist, 'search')}
-                >
-                  {playlist.image ? <img src={playlist.image} alt="" /> : <div />}
-                  <span>
-                    <strong>{playlist.name}</strong>
-                    <small>
-                      {playlist.owner} - {playlist.trackCount} tracks
-                    </small>
-                  </span>
-                </button>
+                <div className="spotify-choice is-row" key={playlist.id}>
+                  <button
+                    className={isChosen ? 'playlist-option is-current' : 'playlist-option'}
+                    type="button"
+                    aria-pressed={isChosen}
+                    disabled={busy}
+                    // Chooses the playlist; Spotify's player loads it.
+                    onClick={() => choosePlaylist(playlist, 'search')}
+                  >
+                    {playlist.image ? <img src={playlist.image} alt="" /> : <div />}
+                    <span>
+                      <strong>{playlist.name}</strong>
+                      <small>
+                        {playlist.owner} - {playlist.trackCount} tracks
+                      </small>
+                    </span>
+                  </button>
+                  <SpotifyLinkBack url={playlist.url} name={playlist.name} />
+                </div>
               )
             })}
             {searchState === 'results' && spotify.playlistsHaveMore ? (
-              <button className="card-icon-button is-wide playlist-list-more" type="button" disabled={busy} onClick={() => void run(spotify.loadMorePlaylists)}>
+              <button className="card-icon-button is-wide playlist-list-more" type="button" disabled={busy} onClick={() => { setChoosing(true); void run(spotify.loadMorePlaylists) }}>
                 Show more playlists
               </button>
             ) : null}
@@ -939,6 +1025,10 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               height={view.embed.height}
               hidden={view.embed.hidden}
               budget={compositionProtected ? stripBudget : undefined}
+              linkRoom={view.login === 'body' ? linkRoomRef.current : 0}
+              width={stripWidth}
+              preferCompact={choosing && view.middle === 'results' && !resultsOverPlayer}
+              onLinkPlacement={(inBody) => setLinkToFooter(!inBody)}
               onStatus={(status) => {
                 if (status === 'failed') setFailedEntity(embedEntity)
               }}
@@ -952,7 +1042,7 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
               onPlayedLength={notePlayedLength}
             />
           ) : null}
-          {view.login === 'body' && view.embed && !view.embed.hidden ? loginLink : null}
+          {view.login === 'body' && view.embed && !view.embed.hidden && !loginMoved ? loginLink : null}
         </div>
 
       </div>
@@ -963,20 +1053,30 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
         </span>
         <div className="card-footer-status">
           {focusView ? embedHelp : null}
-          {/* The panel is titled "Music", so the service is credited here instead. */}
-          <span className="card-footer-service">Spotify</span>
+          {/* The panel is titled "Music", so the service is credited here
+              instead, with Spotify's official full logo, as its Developer
+              Policy (II.4.1) and branding guidelines ask: white on a dark
+              theme, black on a light one, picked by the stylesheet. */}
+          <span className="spotify-attribution">
+            <img className="spotify-logo is-for-dark" src="/brand/spotify/Spotify_Full_Logo_RGB_White.png" alt="Spotify" />
+            <img className="spotify-logo is-for-light" src="/brand/spotify/Spotify_Full_Logo_RGB_Black.png" alt="Spotify" />
+          </span>
           {error ? (
             <span className="error-text">{error}</span>
           ) : (focusView && view.nextStep) || wholeSongs ? null : (
             <>
-              <button className="spotify-footer-link" type="button" onClick={() => setNoticeOpen(true)} title="What to expect from Spotify's player">
-                Previews without a login
+              {/* Short on screen so the footer stays one line beside Spotify's
+                  logo; the full wording is the accessible name and the tooltip,
+                  and starts with what is shown. */}
+              <button className="spotify-footer-link" type="button" onClick={() => setNoticeOpen(true)} aria-label="Previews without a login" title="Previews without a login: what to expect from Spotify's player">
+                Previews
               </button>
-              {/* Only where the body has no room for it: the focus view, and
-                  the suggestions or results before anything is chosen. */}
-              {view.login === 'footer' ? (
-                <a className="spotify-footer-link" href={SPOTIFY_LOGIN_URL} target="_blank" rel="noopener noreferrer" onClick={leaveToLogIn} title="Opens Spotify's login page in a new tab">
-                  {focusView ? 'Log in' : 'Log in to Spotify'}
+              {/* Only where the body has no room for it: the focus view, the
+                  suggestions or results before anything is chosen, and a
+                  panel a layout sized where the full-size player needs it. */}
+              {view.login === 'footer' || loginMoved ? (
+                <a className="spotify-footer-link" href={SPOTIFY_LOGIN_URL} target="_blank" rel="noopener noreferrer" onClick={leaveToLogIn} aria-label="Log in to Spotify" title="Log in to Spotify: opens Spotify's login page in a new tab">
+                  Log in
                 </a>
               ) : null}
             </>
@@ -985,6 +1085,30 @@ export function SpotifyPanel({ panelId }: { panelId: string }) {
       </footer>
       {noticeOpen ? <SpotifyPreviewNotice onClose={() => setNoticeOpen(false)} loginUrl={SPOTIFY_LOGIN_URL} onLogIn={leaveToLogIn} /> : null}
     </section>
+  )
+}
+
+/**
+ * The way to the music on Spotify itself. Spotify's Developer Policy (II.4.2)
+ * asks that its cover art and names always come with a link back to them on
+ * Spotify. A sibling of the card's own button, not inside it, since a link
+ * cannot sit inside a button; and never on the cover art, which Spotify's
+ * branding rules say must not be overlaid.
+ */
+function SpotifyLinkBack({ url, name }: { url: string; name: string }) {
+  if (!url) return null
+  return (
+    <a
+      className="spotify-link-back"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      // Spotify's branding guidelines name the link wording: "Listen on Spotify" is one of them.
+      aria-label={`Listen to ${name} on Spotify`}
+      title="Listen on Spotify"
+    >
+      <ExternalLink size={13} aria-hidden="true" />
+    </a>
   )
 }
 

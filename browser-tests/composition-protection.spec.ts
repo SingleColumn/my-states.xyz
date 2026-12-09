@@ -264,7 +264,7 @@ test('a resize by tldraw\'s own handle releases it; one cancelled with Escape do
   await context.close()
 })
 
-test('a change of music releases it and the app fits the panel again; the same music again, or a link that fails, does not', async ({ page, browser }) => {
+test('a change of music keeps it (since R1): the panel keeps its composed size through zoom and undo; the same music again, or a link that fails, changes nothing', async ({ page, browser }) => {
   const { S } = await composedMusic(page, 'put-away')
   const shared = await share(page)
   sharedRect(shared, S)
@@ -278,16 +278,16 @@ test('a change of music releases it and the app fits the panel again; the same m
   const failed = await recipient.evaluate((panelId) => window.myStates!.dispatch({ kind: 'spotify.loadPlaylistUrl', panelId, url: 'https://open.spotify.com/playlist/abc123' }).then(() => 'done', (error: Error) => error.message), id)
   expect(failed).not.toBe('done')
   expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
-  // Other music: the person's choice; the app's fitting applies again.
+  // Other music: still the composition -- a layout's geometry does not
+  // depend on the music in it -- so the app does not refit the panel.
   await dispatch(recipient, { kind: 'panel.update', panelId: id, config: { track: track2 } }); await settle(recipient, 1500)
-  expect((await music(recipient)).protected).toBe(false)
-  const before = (await music(recipient)).rect[3]
+  expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
   await zoomBy(recipient, 0.6); await settle(recipient, 1500)
-  expect((await music(recipient)).rect[3]).not.toBe(before)
-  // Undo the change of music: the composition and its protection come back.
+  expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
+  // Undo the change of music: the same composition, still protected.
   await zoomBy(recipient, 1 / 0.6); await settle(recipient, 1500)
   await undo(recipient); await settle(recipient, 1500)
-  expect((await music(recipient)).protected).toBe(true)
+  expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
   await context.close()
 })
 
@@ -570,7 +570,7 @@ test.describe('Show search (R.4)', () => {
 
 test.describe('a change of music beneath a presentation (R.5)', () => {
   for (const over of ['focus', 'full screen'] as const) {
-    test(`beneath ${over}: the rectangle given back is no longer protected once the music changed; undo brings the music and the protection back`, async ({ page, browser }) => {
+    test(`beneath ${over}: the rectangle given back is still protected after the music changed (since R1); undo keeps it`, async ({ page, browser }) => {
       const { S } = await composedMusic(page, 'put-away')
       const shared = await share(page)
       sharedRect(shared, S)
@@ -579,14 +579,11 @@ test.describe('a change of music beneath a presentation (R.5)', () => {
       await command(recipient, over === 'focus' ? 'togglePanelFocusView' : 'togglePanelFullScreen', id); await settle(recipient, 1500)
       await dispatch(recipient, { kind: 'panel.update', panelId: id, config: { track: track2 } }); await settle(recipient, 1500)
       await command(recipient, over === 'focus' ? 'togglePanelFocusView' : 'togglePanelFullScreen', id); await settle(recipient, 1500)
-      const exited = await music(recipient)
-      expect(exited.rect[2]).toBe(S.rect[2])
-      expect(exited.protected).toBe(false)
-      expect((await saveAndRead(recipient)).composition?.[id]).toBeUndefined()
-      // The app's fitting applies again.
-      const h = exited.rect[3]
+      expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
+      expect((await saveAndRead(recipient)).composition?.[id]).toBeDefined()
+      // The app does not refit it.
       await zoomBy(recipient, 0.6); await settle(recipient, 1500)
-      expect((await music(recipient)).rect[3]).not.toBe(h)
+      expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
       await zoomBy(recipient, 1 / 0.6); await settle(recipient, 1500)
       // Back through the exit and the change of music: Track A, and its composition, protected.
       await undo(recipient); await settle(recipient, 1200)
@@ -630,7 +627,7 @@ test('a Music panel received in full screen: the full-screen rectangle follows t
   await context.close()
 })
 
-test('Clear Music beneath focus view releases the remembered composition; undo brings the music and the protection back (R.5)', async ({ page, browser }) => {
+test('Clear Music beneath focus view leaves the remembered composition protected (since R1); undo brings the music back, still protected', async ({ page, browser }) => {
   const { S } = await composedMusic(page, 'put-away')
   const shared = await share(page)
   sharedRect(shared, S)
@@ -639,9 +636,9 @@ test('Clear Music beneath focus view releases the remembered composition; undo b
   await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500)
   expect(await command(recipient, 'clearMusic', id)).toMatchObject({ ok: true }); await settle(recipient, 1500)
   if ((await music(recipient)).focusView) { await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500) }
-  expect((await music(recipient)).protected).toBe(false)
-  expect((await saveAndRead(recipient)).composition?.[id]).toBeUndefined()
-  // Back to the music: the composition beneath focus view is protected again.
+  expect((await music(recipient)).protected).toBe(true)
+  expect((await saveAndRead(recipient)).composition?.[id]).toBeDefined()
+  // Back to the music: the composition beneath focus view, still protected.
   while ((await music(recipient)).focusView === false) { await undo(recipient); await settle(recipient, 800) }
   await undo(recipient); await settle(recipient, 1200)
   const back = await music(recipient)
@@ -830,7 +827,7 @@ test.describe('releases that leave the record unchanged, through history (6C, se
   })
 })
 
-test.describe('a new choice of the same music is new intent, not undo (6C, A -> B -> A)', () => {
+test.describe('choices of music beneath a presentation keep the composition (6C A -> B -> A; since R1)', () => {
   async function receivedUnder(page: Page, browser: Browser, over: 'focus' | 'full screen' | 'nested') {
     const { S } = await composedMusic(page, 'put-away')
     const shared = await share(page)
@@ -850,20 +847,16 @@ test.describe('a new choice of the same music is new intent, not undo (6C, A -> 
   }
 
   for (const over of ['focus', 'full screen', 'nested'] as const) {
-    test(`beneath ${over}: A -> B -> A chosen again gives the rectangle back unprotected; A -> B -> undo gives it back protected`, async ({ page, browser }) => {
+    test(`beneath ${over}: A -> B -> A gives the rectangle back protected, and the app does not refit it`, async ({ page, browser }) => {
       const { context, page: recipient, id, S } = await receivedUnder(page, browser, over)
       await choose(recipient, id, track2)
       await choose(recipient, id, track)
       await leave(recipient, id, over)
-      const again = await music(recipient)
-      expect(again.rect.slice(0, 3)).toEqual(S.rect.slice(0, 3))
-      expect(again.protected).toBe(false)
+      expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
       await saved(recipient)
-      expect((await record(recipient)).local.presentationRecovery.composition?.[id]).toBeUndefined()
-      // The app's fitting applies to it again.
-      const h = again.rect[3]
+      expect((await record(recipient)).local.presentationRecovery.composition?.[id]).toBeDefined()
       await zoomBy(recipient, 0.6); await settle(recipient, 1500)
-      expect((await music(recipient)).rect[3]).not.toBe(h)
+      expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
       await context.close()
     })
   }
@@ -877,7 +870,7 @@ test.describe('a new choice of the same music is new intent, not undo (6C, A -> 
     await context.close()
   })
 
-  test('set by hand beneath focus: A -> B -> A gives back the person\'s size, still set by hand, not protected', async ({ page, browser }) => {
+  test('set by hand beneath focus: A -> B -> A gives back the person\'s size, set by hand and protected, as without the change (R.2)', async ({ page, browser }) => {
     const { R } = await handSetUnder(page, 'focus')
     const shared = await share(page)
     const { context, page: recipient } = await receive(browser, shared)
@@ -885,20 +878,21 @@ test.describe('a new choice of the same music is new intent, not undo (6C, A -> 
     await choose(recipient, id, track2)
     await choose(recipient, id, track)
     await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500)
-    expect(await music(recipient)).toMatchObject({ rect: R.rect, protected: false })
+    expect(await music(recipient)).toMatchObject({ rect: R.rect, protected: true })
     const stored = await saveAndRead(recipient)
     expect(stored.provenance[id]).toMatchObject({ current: { h: R.rect[3] } })
-    expect(stored.composition?.[id]).toBeUndefined()
+    expect(stored.composition?.[id]).toMatchObject({ current: { h: R.rect[3] } })
     await context.close()
   })
 
-  test('Clear Music beneath focus, then A chosen again: not protected; undo of the clear instead: protected', async ({ page, browser }) => {
+  test('Clear Music beneath focus, then A chosen again: still protected', async ({ page, browser }) => {
     const { context, page: recipient, id, S } = await receivedUnder(page, browser, 'focus')
     expect(await command(recipient, 'clearMusic', id)).toMatchObject({ ok: true }); await settle(recipient, 1500)
     if (!(await music(recipient)).focusView) { await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500) }
     await choose(recipient, id, track)
     if ((await music(recipient)).focusView) { await command(recipient, 'togglePanelFocusView', id); await settle(recipient, 1500) }
-    expect((await music(recipient)).protected).toBe(false)
+    expect((await music(recipient)).protected).toBe(true)
+    void S
     await context.close()
   })
 
@@ -909,9 +903,7 @@ test.describe('a new choice of the same music is new intent, not undo (6C, A -> 
     await reopen(recipient)
     await choose(recipient, id, track)
     await leave(recipient, id, 'focus')
-    const back = await music(recipient)
-    expect(back.rect.slice(0, 3)).toEqual(S.rect.slice(0, 3))
-    expect(back.protected).toBe(false)
+    expect(await music(recipient)).toMatchObject({ rect: S.rect, protected: true })
     await context.close()
   })
 })

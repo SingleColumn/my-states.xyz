@@ -469,6 +469,13 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu, .layout-picke
   height: var(--size-tldraw-icon);
 }
 
+/* Pause and Show for music playing from a hidden Music panel, kept together. */
+.app-chrome-hidden-music {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--space-top-toolbar-gap);
+}
+
 .app-chrome-control {
   display: inline-flex;
   align-items: center;

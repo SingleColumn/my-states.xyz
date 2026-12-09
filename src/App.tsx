@@ -51,6 +51,7 @@ import './spike/spike.css'
 // SPIKE: hides the canvas layer while Editor mode is on at load; spikeState.set keeps it in step afterwards.
 if (isSpikeS1On) document.documentElement.setAttribute('data-spike-s1', '')
 import { ThemeCredit } from './ThemeCredit'
+import { releaseUnshownPlayer, releaseUnshownPlayers, setHiddenPanelCheck } from './panels/SpotifyEmbedStrip'
 import type { Board, CanvasCamera, PanelType } from './types'
 
 const shapeUtils = [PanelShapeUtil]
@@ -196,22 +197,19 @@ function AppContent() {
   // its own (Policy B, Step 6B): a received board's Music, as it arrived. Kept
   // by object like handSizedRef, so history puts the protection back with the
   // rectangle. Not "set by hand"; ended by the person changing the panel's
-  // size or its music. Saved with the board (presentationRecovery.ts,
+  // size (since R1 no longer by changing its music). Saved with the board (presentationRecovery.ts,
   // CompositionProtection).
   const composedRef = useRef(new WeakSet<object>())
-  // The choice of music each protected remembered rectangle was composed
-  // with. A rectangle beneath focus view or full screen is kept unchanged
-  // while the music changes above it (history may still put that music
-  // back), so its protection holds only while the panel still has the same
-  // choice: given back, saved and reported by that test, never by changing
-  // the rectangle.
+  // The composition each protected remembered rectangle (beneath focus view
+  // or full screen) belongs to: given back protected only to a panel that
+  // carries the same token, saved and reported by that test, never by
+  // changing the rectangle.
   //
-  // A choice is the music as chosen once, not the track or playlist alone
-  // (musicIntentRef): each Music record carries a token, kept by every
-  // change that leaves its music as it was (a move, a fit, artwork filled
-  // in) and new whenever the music changes. History puts back records with
-  // the token they had, so undoing a change of music brings the composition
-  // back; choosing the same track again later is a new choice, and does not.
+  // Each Music record carries a token (musicIntentRef), passed on to every
+  // record that follows it. Until R1 a change of music started a new token,
+  // which ended the protection; since R1 the token outlasts the music, as a
+  // layout's geometry does not depend on the music in it, and only a resize
+  // ends the protection (composedRef).
   const composedIdentityRef = useRef(new WeakMap<object, object>())
   const musicIntentRef = useRef(new WeakMap<object, object>())
   const intentOf = useCallback((record: object) => {
@@ -357,6 +355,8 @@ function AppContent() {
     // Nothing scheduled for the outgoing board may run against this one (its
     // changes were flushed before the switch, boardState.ts loadBoard).
     persistCanvasRef.current?.cancel()
+    // Music playing from the outgoing board's hidden Music panel goes with it.
+    releaseUnshownPlayers()
     restoringCanvasRef.current = true
     try {
       withRestoreWriteAccess(editor, () => editor.run(() => {
@@ -649,6 +649,18 @@ function AppContent() {
       // change itself, a frame earlier (P3B, the tracker above).
       saveActivity.boardUpdates += 1
     }, { source: 'all', scope: 'all' })
+    // A hidden Music panel's music plays on, out of sight (SpotifyEmbedStrip).
+    // It asks here whether a panel is only hidden, and is let go of when its
+    // panel is deleted.
+    setHiddenPanelCheck((panelId) => {
+      const shape = getPanelShape(editor, panelId)
+      return shape !== undefined && !shape.props.visible
+    })
+    const removeDeletedMusicListener = editor.store.listen(({ changes }) => {
+      for (const record of Object.values(changes.removed)) {
+        if (record.typeName === 'shape' && isPanelShape(record)) releaseUnshownPlayer(record.props.panelId)
+      }
+    }, { scope: 'document' })
     const removeHiddenPersistence = registerHiddenCanvasPersistence(editor.store,
       () => document.visibilityState === 'hidden' && !restoringCanvasRef.current,
       () => saveNow(),
@@ -744,14 +756,18 @@ function AppContent() {
       seen.add(previous)
       if (seen.has(next)) return
       seen.add(next)
-      // The choice of music follows every new record, the app's own writes included.
-      musicIntentRef.current.set(next, musicIdentity(previous as PanelShape) === musicIdentity(next as PanelShape) ? intentOf(previous) : {})
+      // The composition token follows every new record, the app's own writes
+      // and a change of music included: a layout's geometry does not depend on
+      // the music in it (R1: the play button must stay reachable after music
+      // is chosen in a layout).
+      musicIntentRef.current.set(next, intentOf(previous))
       if (isPresentationWriteInProgress() || restoringCanvasRef.current) return
       const resized = next.props.h !== (previous as PanelShape).props.h || next.props.w !== (previous as PanelShape).props.w
       if (resized || handSizedRef.current.has(previous)) handSizedRef.current.add(next)
-      // Moved, rotated, shown, its artwork filled in: still the composition.
-      // Resized, or its music changed: the person's own intent from now on.
-      if (!resized && composedMarks.has(previous) && musicIdentity(previous as PanelShape) === musicIdentity(next as PanelShape)) composedRef.current.add(next)
+      // Moved, rotated, shown, its artwork filled in, its music changed: still
+      // the composition -- a layout's geometry does not depend on which music
+      // is in it. Resized: the person's own intent from now on.
+      if (!resized && composedMarks.has(previous)) composedRef.current.add(next)
     })
     // Decisions kept with a witness (decisionsRef) follow it through ordinary
     // changes -- the next command's facts, a panel moved -- and stay with the
@@ -861,6 +877,9 @@ function AppContent() {
       removeCopyHandler()
       persistCanvasRef.current = null
       removeStoreListener()
+      removeDeletedMusicListener()
+      setHiddenPanelCheck(() => false)
+      releaseUnshownPlayers()
       removeHiddenPersistence()
       removeSelectionListener()
       document.removeEventListener('visibilitychange', saveWhenHidden)
@@ -1101,9 +1120,12 @@ function AppContent() {
 
   // Music's search put away (D2): one step with the panel fitted to what is
   // left. Also what coming back from Spotify's own page does (D4).
+  // A panel placed by a layout keeps the size the layout gave it (Policy B),
+  // as the fit kept up afterwards already does (writePanelFit): shrinking it
+  // to the player would leave a hole in the composition.
   const hideSearch = useCallback((panelId: string) => (
-    runMeasuredCommand((inputs) => planHideSearch(inputs, panelId), panelId, (editor) => (getPanelShape(editor, panelId)?.props.focusView ? null : 'search-hidden'))
-  ), [runMeasuredCommand])
+    runMeasuredCommand((inputs) => planHideSearch(inputs, panelId), panelId, (editor) => (getPanelShape(editor, panelId)?.props.focusView || isCompositionProtected(panelId) ? null : 'search-hidden'))
+  ), [runMeasuredCommand, isCompositionProtected])
 
   // Music's search shown again (D2, D5, D6): one step.
   const showSearch = useCallback((panelId: string) => (
@@ -1723,9 +1745,8 @@ function carryMarks(
         continue
       }
       if (released.has(next.props.panelId)) continue
-      // Composition protection ends with the music it was composed with (a
-      // command that clears the music); a size set by hand does not.
-      if (composition && musicIdentity(previous) !== musicIdentity(next)) continue
+      // Composition protection outlasts the music, as a size set by hand
+      // does: a command that clears the music leaves it.
       const before = restoresOf(prepared.originalPageState.meta, next.props.panelId)
       const after = restoresOf(prepared.pageState.meta, next.props.panelId)
       if (hand.has(previous)) for (const rect of after) {

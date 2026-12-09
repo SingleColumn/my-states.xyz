@@ -4,7 +4,8 @@ import {
   TldrawUiPopover, TldrawUiPopoverContent, TldrawUiPopoverTrigger, TldrawUiToolbar, TldrawUiToolbarButton,
   useCanRedo, useCanUndo, useEditor, usePassThroughWheelEvents, useReadonly, useValue,
 } from 'tldraw'
-import { AlignHorizontalDistributeCenter, Hand, Settings, Share2 } from 'lucide-react'
+import { AlignHorizontalDistributeCenter, Hand, Music, Pause, Play, Settings, Share2 } from 'lucide-react'
+import { getHiddenMusic, subscribeHiddenMusic, toggleHiddenMusic } from './panels/SpotifyEmbedStrip'
 import { CanvasViewControls } from './CanvasViewControls'
 import { LayoutPicker, type LayoutPickerProps } from './LayoutPicker'
 import { BoardToolbar } from './BoardToolbar'
@@ -233,6 +234,7 @@ export function AppChrome({
       <div className="app-chrome-spacer" aria-hidden="true" />
 
       <nav className="app-chrome-tldraw" aria-label="Board and application controls">
+        <HiddenMusicControl onShow={onRestorePanel} />
         <ShareLauncher busy={boardBusy} />
         <BoardThemeSelect />
         <button
@@ -247,6 +249,40 @@ export function AppChrome({
         {/* Log in, and later the account menu, goes here when it exists. No
             space is held for it until then, so Settings sits at the right edge. */}
       </nav>
+    </div>
+  )
+}
+
+/**
+ * Music from a hidden Music panel plays on (a layout without the panel, or the
+ * panel hidden by hand), so the toolbar offers the way to pause it, and to
+ * bring the panel back. Shown only while that is the case.
+ */
+function HiddenMusicControl({ onShow }: { onShow(panelId: string): void }) {
+  const music = useSyncExternalStore(subscribeHiddenMusic, getHiddenMusic)
+  if (!music) return null
+  return (
+    <div className="app-chrome-hidden-music" role="group" aria-label="Music from the hidden Music panel">
+      <button
+        className="app-chrome-control"
+        type="button"
+        aria-label={music.playing ? 'Pause the music' : 'Play the music'}
+        title={music.playing ? 'The Music panel is hidden; its music is playing. Pause it.' : 'The Music panel is hidden; its music is paused. Play it.'}
+        onClick={() => toggleHiddenMusic(music.panelId)}
+      >
+        {music.playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+        <span>{music.playing ? 'Music playing' : 'Music paused'}</span>
+      </button>
+      <button
+        className="app-chrome-control"
+        type="button"
+        aria-label="Show the Music panel"
+        title="Show the Music panel"
+        onClick={() => onShow(music.panelId)}
+      >
+        <Music size={16} aria-hidden="true" />
+        <span>Show</span>
+      </button>
     </div>
   )
 }

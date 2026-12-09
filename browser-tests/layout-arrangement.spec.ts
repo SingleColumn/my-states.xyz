@@ -311,13 +311,15 @@ test('E: arranged Music is protected composition: environment and playing leave 
   expect((await stored(page)).board.local.presentationRecovery.provenance[ids.music]).toMatchObject({ current: { h: 360 } })
   await undo(page); await settle(page)
   expect(await isProtected(page, ids.music)).toBe(true)
-  // Another track: released. Undo: protected; redo: released.
+  // Another track: still the composition (since R1 a layout's size outlasts
+  // the music in it). Undo and redo: protected throughout.
   await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track: track2 } }); await settle(page, 1200)
-  expect(await isProtected(page, ids.music)).toBe(false)
+  expect(await isProtected(page, ids.music)).toBe(true)
+  expect(panelOf(await snapshot(page), ids.music).rect.slice(2, 4)).toEqual(arranged.slice(2, 4)) // moved earlier; the size is the layout's
   await undo(page); await settle(page)
   expect(await isProtected(page, ids.music)).toBe(true)
   await redo(page); await settle(page)
-  expect(await isProtected(page, ids.music)).toBe(false)
+  expect(await isProtected(page, ids.music)).toBe(true)
   await undo(page); await settle(page)
   // Switching boards and reopening keep it.
   await saved(page)
@@ -361,13 +363,20 @@ test('E2: after an arrangement, ordinary editing is unrestricted and each step u
 // --------------------------------------------------------------- scenario F
 
 test.describe('F: Music already at its slot (equal geometry)', () => {
-  /** Arranged, then the music changed (protection released; same rectangle), then Writing moved off its slot. */
+  /**
+   * Arranged, then resized by hand and back to the slot's size (protection
+   * released; same rectangle). Until R1 a change of music released it; since
+   * R1 only a resize does.
+   */
   async function releasedAtSlot(page: Page) {
     const ids = await board(page)
     await withTrack(page, ids.music)
     const assignment = { slideshow: ids.images, notes: ids.notes, spotify: ids.music }
     expect(await arrange(page, THREE, assignment)).toMatchObject({ ok: true })
-    await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track: track2 } }); await settle(page, 1200)
+    const slot = panelOf(await snapshot(page), ids.music).rect
+    await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: slot[2] + 40, h: slot[3] + 40 }); await settle(page)
+    await dispatch(page, { kind: 'panel.resize', panelId: ids.music, w: slot[2], h: slot[3] }); await settle(page, 1200)
+    expect(panelOf(await snapshot(page), ids.music).rect).toEqual(slot)
     expect(await isProtected(page, ids.music)).toBe(false)
     const slotRect = panelOf(await snapshot(page), ids.music).rect
     return { ids, assignment, slotRect }

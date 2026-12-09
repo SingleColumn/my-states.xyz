@@ -20,7 +20,7 @@ import { boardPicker, chooseBoardMenuItem, createBoardFromToolbar, describeCanva
 test.setTimeout(180_000)
 
 const CLASSIC_16_9 = { slideshow: [0, 0, 760, 900], notes: [780, 0, 820, 540], spotify: [780, 560, 820, 340] } as const
-const CLASSIC_1_1 = { slideshow: [0, 0, 900, 473], notes: [0, 488, 510, 412], spotify: [525, 488, 375, 412] } as const
+const CLASSIC_1_1 = { slideshow: [0, 0, 900, 435], notes: [0, 450, 399, 450], spotify: [414, 450, 486, 450] } as const
 type Slots = Partial<Record<'slideshow' | 'notes' | 'spotify', readonly number[]>>
 
 const settle = (page: Page, ms = 600) => page.waitForTimeout(ms)

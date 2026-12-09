@@ -122,6 +122,85 @@ test.describe('the Music panel, before Spotify is connected', () => {
     await expect(shape.locator('.suggestion-card')).toHaveCount(6)
   })
 
+  test('every suggestion and search result links back to it on Spotify, beside the cover rather than on it', async ({ page }) => {
+    // Spotify's Developer Policy II.4.2: its cover art and names come with a link back to them on Spotify;
+    // its branding rules: nothing laid over the cover art.
+    await withDiscovery(page)
+    await withCuratedPool(page, curatedIds)
+    const { shape } = await openMusicPanel(page)
+    const linksIn = (selector: string) => shape.locator(`${selector} .spotify-link-back`)
+    const check = async (selector: string, art: string, text: string) => {
+      const choices = shape.locator(selector)
+      const count = await choices.count()
+      expect(count).toBeGreaterThan(0)
+      await expect(linksIn(selector)).toHaveCount(count)
+      for (let index = 0; index < count; index++) {
+        const choice = choices.nth(index)
+        const link = choice.locator('.spotify-link-back')
+        // A short panel scrolls its cards, and a card can be taller than the room: each link is checked
+        // scrolled into view, where someone would reach it.
+        await link.scrollIntoViewIfNeeded()
+        await expect(link).toHaveAttribute('href', /^https:\/\/open\.spotify\.com\//)
+        await expect(link).toHaveAttribute('target', '_blank')
+        await expect(link).toHaveAccessibleName(/^Listen to .+ on Spotify$/)
+        // A link inside a button is neither valid nor reachable on its own.
+        expect(await link.evaluate((node) => node.closest('button') === null)).toBe(true)
+        // The name's own text, not its box: the box includes the padding kept clear for the link.
+        const textOnly = () => choice.locator(text).evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node); const r = range.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })
+        const [linkBox, artBox, textBox] = await Promise.all([link.boundingBox(), choice.locator(art).first().boundingBox(), textOnly()])
+        const overlaps = (a: typeof linkBox, b: typeof linkBox) => Boolean(a && b && a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5)
+        expect(overlaps(linkBox, artBox), 'the link is not on the cover').toBe(false)
+        expect(overlaps(linkBox, textBox), 'the link does not cover the name').toBe(false)
+        // The link is the thing under its own centre, so it can be clicked.
+        const hit = await link.evaluate((node) => { const r = node.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return top !== null && node.contains(top) ? 'link' : `${top?.tagName}.${top?.className} at ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}` })
+        expect(hit).toBe('link')
+      }
+    }
+    await expect(shape.locator('.suggestion-card')).toHaveCount(6)
+    await check('.spotify-choice.is-card', 'img, .suggestion-card-art', 'strong')
+
+    await shape.getByLabel('Search playlists').fill('rain')
+    await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toBeVisible()
+    await check('.spotify-choice.is-row', '.playlist-option > img, .playlist-option > div', '.playlist-option strong')
+    // Choosing is still the card's own button: the link sits beside it.
+    await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+    await expect(shape.locator('.playlist-option.is-current')).toHaveCount(1)
+  })
+
+  test('the footer credits Spotify with its official logo, white on a dark theme and black on a light one, and its links stay on one line', async ({ page }) => {
+    await withDiscovery(page)
+    await withCuratedPool(page, curatedIds)
+    const { shape } = await openMusicPanel(page)
+    const footer = shape.locator('.card-footer')
+    const shownLogo = footer.locator('.spotify-logo:visible')
+    const checkLogo = async (file: string) => {
+      await expect(shownLogo).toHaveCount(1)
+      await expect(shownLogo).toHaveAttribute('src', `/brand/spotify/${file}`)
+      await expect(shownLogo).toHaveAttribute('alt', 'Spotify')
+      // Loaded, and no narrower than the 70 px Spotify's guidelines set.
+      await expect.poll(() => shownLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+      expect(await shownLogo.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBeGreaterThanOrEqual(70)
+      // Clear space of half the icon's height (about 10 px at 21 px high) to the links beside it.
+      const gap = await shownLogo.evaluate((img) => {
+        const mine = img.getBoundingClientRect()
+        const others = [...img.closest('.card-footer')!.querySelectorAll('a, button, .card-footer-meta')].map((node) => node.getBoundingClientRect()).filter((r) => r.width > 0)
+        return Math.min(...others.map((r) => (r.left >= mine.right ? r.left - mine.right : mine.left >= r.right ? mine.left - r.right : -1)))
+      })
+      expect(gap).toBeGreaterThanOrEqual(9.5)
+    }
+    await expect(footer.getByRole('button', { name: 'Previews without a login' })).toHaveText('Previews')
+    await expect(footer.getByRole('link', { name: 'Log in to Spotify' })).toHaveText('Log in')
+    for (const control of [footer.getByRole('button', { name: 'Previews without a login' }), footer.getByRole('link', { name: 'Log in to Spotify' })]) {
+      const lines = await control.evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size })
+      expect(lines, 'the footer link is one line').toBe(1)
+    }
+    await checkLogo('Spotify_Full_Logo_RGB_White.png')
+
+    await dispatch(page, { kind: 'appearance.setBoardTheme', themeId: 'paper' })
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.themeMode)).toBe('light')
+    await checkLogo('Spotify_Full_Logo_RGB_Black.png')
+  })
+
   test('clearing a search gives the cover back its full room', async ({ page }) => {
     await withDiscovery(page)
     const { music, shape } = await openMusicPanel(page)
@@ -473,5 +552,234 @@ test.describe("the dev server's copy of the Spotify API", () => {
     const response = await request.fetch('/api/spotify/nothing-here', { method: 'POST' })
 
     expect(response.status()).not.toBe(405)
+  })
+})
+
+/**
+ * A stand-in for Spotify's player that plays along: it reports playing and
+ * paused as Spotify's does, and counts the players made and destroyed, so a
+ * player that reloaded (and so stopped) can be told from one that went on.
+ */
+async function withPlayingStandIn(page: Page) {
+  await page.route('https://open.spotify.com/embed/iframe-api/v1', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `(() => {
+      const state = window.__standIn = { created: 0, destroyed: 0, paused: true, listeners: [] }
+      const report = () => state.listeners.forEach((listener) => listener({ data: { isPaused: state.paused, duration: 200000 } }))
+      window.__standInPlay = () => { state.paused = false; report() }
+      const api = { createController(element, options, callback) {
+        state.created += 1
+        const frame = document.createElement('iframe'); frame.title = 'Test player'; frame.srcdoc = '<p>player</p>'; frame.style.border = '0'
+        element.replaceWith(frame)
+        callback({
+          loadEntity() {}, play() { state.paused = false; report() }, pause() { state.paused = true; report() }, resume() { state.paused = false; report() },
+          togglePlay() { state.paused = !state.paused; report() },
+          addListener(name, listener) { if (name === 'playback_update') state.listeners.push(listener); if (name === 'ready') listener({}) },
+          destroy() { state.destroyed += 1; state.listeners = []; frame.remove() },
+        })
+      } }
+      if (window.onSpotifyIframeApiReady) window.onSpotifyIframeApiReady(api)
+    })()`,
+  }))
+}
+const standIn = (page: Page) => page.evaluate(() => (window as unknown as { __standIn: { created: number; destroyed: number; paused: boolean } }).__standIn)
+
+test('Hide search keeps the size a layout gave the Music panel, so the composition stays whole', async ({ page }) => {
+  await withDiscovery(page)
+  await withStandInPlayer(page)
+  await withoutPreviewCard(page)
+  const { music, shape } = await openMusicPanel(page)
+  await dispatch(page, { kind: 'panel.update', panelId: music.panelId, config: { playlist: { id: 'k1', uri: 'spotify:playlist:k1', name: 'Kept', url: 'https://open.spotify.com/playlist/k1' } } })
+  const geometry = async () => { const panel = (await describeCanvas(page)).panels.find((candidate) => candidate.panelId === music.panelId)!; return { x: panel.x, y: panel.y, w: panel.w, h: panel.h } }
+  const layouts = page.getByRole('dialog', { name: 'Layouts' })
+  await page.getByRole('button', { name: 'Layouts', exact: true }).click()
+  await layouts.getByRole('radio', { name: '1:1' }).click()
+  await layouts.getByRole('button', { name: /^Writing-led layout, Images, Writing and Music, 1\:1/ }).click()
+  await expect(layouts).toBeHidden()
+  const laidOut = await geometry()
+  await shape.getByRole('button', { name: 'Hide search' }).click()
+  await expect(shape.getByRole('button', { name: 'Find music' })).toBeVisible()
+  // Given time to settle: the fit is kept up as the player reports its size.
+  await page.waitForTimeout(500)
+  expect(await geometry()).toEqual(laidOut)
+  // The player is still whole inside the panel.
+  const [panelBox, playerBox] = await Promise.all([shape.locator('.panel-spotify-surface').boundingBox(), shape.locator('.spotify-embed-strip').boundingBox()])
+  expect(playerBox!.y + playerBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height)
+})
+
+/**
+ * The reported case (R1): a 1:1 layout first, then music chosen from search,
+ * in a small window (a 1280x800 screen at 150%, less the browser's own bars).
+ * Spotify's compact player, signed in, drops its play button below about 320
+ * screen pixels wide and its full-size one below about 260 (measured in
+ * Chrome, December 2026), so after a choice the player must be the full-size
+ * one and wide enough. Searching again, the panel has no room for the player
+ * and a useful list together, so the results cover the player (which keeps
+ * its size underneath) until something is chosen or Escape is pressed.
+ */
+test('in a 1:1 layout in a small window, music chosen from search gets the full-size player; searching again shows the results over it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await withDiscovery(page)
+  await withStandInPlayer(page)
+  await withoutPreviewCard(page)
+  const { music, shape } = await openMusicPanel(page)
+  const layouts = page.getByRole('dialog', { name: 'Layouts' })
+  await page.getByRole('button', { name: 'Layouts', exact: true }).click()
+  await layouts.getByRole('radio', { name: '1:1' }).click()
+  await layouts.getByRole('button', { name: /^Writing-led layout, Images, Writing and Music, 1\:1/ }).click()
+  await expect(layouts).toBeHidden()
+  const laidOut = (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)!
+  const player = shape.locator('.spotify-embed-frame')
+  const playerSize = async () => { const box = (await player.boundingBox())!; return { w: Math.round(box.width), h: Math.round(box.height) } }
+
+  await shape.getByLabel('Search playlists').fill('rain')
+  await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+  await expect.poll(playerSize).toMatchObject({ h: 152 })
+  expect((await playerSize()).w).toBeGreaterThanOrEqual(265)
+  // Choosing the music kept the layout's size, and the way to log in is still offered.
+  const after = (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)!
+  expect([after.w, after.h]).toEqual([laidOut.w, laidOut.h])
+  await expect(shape.getByRole('link', { name: /Log in to Spotify/ })).toHaveCount(1)
+
+  // Back to the search: the results cover the player, which keeps its size.
+  await shape.getByLabel('Search playlists').click()
+  await expect(shape.locator('.panel-spotify-surface')).toHaveClass(/is-results-over-player/)
+  await expect(shape.getByRole('button', { name: /Rain at Night/ })).toBeVisible()
+  expect(await playerSize()).toMatchObject({ h: 152 })
+  // Escape uncovers it, as it was; searching again and choosing does too.
+  await shape.getByLabel('Search playlists').press('Escape')
+  await expect(shape.locator('.panel-spotify-surface')).not.toHaveClass(/is-results-over-player/)
+  await shape.getByLabel('Search playlists').click()
+  await shape.getByRole('button', { name: /Rain at Night/ }).click()
+  await expect(shape.locator('.panel-spotify-surface')).not.toHaveClass(/is-results-over-player/)
+  await expect.poll(playerSize).toMatchObject({ h: 152 })
+})
+
+/**
+ * The same in a layout whose Music panel is short and wide (1:1 Images and
+ * Music): the compact player keeps its play button at that width, but there
+ * is no room for a row of results beside it. Searching again covers it with
+ * the results; a press elsewhere uncovers it.
+ */
+test('in a short Music panel, searching again once music is chosen shows the results over the player; a press elsewhere brings the player back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await withDiscovery(page)
+  await withStandInPlayer(page)
+  await withoutPreviewCard(page)
+  const { shape } = await openMusicPanel(page)
+  const layouts = page.getByRole('dialog', { name: 'Layouts' })
+  await page.getByRole('button', { name: 'Layouts', exact: true }).click()
+  await layouts.getByRole('radio', { name: '1:1' }).click()
+  await layouts.getByRole('button', { name: /^Balanced layout, Images and Music, 1\:1/ }).click()
+  await expect(layouts).toBeHidden()
+  const surface = shape.locator('.panel-spotify-surface')
+  const player = shape.locator('.spotify-embed-frame')
+  const playerHeight = async () => Math.round((await player.boundingBox())!.height)
+
+  await shape.getByLabel('Search playlists').fill('rain')
+  await shape.getByRole('button', { name: /Rain on Glass/ }).click()
+  await expect.poll(playerHeight).toBe(80)
+  // No room for a row beside the player: the results are folded away.
+  await expect(shape.getByRole('button', { name: /Rain at Night/ })).toBeHidden()
+
+  await shape.getByLabel('Search playlists').click()
+  await expect(surface).toHaveClass(/is-results-over-player/)
+  await expect(shape.getByRole('button', { name: /Rain on Glass/ })).toBeVisible()
+  await expect(shape.getByRole('button', { name: /Rain at Night/ })).toBeVisible()
+  expect(await playerHeight()).toBe(80)
+  // The results' frame is on top where the player is.
+  const box = (await player.boundingBox())!
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.spotify-results-frame'), { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe(true)
+
+  await page.mouse.click(5, 300)
+  await expect(surface).not.toHaveClass(/is-results-over-player/)
+  await expect.poll(playerHeight).toBe(80)
+  await expect(shape.getByRole('button', { name: /Rain at Night/ })).toBeHidden()
+})
+
+test.describe('music from a hidden Music panel', () => {
+  test.beforeEach(async ({ page }) => {
+    // The player is kept by moving it without a reload (moveBefore); a browser without it restarts the player instead.
+    await page.goto('about:blank')
+    test.skip(!(await page.evaluate(() => typeof (Element.prototype as unknown as { moveBefore?: unknown }).moveBefore === 'function')), 'needs moveBefore')
+  })
+
+  test('plays on while the panel is hidden, with Pause and Show in the toolbar; showing it again keeps the same player', async ({ page }) => {
+    await withDiscovery(page)
+    await withPlayingStandIn(page)
+    await withoutPreviewCard(page)
+    const { music } = await openMusicPanel(page)
+    await dispatch(page, { kind: 'panel.update', panelId: music.panelId, config: { playlist: { id: 'h1', uri: 'spotify:playlist:h1', name: 'Hidden Hours', url: 'https://open.spotify.com/playlist/h1' } } })
+    await expect.poll(async () => (await standIn(page))?.created ?? 0).toBe(1)
+    await page.evaluate(() => (window as unknown as { __standInPlay(): void }).__standInPlay())
+    const control = page.getByRole('group', { name: 'Music from the hidden Music panel' })
+    await expect(control).toHaveCount(0)
+
+    // What a layout without the Music panel does to it.
+    await dispatch(page, { kind: 'panel.setVisible', panelId: music.panelId, visible: false })
+    await expect(control.getByRole('button', { name: 'Pause the music' })).toContainText('Music playing')
+    expect(await standIn(page)).toMatchObject({ created: 1, destroyed: 0, paused: false })
+    expect(await page.locator('iframe[title="Test player"]').count()).toBe(1)
+
+    await control.getByRole('button', { name: 'Pause the music' }).click()
+    await expect(control.getByRole('button', { name: 'Play the music' })).toContainText('Music paused')
+    expect((await standIn(page)).paused).toBe(true)
+    await control.getByRole('button', { name: 'Play the music' }).click()
+    await expect(control.getByRole('button', { name: 'Pause the music' })).toBeVisible()
+
+    await control.getByRole('button', { name: 'Show the Music panel' }).click()
+    await expect(control).toHaveCount(0)
+    const shape = await shapeOf(page, music.panelId)
+    await expect(shape.locator('iframe[title="Test player"]')).toHaveCount(1)
+    // The same player, moved back: none made, none destroyed, still playing.
+    expect(await standIn(page)).toMatchObject({ created: 1, destroyed: 0, paused: false })
+  })
+
+  test('the reported case: a 1:1 layout with Images and Music, then one with Images and Writing; the music plays on', async ({ page }) => {
+    await withDiscovery(page)
+    await withPlayingStandIn(page)
+    await withoutPreviewCard(page)
+    const { music } = await openMusicPanel(page)
+    await dispatch(page, { kind: 'panel.update', panelId: music.panelId, config: { playlist: { id: 'h1', uri: 'spotify:playlist:h1', name: 'Hidden Hours', url: 'https://open.spotify.com/playlist/h1' } } })
+    await expect.poll(async () => (await standIn(page))?.created ?? 0).toBe(1)
+    await page.evaluate(() => (window as unknown as { __standInPlay(): void }).__standInPlay())
+    const layouts = page.getByRole('dialog', { name: 'Layouts' })
+    const apply = async (name: string) => {
+      await page.getByRole('button', { name: 'Layouts', exact: true }).click()
+      await expect(layouts).toBeVisible()
+      await layouts.getByRole('radio', { name: '1:1' }).click()
+      await layouts.getByRole('button', { name: new RegExp(`^${name}, 1\:1`) }).click()
+      await expect(layouts).toBeHidden()
+    }
+    await apply('Balanced layout, Images and Music')
+    await expect.poll(async () => (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)?.visible).toBe(true)
+    await apply('Balanced layout, Images and Writing')
+    await expect.poll(async () => (await describeCanvas(page)).panels.find((panel) => panel.panelId === music.panelId)?.visible).toBe(false)
+    await expect(page.getByRole('group', { name: 'Music from the hidden Music panel' }).getByRole('button', { name: 'Pause the music' })).toBeVisible()
+    expect(await standIn(page)).toMatchObject({ created: 1, destroyed: 0, paused: false })
+  })
+
+  test('the music stops when another board is opened', async ({ page }) => {
+    await withDiscovery(page)
+    await withPlayingStandIn(page)
+    await withoutPreviewCard(page)
+    const { music } = await openMusicPanel(page)
+    await dispatch(page, { kind: 'panel.update', panelId: music.panelId, config: { playlist: { id: 'h1', uri: 'spotify:playlist:h1', name: 'Hidden Hours', url: 'https://open.spotify.com/playlist/h1' } } })
+    await expect.poll(async () => (await standIn(page))?.created ?? 0).toBe(1)
+    await page.evaluate(() => (window as unknown as { __standInPlay(): void }).__standInPlay())
+    const control = page.getByRole('group', { name: 'Music from the hidden Music panel' })
+
+    await dispatch(page, { kind: 'panel.setVisible', panelId: music.panelId, visible: false })
+    await expect(control).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept('Another board'))
+    await page.getByRole('combobox', { name: 'Open board' }).click()
+    await page.getByRole('button', { name: 'New board' }).click()
+    await expect(control).toHaveCount(0)
+    await expect.poll(async () => (await standIn(page)).destroyed).toBe(1)
+    await expect(page.locator('iframe[title="Test player"]')).toHaveCount(0)
+
+    // A hidden panel cannot be deleted (it is locked until shown), so a new
+    // board is the one way its music ends without it being shown again.
+    await expect(page.getByRole('group', { name: 'Music from the hidden Music panel' })).toHaveCount(0)
   })
 })
