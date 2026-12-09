@@ -828,3 +828,68 @@ test('P3A Try again: when the restore is refused again, the copy stays retrievab
   expect((await recoveryCopies(s.reader)).some((copy) => copy.record.markdown.includes('P3A-R4-RECOVERED'))).toBe(true)
   await s.context.close()
 })
+
+// ---------------------------------------------------------------- R2A: agent deletion
+
+/** A conflict copy of the open note: tab A's unsaved writing, then tab B commits something else. */
+async function conflictCopy(s: Session, tag: string): Promise<Page> {
+  await typeAndSettle(s.page, `${tag}-BASE`)
+  const other = await open(s.context)
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1000 } })
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.type(` ${tag}-UNRESTORED`)
+  await s.page.close({ runBeforeUnload: true })
+  await typeAndSettle(other, ` ${tag}-COMMITTED`)
+  await other.close()
+  await sleep(s.reader, 400)
+  const page = await open(s.context)
+  await expect(page.getByRole('button', { name: 'Recovered writing', exact: true })).toBeVisible()
+  return page
+}
+const activeNote = (page: Page) => page.evaluate(() => { const p = window.myStates!.describe().panels.find((x) => x.type === 'notes')!; return { panelId: p.panelId, noteId: (p.config as { activeNoteId: string }).activeNoteId } })
+
+test('R2A agent: note.delete keeps unrestored recovered writing, offered at once as writing of a deleted note', async ({ browser }) => {
+  const s = await session(browser)
+  const page = await conflictCopy(s, 'R2A-AG')
+  const info = await activeNote(page)
+  await page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.create', panelId: i.panelId }), info)
+  await sleep(page, 600)
+  await page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: i.panelId, noteId: i.noteId }), info)
+  await expect.poll(async () => (await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
+  // The copy is kept, not recreated into a note, and retrievable without a reload.
+  expect((await recoveryCopies(s.reader)).map((copy) => copy.record.markdown)).toEqual([expect.stringContaining('R2A-AG-UNRESTORED')])
+  await page.getByRole('button', { name: 'Recovered writing', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recovered writing' })
+  await expect(dialog).toContainText('The note has been deleted')
+  await expect(dialog.getByRole('textbox')).toHaveValue(/R2A-AG-UNRESTORED/)
+  await page.keyboard.press('Escape')
+  // Still kept after a reload, and still not a note.
+  await page.reload(); await waitForCanvas(page); await sleep(page, 800)
+  expect((await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
+  expect(await recoveryCopies(s.reader)).toHaveLength(1)
+  await s.context.close()
+})
+
+test('R2A agent: note.delete with discardRecoveredWriting discards exactly that note\'s recovered writing', async ({ browser }) => {
+  const s = await session(browser)
+  const page = await conflictCopy(s, 'R2A-AGX')
+  const info = await activeNote(page)
+  // A copy of a different note must not be touched.
+  const [copy] = await recoveryCopies(s.reader)
+  await s.reader.evaluate(({ prefix, record }) => localStorage.setItem(`${prefix}note-elsewhere:writer-x:capture-x`, JSON.stringify({ ...record, noteId: 'note-elsewhere', captureId: 'capture-x', writerId: 'writer-x', markdown: 'R2A-AGX-OTHER-NOTE' })), { prefix: RECOVERY_PREFIX, record: copy.record })
+  await page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.create', panelId: i.panelId }), info)
+  await sleep(page, 600)
+  await page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: i.panelId, noteId: i.noteId, discardRecoveredWriting: true }), info)
+  await expect.poll(async () => (await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
+  await expect.poll(async () => (await recoveryCopies(s.reader)).map((c) => c.record.markdown)).toEqual(['R2A-AGX-OTHER-NOTE'])
+  await s.context.close()
+})
+
+test('R2A agent: a refused note.delete reports the refusal and changes nothing', async ({ browser }) => {
+  const s = await session(browser)
+  await typeAndSettle(s.page, 'R2A-AGR-NOTE')
+  const info = await activeNote(s.page)
+  const refused = await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: 'no-such-panel', noteId: i.noteId }).then(() => 'resolved', (e: Error) => e.message), info)
+  expect(refused).toContain('No panel has the id')
+  expect((await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(true)
+  await s.context.close()
+})

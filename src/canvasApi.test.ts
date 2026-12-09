@@ -45,7 +45,27 @@ describe('canvasApi note.delete', () => {
 
     await api.dispatch({ kind: 'note.delete', panelId: 'panel-notes', noteId: 'note-1' })
 
-    expect(deleteNote).toHaveBeenCalledWith('note-1', 'panel-notes')
+    // R2A: nothing but the note itself unless recovered writing is explicitly given up.
+    expect(deleteNote).toHaveBeenCalledWith('note-1', 'panel-notes', [])
+  })
+
+  it('discards recovered writing only when the command says so, and then exactly the copies of that note', async () => {
+    const shape = makeShape('notes', 'panel-notes')
+    const record = (noteId: string, captureId: string) => JSON.stringify({ version: 2, captureId, writerId: 'writer-other-tab', lineageId: 'l', boardId: 'b', noteId, baseRevision: 'r', pendingRevisions: [], generation: 1, capturedAt: 1, capturedOn: 'pagehide', title: 'T', markdown: `unsaved ${captureId}` })
+    window.localStorage.setItem('mic:note-recovery:v2:note-1:writer-other-tab:c1', record('note-1', 'c1'))
+    window.localStorage.setItem('mic:note-recovery:v2:note-2:writer-other-tab:c2', record('note-2', 'c2'))
+    try {
+      const { state, deleteNote } = fakeState()
+      const api = createCanvasApi(editorWith(shape), () => state)
+      await api.dispatch({ kind: 'note.delete', panelId: 'panel-notes', noteId: 'note-1' })
+      expect(deleteNote).toHaveBeenLastCalledWith('note-1', 'panel-notes', [])
+      await api.dispatch({ kind: 'note.delete', panelId: 'panel-notes', noteId: 'note-1', discardRecoveredWriting: false })
+      expect(deleteNote).toHaveBeenLastCalledWith('note-1', 'panel-notes', [])
+      await api.dispatch({ kind: 'note.delete', panelId: 'panel-notes', noteId: 'note-1', discardRecoveredWriting: true })
+      expect(deleteNote).toHaveBeenLastCalledWith('note-1', 'panel-notes', ['mic:note-recovery:v2:note-1:writer-other-tab:c1'])
+    } finally {
+      window.localStorage.clear()
+    }
   })
 
   it('rejects when the panel does not exist on the canvas, without calling deleteNote', async () => {

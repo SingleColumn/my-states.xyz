@@ -7,7 +7,7 @@ import type { SaveStatusStore } from './saveStatus'
 import { acknowledgeSuperseded, acknowledgeWrite, adoptLineage, emptyLineage, hasUncapturedEdits, recordEdit, takeCapture, type NoteLineage } from './noteLineage'
 import { captureDelay, classifyNoteWriteFailure, isPermanentNoteWriteFailure, retryDelay } from './noteSaveSchedule'
 import { committedIdentity, createRevision, createToken } from './noteRevision'
-import { recoverNotes, recoveryCopiesFor, removeRecoveryCopy, replaceRecoveryCopy, WRITER_ID, type NoteRecoveryRecord, type RecoveryCaptureEvent } from './noteRecovery'
+import { markRecoveryState, recoverNotes, recoveryCopiesFor, removeRecoveryCopy, replaceRecoveryCopy, WRITER_ID, type NoteRecoveryRecord, type RecoveryCaptureEvent } from './noteRecovery'
 import { recoveryNotices } from './noteRecoveryNotices'
 import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
 import { BoardOperation } from './boardOperation'
@@ -417,7 +417,11 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     // page's own captures of the note. A capture another tab makes afterwards
     // is kept, retrievable, and never recreates the note.
     for (const key of covered) removeRecoveryCopy(key)
-    for (const copy of recoveryCopiesFor({ noteId: id })) if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+    for (const copy of recoveryCopiesFor({ noteId: id })) {
+      if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+      // Kept (R2A): offered under Recovered writing now, not only after the next start-up.
+      else markRecoveryState(copy.key, 'deleted-note')
+    }
     recoveryNotices.refreshConflicts()
     const nextNotes = notes.filter((note) => note.id !== id)
     setNotes(nextNotes)

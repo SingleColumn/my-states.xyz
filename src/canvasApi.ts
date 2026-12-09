@@ -6,6 +6,7 @@ import { getPanelMinimumSize } from './panelLayout'
 import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, updatePanelConfig, writePanelShape } from './panelStore'
 import { isSelectableVideoId } from './videoCatalog'
 import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
+import { deletionDiscards } from './noteRecovery'
 
 /**
  * The canvas for something that is not a person at the pointer: an agent, a
@@ -58,7 +59,14 @@ export type CanvasCommand =
   | { kind: 'panel.remove'; panelId: string }
   | { kind: 'note.create'; panelId: string }
   | { kind: 'note.select'; panelId: string; noteId: string }
-  | { kind: 'note.delete'; panelId: string; noteId: string }
+  /**
+   * Deletes a note. Recovered writing of the note that has not been put back
+   * (copies kept from other tabs or earlier visits) is kept and offered under
+   * Recovered writing, unless `discardRecoveredWriting` is true (R2A). The UI
+   * asks the person first; a command cannot, so it never widens a deletion to
+   * that writing unless it says so.
+   */
+  | { kind: 'note.delete'; panelId: string; noteId: string; discardRecoveredWriting?: boolean }
   | { kind: 'note.setTitle'; panelId: string; title: string }
   | { kind: 'note.setContent'; panelId: string; content: string }
   | { kind: 'images.selectSampleCollection'; panelId: string; collectionId: string }
@@ -253,7 +261,8 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue, g
           return
         case 'note.delete':
           requirePanel(command.panelId)
-          await state.notes.deleteNote(command.noteId, command.panelId)
+          // The UI passes the copies it warned about; here, only those explicitly given up.
+          await state.notes.deleteNote(command.noteId, command.panelId, command.discardRecoveredWriting === true ? deletionDiscards({ noteId: command.noteId }).keys : [])
           return
         case 'note.setTitle':
           requirePanel(command.panelId)
