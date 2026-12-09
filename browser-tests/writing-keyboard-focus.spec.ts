@@ -152,6 +152,22 @@ async function delayNextNoteSave(page: Page) {
     }
   })
 }
+/**
+ * R2A: note saves fail until released, so "not saved yet" cannot race the first retry (about half a
+ * second) on a slower engine. After release the next scheduled retry commits.
+ */
+async function holdNoteSaves(page: Page) {
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put
+    const held = window as unknown as { __holdNotes: boolean }
+    held.__holdNotes = true
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (this.name === 'notes' && held.__holdNotes) { const request = original.call(this, value, key); this.transaction.abort(); return request }
+      return original.call(this, value, key)
+    }
+  })
+  return () => page.evaluate(() => { (window as unknown as { __holdNotes: boolean }).__holdNotes = false })
+}
 const committed = (page: Page, text: string) => page.evaluate((text) => new Promise<boolean>((resolve) => {
   const request = indexedDB.open('my-states')
   request.onsuccess = () => { const all = request.result.transaction(['notes']).objectStore('notes').getAll(); all.onsuccess = () => { request.result.close(); resolve(all.result.some((note: { content: string }) => note.content.includes(text))) } }
@@ -162,14 +178,15 @@ test('a note save that completes after the person moved to the canvas leaves the
   const before = await panelList(page)
   const notes = await notesPanel(page)
   const body = noteBodyOf(await shapeOf(page, notes.panelId))
-  await delayNextNoteSave(page)
+  const release = await holdNoteSaves(page)
   await body.click()
   await page.keyboard.type('KEEP-FOCUS-1')
   const images = await panelOfType(page, 'slideshow')
   await selectPanel(page, images.panelId)
   await page.locator('.tl-container').focus()
   expect(await committed(page, 'KEEP-FOCUS-1')).toBe(false)
-  // The save completes now, by its retry.
+  // The save completes now, by its next retry.
+  await release()
   await expect.poll(async () => committed(page, 'KEEP-FOCUS-1'), { timeout: 5000 }).toBe(true)
   await page.waitForTimeout(200)
   expect(await activeClass(page)).toContain('tl-container')

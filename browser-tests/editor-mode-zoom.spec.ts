@@ -82,7 +82,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   })
 }
 
-test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no setting needed', async ({ page }) => {
+test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no setting needed', async ({ page, browserName }) => {
   await openApp(page)
   const panelsBefore = (await page.evaluate(() => window.myStates!.describe().panels.map((panel) => panel.panelId))).sort()
   // The case that leaked in spike S2: a panel selected on the canvas, so the
@@ -99,7 +99,13 @@ test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no s
     tool: (window as unknown as { __spike: { editor: { getCurrentToolId(): string } } }).__spike.editor.getCurrentToolId(),
     panels: window.myStates!.describe().panels.map((panel) => panel.panelId).sort(),
   }))
-  for (const key of ['h', 'Control+d', 'Delete', 'Backspace', 'Control+a', 'Delete']) {
+  // Playwright's WebKit goes back a page on Backspace whenever focus is not in an editable field, on
+  // any page, with no app at all (R2A report, F; docs/diagnostics/r2a/backspace-probe.log): the
+  // page this test is checking is gone. The app does not take part, and suppressing Backspace would
+  // take legitimate navigation away. Real Safari is a manual check; the other engines press it here.
+  const keys = ['h', 'Control+d', 'Delete', ...(browserName === 'webkit' ? [] : ['Backspace']), 'Control+a', 'Delete']
+  if (browserName === 'webkit') test.info().annotations.push({ type: 'not pressed', description: 'Backspace: WebKit navigates back on it (engine behaviour, R2A)' })
+  for (const key of keys) {
     await page.keyboard.press(key)
     expect(await read(), `after ${key}`).toEqual({ tool: 'select', panels: panelsBefore })
   }

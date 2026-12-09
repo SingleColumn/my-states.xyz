@@ -206,6 +206,9 @@ test('C: a drag held in motion is saved about once a second while it lasts, and 
   const start = await s.page.evaluate(() => performance.now())
   const committed: number[] = []
   const samples: Array<{ live: number; label: string; stored: number }> = []
+  // Every pointer move the page actually receives (R2A): WebKit receives far fewer automated moves than
+  // the test sends, and each maximum-wait interval starts at the first change after the last capture.
+  await s.page.evaluate(() => { const w = window as unknown as { __moves: number[] }; w.__moves = []; document.addEventListener('pointermove', () => w.__moves.push(performance.now()), true); document.addEventListener('pointerdown', () => { (w as unknown as { __down: number }).__down = performance.now() }, true) })
   await s.page.mouse.move(x, y); await s.page.mouse.down()
   const t0 = Date.now()
   let i = 0
@@ -226,13 +229,27 @@ test('C: a drag held in motion is saved about once a second while it lasts, and 
     }
     await s.page.waitForTimeout(40)
   }
-  const during = await s.page.evaluate((from) => ((window as unknown as { __boardPuts: number[] }).__boardPuts ?? []).filter((t) => t > from).length, start)
+  const timing = await s.page.evaluate((from) => {
+    const w = window as unknown as { __boardPuts?: number[]; __moves: number[]; __down: number }
+    return { puts: (w.__boardPuts ?? []).filter((t) => t > from), moves: w.__moves.filter((t) => t > from), down: w.__down }
+  }, start)
   await s.page.mouse.up()
   const final = await live(s.page, images.panelId)
-  // Saved several times during the drag (about one a second), the stored position moving with it.
-  expect(during).toBeGreaterThanOrEqual(3)
-  expect(during).toBeLessThanOrEqual(6)
-  expect(new Set(committed).size).toBeGreaterThanOrEqual(3)
+  // The approved contract, not a count of writes: each capture during the drag comes no later than
+  // the 1 s maximum wait after the first move it covers (plus timer, queue and transaction time), so
+  // continuous movement never puts saving off. How many saves that is depends on how many moves the
+  // browser delivers (R2A report, F).
+  expect(timing.puts.length).toBeGreaterThanOrEqual(2)
+  expect(timing.puts.length).toBeLessThanOrEqual(6)
+  // The first interval starts once the drag is under way (pointer-down, then tldraw's drag threshold);
+  // the later ones at the first move after the previous capture. The allowance over 1 s covers the
+  // page's handling of a delivered move (about 0.1 s in WebKit), timers, the queue and the transaction.
+  for (const [index, put] of timing.puts.entries()) {
+    const from = index === 0 ? timing.down : timing.moves.find((move) => move > timing.puts[index - 1])!
+    expect(put - from, `capture ${index + 1}`).toBeLessThanOrEqual(1000 + (index === 0 ? 600 : 250))
+  }
+  // The stored position moved with the drag.
+  expect(new Set(committed).size).toBeGreaterThanOrEqual(2)
   // Saved only when storage holds what is on screen; otherwise Saving. (Where automated moves are far
   // apart, a sample can fall between a capture committing and the next move: then it is saved.)
   for (const sample of samples) expect(sample.label.includes('Saved') ? sample.stored === sample.live : sample.label.includes('Saving')).toBe(true)

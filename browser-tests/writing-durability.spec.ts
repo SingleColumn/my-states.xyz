@@ -412,16 +412,39 @@ test('J: a failed save retries by itself; after the retries are used up the writ
   const s = await session(browser)
   await typeAndSettle(s.page, 'P2-J-BASE')
   // One aborted transaction: retried automatically, no further typing.
+  // The label is recorded in the page from before the fault (R2A): in WebKit typing takes about 2.5 s,
+  // so the failed write and its successful retry 0.5 s later can both happen while the test is still
+  // typing, and a check that starts afterwards would see only the true later state.
+  await s.page.evaluate(() => {
+    const w = window as unknown as { __labels: Array<[number, string]> }
+    w.__labels = []
+    new MutationObserver(() => {
+      const status = document.querySelector('.board-save-status')
+      const text = status ? `${status.classList.contains('is-failed') ? 'failed' : 'ok'}|${status.textContent}` : ''
+      if (w.__labels.at(-1)?.[1] !== text) w.__labels.push([performance.now(), text])
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+  })
   await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1 } })
   await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.type(' P2-J-ONCE')
-  await expect(s.page.locator('.board-save-status.is-failed')).toBeVisible({ timeout: 3000 })
+  // The first label after the failed write says Not saved: never Saved, never still Saving.
+  await expect.poll(() => s.page.evaluate(() => {
+    const w = window as unknown as { __labels: Array<[number, string]>; __noteFaultAt?: number }
+    return w.__noteFaultAt === undefined ? null : w.__labels.find(([at]) => at >= w.__noteFaultAt!)?.[1] ?? null
+  }), { timeout: 3000 }).toMatch(/^failed\|Not saved/)
   await expect.poll(async () => has(await storedNotes(s.reader), 'P2-J-ONCE'), { timeout: 4000 }).toBe(true)
   await expect.poll(async () => label(s.page)).toContain('Saved')
   // Quota failures, more than the retries: the writing stays, the label says Not saved, then Retry save.
-  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'quota', count: 6 } })
-  await s.page.keyboard.type(' P2-J-MANY')
-  await sleep(s.page, 9000)
+  // Every write fails until Retry save, and the writing is one edit (one input event): how many
+  // captures typing makes, and so how many retry rounds, then does not depend on the browser's
+  // typing speed (R2A: in WebKit, slow typing used up a fixed number of faults and a later write landed).
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'quota', count: 1000 } })
+  const putsBefore = await s.page.evaluate(() => (window as unknown as { __notePuts?: string[] }).__notePuts?.length ?? 0)
+  await s.page.keyboard.insertText(' P2-J-MANY')
+  // 250 ms to the capture, then retries after 0.5, 1, 2 and 4 s: about 7.75 s, plus transaction time.
+  await sleep(s.page, 9500)
   expect(has(await storedNotes(s.reader), 'P2-J-MANY')).toBe(false)
+  // The capture and exactly four automatic retries; then it waits for Retry save.
+  expect(await s.page.evaluate(() => (window as unknown as { __notePuts?: string[] }).__notePuts?.length ?? 0) - putsBefore).toBe(5)
   await expect(s.page.locator('.board-save-status.is-failed')).toBeVisible()
   expect(await editorText(s.page)).toContain('P2-J-MANY')
   await expect(s.page.getByText(/out of space/)).toBeVisible()
@@ -722,7 +745,10 @@ test('P3A Try again: current writing and a pending Canvas change are committed b
   const images = await panelOfType(page, 'slideshow')
   await page.evaluate((id) => window.myStates!.dispatch({ kind: 'panel.move', panelId: id, x: 777, y: 120 }), images.panelId)
   const dialog = await openRecoveredWriting(page)
+  // R2A: wait for the reload itself; the old page's canvas can still answer first (production build).
+  const navigation = page.waitForEvent('load')
   await dialog.getByRole('button', { name: 'Try again' }).click()
+  await navigation
   await waitForCanvas(page)
   expect(await reloaded(page)).toBe(true)
   // Saved before the reload: the writing, and the panel where it was put.
@@ -821,7 +847,10 @@ test('P3A Try again: when the restore is refused again, the copy stays retrievab
   const { s, page } = await failedRestoreSession(browser, 'P3A-R4')
   // Nothing unsaved now; storage still refuses note writes on the next load too.
   const dialog = await openRecoveredWriting(page)
+  // R2A: wait for the reload itself; the old page's canvas can still answer first (production build).
+  const navigation = page.waitForEvent('load')
   await dialog.getByRole('button', { name: 'Try again' }).click()
+  await navigation
   await waitForCanvas(page)
   expect(await reloaded(page)).toBe(true)
   await expect(page.getByText('Your recent writing was kept, but it could not be put back into its note yet.')).toBeVisible()

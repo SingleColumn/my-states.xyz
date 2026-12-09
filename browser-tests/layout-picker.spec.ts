@@ -436,7 +436,12 @@ test('I: an arranged board is saved and reopened as it is, and exported as an or
     }
   }))
   expect(stored).not.toMatch(/classic|writing-led|balanced|layout-?preset|aspectRatio|"1:1"/)
-  expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage })))).not.toMatch(/classic|layout|1:1/i)
+  // All of local storage but the analytics library's own entries (keys "ph_..."):
+  // those hold the person properties the app reports, among them layout_mode
+  // (Canvas or Editor view), which is not the picker's.
+  const local = await page.evaluate(() => Object.fromEntries(Object.entries({ ...localStorage }).filter(([key]) => !key.startsWith('ph_'))))
+  expect(Object.keys(local).length).toBeGreaterThan(0)
+  expect(JSON.stringify(local)).not.toMatch(/classic|layout|1:1/i)
   const downloadPromise = page.waitForEvent('download')
   await chooseBoardMenuItem(page, 'Export board')
   const files = unzipSync(new Uint8Array(readFileSync(await (await downloadPromise).path())))

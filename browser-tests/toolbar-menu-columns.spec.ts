@@ -6,7 +6,15 @@ const menu = (page: import('@playwright/test').Page) => page.getByRole('menu', {
 
 test('one two-column menu shows disabled and selected states with keyboard navigation', async ({ page }) => {
   const consoleErrors: string[] = []
-  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  // R2A (report F): two third-party conditions outside the app are not app errors. Firefox refuses
+  // tldraw's icon sprite from cdn.tldraw.com as a mask source yet still draws the icons, and the
+  // development-only Vercel Analytics debug script answers 403 in some engines. Anything else fails.
+  const externalOnly = (text: string, url: string) =>
+    /may not load data from https:\/\/cdn\.tldraw\.com\/[\d.]+\/icons\//.test(text) ||
+    (url.startsWith('https://va.vercel-scripts.com/') && /status of 403/.test(text))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !externalOnly(message.text(), message.location().url)) consoleErrors.push(message.text())
+  })
   await page.setViewportSize({ width: 1440, height: 900 })
   await openApp(page)
   await expect(trigger(page)).toHaveCount(1)
