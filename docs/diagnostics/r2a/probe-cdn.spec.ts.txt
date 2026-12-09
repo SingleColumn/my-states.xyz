@@ -1,0 +1,20 @@
+import { test } from '@playwright/test'
+import { openApp } from './helpers'
+
+// R2A probe: which tldraw CDN assets load, and whether the controls that use them stay identifiable.
+test('PROBE cdn', async ({ page, browserName }) => {
+  const responses: string[] = []
+  const errors: string[] = []
+  page.on('response', (r) => { if (r.url().includes('tldraw.com')) responses.push(`${r.status()} ${r.url().replace(/^https:\/\/cdn\.tldraw\.com\//, '')}`) })
+  page.on('response', (r) => { if (r.status() >= 400) responses.push(`NON-OK ${r.status()} ${r.url().slice(0, 120)}`) })
+  page.on('requestfailed', (r) => { if (r.url().includes('tldraw.com')) responses.push(`FAILED ${r.failure()?.errorText} ${r.url()}`) })
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)) })
+  await openApp(page)
+  await page.getByTestId('actions-menu.button').click()
+  await page.getByTestId('actions-menu.content').waitFor()
+  await page.waitForTimeout(800)
+  const items = await page.getByTestId('actions-menu.content').locator('button').evaluateAll((buttons) => buttons.map((b) => ({ name: b.getAttribute('aria-label') || b.getAttribute('title') || b.textContent, icon: getComputedStyle(b.querySelector('.tlui-icon') ?? b).maskImage?.slice(0, 80) ?? null })))
+  await page.getByTestId('actions-menu.content').screenshot({ path: `docs/diagnostics/r2a/cdn-actions-menu-${browserName}.png` })
+  const toolbarIcons = await page.locator('.tlui-icon').count()
+  console.log('PROBE ' + JSON.stringify({ browserName, responses, errors, toolbarIcons, items }))
+})

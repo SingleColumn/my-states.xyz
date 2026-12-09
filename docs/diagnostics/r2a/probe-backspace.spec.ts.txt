@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test'
+import { openApp, panelOfType, selectPanel } from './helpers'
+
+// R2A probe: does Backspace with a focused button navigate back in this engine, with no app at all?
+test('PROBE backspace plain page', async ({ page }) => {
+  await page.route('**/r2a-plain-*', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>plain</title><button id="b">button</button>' }))
+  await page.goto('/r2a-plain-1')
+  await page.goto('/r2a-plain-2')
+  await page.click('#b')
+  if (process.env.R2A_FOCUS) await page.focus('#b')
+  const focused = await page.evaluate(() => document.activeElement?.tagName)
+  let navigated = false
+  page.on('framenavigated', () => { navigated = true })
+  await page.keyboard.press('Backspace')
+  await page.waitForTimeout(800)
+  console.log('PROBE plain ' + JSON.stringify({ focused, after: page.url(), navigated }))
+})
+
+test('PROBE backspace in the app, Editor mode, toolbar button focused', async ({ page }) => {
+  await page.goto('/favicon.svg')
+  await openApp(page)
+  await selectPanel(page, (await panelOfType(page, 'notes')).panelId)
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Editor' }).click()
+  await page.evaluate(() => {
+    const w = window as any; w.__keys = []
+    window.addEventListener('keydown', (e) => { w.__keys.push(['window-capture', e.key, e.defaultPrevented, (document.activeElement as HTMLElement)?.tagName + ':' + (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.slice(0, 20))]) }, true)
+    window.addEventListener('keydown', (e) => { w.__keys.push(['window-bubble', e.key, e.defaultPrevented]); sessionStorage.setItem('r2a-keys', JSON.stringify(w.__keys)) }, false)
+  })
+  const before = page.url()
+  let navigated = false
+  page.on('framenavigated', () => { navigated = true })
+  await page.keyboard.press('Backspace')
+  await page.waitForTimeout(800)
+  const keys = await page.evaluate(() => sessionStorage.getItem('r2a-keys')).catch(() => 'context gone')
+  console.log('PROBE app ' + JSON.stringify({ before, after: page.url(), navigated, keys }))
+  expect(true).toBe(true)
+})
