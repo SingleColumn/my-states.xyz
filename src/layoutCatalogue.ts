@@ -73,14 +73,14 @@ export function aspectRatioDifference(reference: { w: number; h: number }, ratio
 const definition = (entry: LayoutPresetDefinition): LayoutPresetDefinition =>
   Object.freeze({ ...entry, reference: Object.freeze({ ...entry.reference }), slots: Object.freeze(entry.slots.map((slot) => Object.freeze({ ...slot }))) })
 
-// Drafts. A 20-unit gap between panels in the 16:9 layouts and 15 in the 1:1
+// Approved by the owner on 2026-12-10 (R2A), all eight as drawn. A 20-unit gap between panels in the 16:9 layouts and 15 in the 1:1
 // ones, which are drawn at 75% of their first size so that a square layout
 // framed in an ordinary window needs about the zoom the default board does,
 // and the text in its panels reads at close to its usual size (Stage 2D). Rationale and screenshots:
 // the Stage 2B report, section D.
 const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
   definition({
-    id: 'images-writing-music-classic-16-9', family: 'images-writing-music', variant: 'classic', aspectRatio: '16:9', status: 'draft',
+    id: 'images-writing-music-classic-16-9', family: 'images-writing-music', variant: 'classic', aspectRatio: '16:9', status: 'approved',
     reference: { w: 1600, h: 900 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 760, h: 900 },
@@ -89,7 +89,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'draft',
+    id: 'images-writing-music-classic-1-1', family: 'images-writing-music', variant: 'classic', aspectRatio: '1:1', status: 'approved',
     reference: { w: 900, h: 900 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 900, h: 435 },
@@ -98,7 +98,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-writing-music-writing-led-16-9', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '16:9', status: 'draft',
+    id: 'images-writing-music-writing-led-16-9', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '16:9', status: 'approved',
     reference: { w: 1760, h: 990 },
     slots: [
       { type: 'notes', x: 0, y: 0, w: 1020, h: 990 },
@@ -107,7 +107,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'draft',
+    id: 'images-writing-music-writing-led-1-1', family: 'images-writing-music', variant: 'writing-led', aspectRatio: '1:1', status: 'approved',
     reference: { w: 900, h: 900 },
     slots: [
       { type: 'notes', x: 0, y: 0, w: 399, h: 900 },
@@ -116,7 +116,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-writing-balanced-16-9', family: 'images-writing', variant: 'balanced', aspectRatio: '16:9', status: 'draft',
+    id: 'images-writing-balanced-16-9', family: 'images-writing', variant: 'balanced', aspectRatio: '16:9', status: 'approved',
     reference: { w: 1600, h: 900 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 820, h: 900 },
@@ -124,7 +124,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-writing-balanced-1-1', family: 'images-writing', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
+    id: 'images-writing-balanced-1-1', family: 'images-writing', variant: 'balanced', aspectRatio: '1:1', status: 'approved',
     reference: { w: 825, h: 825 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 825, h: 465 },
@@ -132,7 +132,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-music-balanced-16-9', family: 'images-music', variant: 'balanced', aspectRatio: '16:9', status: 'draft',
+    id: 'images-music-balanced-16-9', family: 'images-music', variant: 'balanced', aspectRatio: '16:9', status: 'approved',
     reference: { w: 1600, h: 900 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 760, h: 900 },
@@ -140,7 +140,7 @@ const CATALOGUE: readonly LayoutPresetDefinition[] = Object.freeze([
     ],
   }),
   definition({
-    id: 'images-music-balanced-1-1', family: 'images-music', variant: 'balanced', aspectRatio: '1:1', status: 'draft',
+    id: 'images-music-balanced-1-1', family: 'images-music', variant: 'balanced', aspectRatio: '1:1', status: 'approved',
     reference: { w: 750, h: 750 },
     slots: [
       { type: 'slideshow', x: 0, y: 0, w: 750, h: 390 },

@@ -82,7 +82,8 @@ describe('the layout catalogue', () => {
     expect(Object.isFrozen(catalogue)).toBe(true)
     for (const entry of catalogue) {
       expect(Object.isFrozen(entry) && Object.isFrozen(entry.reference) && Object.isFrozen(entry.slots) && entry.slots.every(Object.isFrozen), entry.id).toBe(true)
-      expect(entry.status).toBe('draft')
+      // Approved by the owner on 2026-12-10 (R2A), all eight as drawn.
+      expect(entry.status).toBe('approved')
     }
     expect(getLayoutPreset('images-writing-balanced-1-1')?.family).toBe('images-writing')
     expect(getLayoutPreset('nope')).toBeUndefined()

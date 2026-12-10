@@ -47,14 +47,22 @@ test('diagnostic handles exist only in development builds; the agent surface exi
   expect(exposed.others).toEqual([])
 })
 
-test('a production build offers no layout authoring, no draft layouts and no developer report', async ({ page }) => {
+test('a production build offers exactly the approved layouts, no layout authoring and no developer report', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('mic:welcome-hidden', '1'))
   await page.route(/https:\/\/[^/]*spotify\.com\//, (route) => route.abort())
   await page.goto('/')
   await waitForCanvas(page)
   test.skip(await isDevServer(page), 'Production-build check: run against `vite preview`')
-  // No layout is approved yet: no Layouts control at all (drafts are development-only).
-  await expect(page.getByRole('button', { name: 'Layouts', exact: true })).toHaveCount(0)
+  // All eight layouts are approved (owner, 2026-12-10): four per ratio, none marked Draft.
+  await page.getByRole('button', { name: 'Layouts', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Layouts' })
+  for (const ratio of ['16:9', '1:1']) {
+    await picker.getByRole('radio', { name: ratio }).click()
+    await expect(picker.getByRole('button', { name: /layout,/ })).toHaveCount(4)
+    await expect(picker.getByText('Draft')).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
   // Settings: no Developer section, no layout authoring.
   await page.getByRole('button', { name: /Settings/ }).first().click()
   await expect(page.getByRole('button', { name: 'Developer' })).toHaveCount(0)

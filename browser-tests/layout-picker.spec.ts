@@ -97,10 +97,10 @@ test('A: one of each: the layout is applied at once as one undo step; a result a
   await settle(page)
   const before = await snapshot(page)
   await openPicker(page)
-  // Every draft offered in development, with a Draft label; 16:9 first.
+  // Every layout offered, all approved (owner, 2026-12-10), so none carries a Draft label; 16:9 first.
   await expect(picker(page).getByRole('radio', { name: '16:9' })).toHaveAttribute('aria-checked', 'true')
   await expect(picker(page).getByRole('button', { name: /layout,/ })).toHaveCount(4)
-  await expect(picker(page).getByText('Draft')).toHaveCount(4)
+  await expect(picker(page).getByText('Draft')).toHaveCount(0)
   await expect(picker(page)).toContainText('Other panels are hidden, not deleted.')
   await classic(page).click()
   await expect(picker(page)).toBeHidden()

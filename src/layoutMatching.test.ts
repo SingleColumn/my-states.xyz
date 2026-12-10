@@ -121,10 +121,10 @@ describe('matching panels to a layout', () => {
 
 describe('which layouts a person can choose', () => {
   const catalogue = getLayoutPresets()
-  it('development: every entry, drafts included; production: approved entries only (none yet)', () => {
+  it('development and production both offer every entry: the owner approved all eight (2026-12-10)', () => {
     expect(getAvailableLayoutPresets({ includeDrafts: true })).toEqual(catalogue)
-    expect(getAvailableLayoutPresets({ includeDrafts: false })).toEqual([])
-    expect(catalogue.every((entry) => entry.status === 'draft')).toBe(true)
+    expect(getAvailableLayoutPresets({ includeDrafts: false })).toEqual(catalogue)
+    expect(catalogue.every((entry) => entry.status === 'approved')).toBe(true)
   })
 
   it('a mixed catalogue: production offers exactly the approved entries, any number per ratio', () => {
