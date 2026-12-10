@@ -37,7 +37,7 @@ Branch `feature/canvas-layout-presets`, worktree `C:\local-dev\my-states-canvas-
 **Remaining material technical issues:** none known. See L.
 
 **Product decisions outstanding:**
-- Layout approvals: none received, so all eight layouts are still draft.
+- Layout approvals: none received when this report was first written, so all eight layouts were draft. **Superseded: the owner approved all eight on 2026-12-10 (see O).**
 - Viewport policy, Safari commitment, rollback limitation, sharing abuse-control acceptance.
 - Vercel read access and Preview authorization.
 
@@ -228,7 +228,7 @@ Correction to R1: a 1440-px-wide window at 200% browser zoom is about 720 CSS px
 
 **Catalogue.**
 - All eight entries are `draft`, and `src/layoutCatalogue.ts` is byte-identical to the start.
-- **No owner approval was received.**
+- **No owner approval was received** when this section was written. Superseded by O: all eight approved on 2026-12-10.
 - The R1 recommendations (not approvals):
 
 | # | Layout ID | R1 recommendation | Captures (`docs/diagnostics/r1-layout-review/`) |
@@ -482,7 +482,7 @@ They are themed-test or theme defects outside R2A scope. They are listed for fol
 | Mixed-version ordinary editing last-writer-wins | Accepted limitation |
 | WebKit Backspace navigation on non-editable focus | Required manual Safari check; possible future enhancement |
 | Real Safari | Owner product decision (support commitment) plus manual check |
-| Layout approvals (0 of 8) | Owner product decision |
+| Layout approvals (0 of 8) | Resolved in O: 8 of 8 approved by the owner on 2026-12-10 |
 | Captures 2 and 4 stale after `8fc6f52` | Regenerate those two before approval |
 | Toolbar with approved layouts | Required verification after approval |
 | Vercel scope and settings unknown | Preview configuration prerequisite |
@@ -563,7 +563,7 @@ They are themed-test or theme defects outside R2A scope. They are listed for fol
 5. **Agent destructive operations:** safe by default. Discarding recovered writing needs an explicit flag.
 6. **Browser limitations:** no failing automated case. Real Safari and Backspace on non-editable focus need a manual check.
 7. **Product acceptance:** pending owner decisions.
-8. **Catalogue:** 0 of 8 approved; unchanged.
+8. **Catalogue:** 0 of 8 approved at first; 8 of 8 approved by the owner on 2026-12-10 (see O).
 9. **Automated regression:**
    - Vitest 954/954 and scripts 13/13.
    - Default Chromium project 577/577. The 7 themed-project failures predate R2A.
@@ -622,3 +622,52 @@ They are themed-test or theme defects outside R2A scope. They are listed for fol
 46. Not yet. It needs Vercel read access and confirmed credential isolation first.
 47. No.
 48. The owner grants read-only Vercel access (or completes the checklist) and confirms a test-bucket-only R2 token. Then R2B inspection, then the owner's layout decisions.
+
+## O. Addendum after owner review (2026-12-10)
+
+**Layout approval.**
+- The owner approved all eight draft layouts on 2026-12-10, as drawn.
+- This includes 3 and 7, which R1 had recommended keeping as draft. It also includes 2 and 4, whose captures predate `8fc6f52`. The owner approved them on the live app, not on those captures.
+- Change: in `src/layoutCatalogue.ts`, all eight `status` values went from `draft` to `approved`, with a dated comment. No geometry changed.
+- Tests updated to the new state:
+  - `layoutCatalogue.test.ts`
+  - `layoutMatching.test.ts`: production now offers the full catalogue.
+  - `production-hygiene`: exactly 4 layouts per ratio, with no Draft label.
+  - `layout-picker` A: no Draft label.
+
+**Toolbar overflow (owner report).**
+- Symptom: with a hidden Music panel playing (Music paused and Show in the toolbar) and wide-lettered themes such as Ukiyo, the top toolbar ran out of room. ··· was covered by Add panel, and the right end left the window.
+- Reproduced: in all 14 themes, controls overlapped at 1024–1280 px, and Settings left the window at 900 px.
+
+**Toolbar changes.**
+- **Add panel moved into ···** (owner's choice):
+  - The Panels column of the ··· menu now opens with an "Add panel" section: Images, Notes and Music.
+  - The same rules apply as before: Music is a singleton; Notes is hidden while Writing is the page in Editor mode; there is no video entry.
+  - `CanvasViewControls.tsx` and its CSS were removed.
+  - This frees about 100–130 px of the toolbar for the planned register / log-in button.
+- **Hidden-music buttons compact below 1600 px.** Music paused and Show become icon buttons with accessible names, like Pan.
+- **Crowding guard.**
+  - `AppChrome` measures whether the controls fit on one row, with the board name at its 48 px minimum. If they do not, it sets `.app-chrome.is-crowded`, which wraps the bar the way it already wraps below 900 px.
+  - The bar is re-measured when it or its controls change size or content.
+  - Wrapping is now the last resort, never overlap or clipping.
+
+**Measured result** (probe in `docs/diagnostics/r2a/probe-toolbar-themes.spec.ts.txt`: 14 themes, 8 widths, short and long board names):
+- 0 overlaps and 0 controls outside the window.
+- Without hidden music: one row at ≥ 900 px in every theme.
+- With hidden music: one row at ≥ 1024 px in every theme, and at 900 px in every theme except Ukiyo.
+- Spare toolbar room at 1024 px is ≥ 113 px in every measured theme (`probe-toolbar-spare.spec.ts.txt`), enough for a log-in button.
+- Regression test: `music-discovery` "R2A reported case…", Ukiyo at 1670–760 px. It fails without the guard and passes with it.
+
+**Verification.**
+
+| Check | Result |
+|---|---|
+| Vitest / script tests | 954/954, 13/13 |
+| `npm run build` | passes |
+| Complete Chromium suite: 3 projects, 2 workers, 2.5 h | 1,710 passed, 13 failed, 12 skipped |
+| — of the 13: pre-existing, listed in F/J | 5 failures in 3 tests: `panel-headings:29` ×2, `presentation-publication:297`/`:427`, `music-discovery:170` (paper) |
+| — of the 13: load flakes (all pass when rerun alone) | `composition-protection:311`, `:348`; `shared-presentation:197` ×2 (paper); `multi-tab-persistence:73` (paper; then 3/3 passes) |
+| — of the 13: environment | `notes-editor:1207` ×3: the new tab cannot reach example.com from this machine (curl gets no response) |
+| Themed `toolbar-layout:4` (pre-existing failure in J) | now passes in all three projects |
+| Production build (`vite preview`) | `production-hygiene` passes: 4 + 4 approved layouts, no Draft label. `toolbar-layout`: all layout assertions pass; only the known CORS and analytics console errors remain. Picker and acceptance suites need development-only test handles, so they run only on the development server, where they pass. |
+| Firefox / WebKit | Not rerun after this change |
