@@ -1,6 +1,6 @@
 # R2A — Final compatibility and release-candidate report
 
-Branch `feature/canvas-layout-presets`, worktree `C:\local-dev\my-states-canvas-layout-presets`. Starting commit `1e9a0e7`. The R2A commits are listed in B. Diagnostics are in `docs/diagnostics/r2a/` (185 KB, synthetic content only). Nothing was pushed, merged or deployed, and no Vercel, Cloudflare or Supabase setting was changed or read for a secret.
+Branch `feature/canvas-layout-presets`, worktree `C:\local-dev\my-states-canvas-layout-presets`. Starting commit `1e9a0e7`. The R2A commits are listed in B. Diagnostics are in `docs/diagnostics/r2a/` (16 files, 65 KB as committed, synthetic content only). Nothing was pushed, merged or deployed, and no Vercel, Cloudflare or Supabase setting was changed or read for a secret.
 
 ## A. Executive summary
 
