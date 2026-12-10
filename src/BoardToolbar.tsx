@@ -6,7 +6,7 @@ import { peekBoardArchiveName } from './boardArchive'
 import { BoardSaveStatus } from './BoardSaveStatus'
 import { RecoveredWriting } from './RecoveredWriting'
 import { importNameSuggestion } from './utils'
-import { getPanelDefinition } from './panelRegistry'
+import { PANEL_TYPES, getPanelDefinition } from './panelRegistry'
 import type { PanelType } from './types'
 import { deletionDiscards } from './noteRecovery'
 
@@ -24,12 +24,19 @@ interface BoardToolbarProps {
   onHideSelectedPanel(): void
   onRestorePanel(panelId: string): void
   onEnterMomentView(): void
+  onAddPanel(panelType: PanelType): void
 }
 
 export function BoardToolbar({ onBusyChange, isCanvasReady, editorMode, canUseSelectedPanel, canHideSelectedPanel,
   hiddenPanels, onFitAllPanels, onFitSelectedPanel, onResetSelectedPanel, onResetPanelLayout,
-  onHideSelectedPanel, onRestorePanel, onEnterMomentView }: BoardToolbarProps) {
+  onHideSelectedPanel, onRestorePanel, onEnterMomentView, onAddPanel }: BoardToolbarProps) {
   const { boards, panels, slideshow } = useAppState()
+  // Add panel lives in this menu (R2A), not as a toolbar button of its own, so the toolbar keeps one
+  // row with every theme and leaves room for a log-in button. Editor mode draws one Writing panel as
+  // the page, so a second one is only offered when that panel is hidden. Video panels remain
+  // supported for saved boards but are not offered as a new panel.
+  const writingIsThePage = editorMode && panels.all.some((panel) => panel.type === 'notes' && panel.visible)
+  const addChoices = PANEL_TYPES.filter((type) => type !== 'video' && !(type === 'notes' && writingIsThePage))
   // Only a board with an image collection has anything to choose between: an online one, or one
   // that came in with an imported board (stored pictures, every one credited to its creator).
   // The slideshow's own pictures are the ones loaded for it; a viewer's folder has no credit.
@@ -266,10 +273,23 @@ export function BoardToolbar({ onBusyChange, isCanvasReady, editorMode, canUseSe
           <MoreHorizontal size={17} aria-hidden="true" />
         </button>
         {isMenuOpen ? (
-          <div ref={menuRef} className={`board-actions-menu${editorMode && !hiddenPanels.length ? ' is-board-only' : ''}`}
+          <div ref={menuRef} className="board-actions-menu"
             role="menu" aria-label="Board and panel options" onKeyDown={handleMenuKeyDown}>
-            {!editorMode || hiddenPanels.length ? <div className="board-actions-menu-column board-actions-menu-panels" data-menu-column="panels" role="group" aria-labelledby="toolbar-panels-heading">
+            <div className="board-actions-menu-column board-actions-menu-panels" data-menu-column="panels" role="group" aria-labelledby="toolbar-panels-heading">
               <div id="toolbar-panels-heading" className="card-header-menu-heading">Panels</div>
+              <div className="board-actions-menu-section" role="group" aria-labelledby="toolbar-add-panel-heading">
+                <div id="toolbar-add-panel-heading" className="card-header-menu-heading">Add panel</div>
+                {addChoices.map((type) => {
+                  const definition = getPanelDefinition(type)
+                  // A singleton already on the board would be refused, so say so here instead.
+                  const alreadyHere = definition.singleton && panels.all.some((panel) => panel.type === type)
+                  return <button key={type} type="button" role="menuitem" disabled={!isCanvasReady || alreadyHere}
+                    title={alreadyHere ? `This board already has a ${definition.label} panel` : `Add a ${definition.label} panel to this board`}
+                    onClick={() => runMenuAction(() => onAddPanel(type))}>
+                    <span className="card-header-menu-icon"><Plus size={16} aria-hidden="true" /></span><span>{definition.label}</span>
+                  </button>
+                })}
+              </div>
               {editorMode ? null : <>
                 <div className="board-actions-menu-section" role="group" aria-labelledby="toolbar-all-panels-heading">
                   <div id="toolbar-all-panels-heading" className="card-header-menu-heading">All panels</div>
@@ -307,7 +327,7 @@ export function BoardToolbar({ onBusyChange, isCanvasReady, editorMode, canUseSe
                   <span>Restore {getPanelDefinition(panel.type).label} {index + 1}</span>
                 </button>)}
               </div> : null}
-            </div> : null}
+            </div>
             <div className="board-actions-menu-column board-actions-menu-board" data-menu-column="board" role="group" aria-labelledby="toolbar-board-heading">
               <div id="toolbar-board-heading" className="card-header-menu-heading">Board</div>
               <button type="button" role="menuitem" disabled={!boards.activeBoard} onClick={() => runMenuAction(renameBoard)}>

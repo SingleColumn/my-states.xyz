@@ -130,8 +130,9 @@ test('in Editor mode, the toolbar leaves out controls that act on the hidden can
   await expect(page.getByRole('menuitem', { name: 'Fit all panels' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Prepare board for screenshot' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Rename board' })).toBeVisible()
-  // Still useful in Editor mode: adding panels, and undo for panel changes.
-  await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible()
+  // Still useful in Editor mode: adding panels (in the ··· menu, open here), and undo for panel changes.
+  await expect(page.getByRole('group', { name: 'Add panel' }).getByRole('menuitem', { name: 'Images', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('quick-actions.undo')).toBeVisible()
 
   // A hidden panel can be brought back from the toolbar, as a window.
@@ -157,8 +158,8 @@ test('in Editor mode, the toolbar leaves out controls that act on the hidden can
 test('in Editor mode, the Notes choice is left out while the page is showing', async ({ page }) => {
   await openApp(page)
   const writingCount = () => page.evaluate(() => window.myStates!.describe().panels.filter((panel) => panel.type === 'notes').length)
-  const add = page.getByRole('button', { name: 'Add panel' })
-  const choices = page.getByRole('menu', { name: 'Add panel' }).getByRole('menuitem')
+  const add = page.getByRole('button', { name: 'Board and panel options' })
+  const choices = page.getByRole('group', { name: 'Add panel' }).getByRole('menuitem')
   await add.click()
   await expect(choices.filter({ hasText: 'Notes' })).toHaveCount(1)
   await page.keyboard.press('Escape')

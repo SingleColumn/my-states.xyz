@@ -27,7 +27,11 @@ test('one two-column menu shows disabled and selected states with keyboard navig
   for (const name of ['Fit selected panel', 'Reset selected panel size', 'Hide selected panel']) {
     await expect(menu(page).getByRole('menuitem', { name })).toBeDisabled()
   }
-  await expect(menu(page).getByRole('menuitem', { name: 'Fit all panels' })).toBeFocused()
+  // R2A: Add panel is the menu's first section, so its first choice has the focus; Music is greyed
+  // (one per board, already here).
+  const addPanel = menu(page).getByRole('group', { name: 'Add panel' })
+  await expect(addPanel.getByRole('menuitem', { name: 'Images', exact: true })).toBeFocused()
+  await expect(addPanel.getByRole('menuitem', { name: 'Music', exact: true })).toBeDisabled()
   const beforeDisabledClick = await describeCanvas(page)
   await menu(page).getByRole('menuitem', { name: 'Hide selected panel' }).click({ force: true })
   expect(await describeCanvas(page)).toEqual(beforeDisabledClick)
@@ -38,12 +42,18 @@ test('one two-column menu shows disabled and selected states with keyboard navig
   await page.screenshot({ path: 'docs/screenshots/toolbar-menu-no-selection.png' })
   await page.keyboard.press('ArrowDown')
   await expect(menu(page).getByRole('menuitem', { name: 'Reset panel layout' })).toBeFocused()
+  // Down from the column's last enabled item wraps to its first: the Add panel choices.
+  await page.keyboard.press('ArrowDown')
+  await expect(addPanel.getByRole('menuitem', { name: 'Images', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(addPanel.getByRole('menuitem', { name: 'Notes', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu(page).getByRole('menuitem', { name: 'Fit all panels' })).toBeFocused()
+  const focusedColumn = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-menu-column]')?.dataset.menuColumn)
   await page.keyboard.press('ArrowRight')
-  await expect(menu(page).getByRole('menuitem', { name: 'Duplicate board' })).toBeFocused()
+  expect(await focusedColumn()).toBe('board')
   await page.keyboard.press('ArrowLeft')
-  await expect(menu(page).getByRole('menuitem', { name: 'Fit all panels' })).toBeFocused()
+  expect(await focusedColumn()).toBe('panels')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('End')
   await expect(menu(page).getByRole('menuitem', { name: 'Delete board' })).toBeFocused()

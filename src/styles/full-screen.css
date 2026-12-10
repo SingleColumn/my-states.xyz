@@ -148,6 +148,10 @@
 
 @media (max-width: 1599px) {
   .app-chrome-pan-control { width: var(--size-top-toolbar-control); justify-content: center; padding: 0; }
+  /* Like Pan: Music paused / Show become their icons (their names and tooltips stay), so the
+     toolbar keeps one row while a hidden Music panel plays (R2A). */
+  .app-chrome-hidden-music .app-chrome-control { width: var(--size-top-toolbar-control); justify-content: center; padding: 0; }
+  .app-chrome-hidden-music .app-chrome-control span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .canvas-control-label-long, .canvas-control-label-short { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* "Saved in this browser" shortens to "Saved"; the tooltip keeps the rest. */
   .board-save-status:not(.is-failed) svg,
@@ -159,7 +163,6 @@
 @media (max-width: 1199px) {
   .board-share-launcher { width: var(--size-top-toolbar-control); padding: 0; }
   .board-share-launcher span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .app-chrome-panel-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .board-save-status:not(.is-failed) svg { display: block; }
   .board-save-status:not(.is-failed) .board-save-status-text {
     position: absolute;

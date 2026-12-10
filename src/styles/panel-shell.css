@@ -421,12 +421,6 @@
   outline-offset: 1px;
 }
 
-.app-chrome-panel-add-control {
-  height: var(--size-top-toolbar-control);
-  padding-right: var(--space-detail-2);
-  white-space: nowrap;
-}
-
 .card-header > .card-title { min-width: 0; }
 
 /* The theme's figure on every panel: a bow, a star, nothing. Centred on the

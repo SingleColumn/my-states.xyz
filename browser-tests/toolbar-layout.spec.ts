@@ -42,13 +42,25 @@ test('toolbar layout, controls and keyboard order', async ({ page }) => {
   for (const width of [1400, 1000, 880]) {
     await page.setViewportSize({ width, height: 900 })
     await page.waitForTimeout(200)
+    // R2A: a themed project's wider lettering does not fit one row at 880; there the bar takes a
+    // second row rather than letting its controls overlap (toolbarNeedsTwoRows in AppChrome.tsx).
+    if (width === 880 && test.info().project.metadata.themeId) {
+      const boxes = await page.locator('.app-chrome button, .app-chrome select').evaluateAll((controls) => controls
+        .filter((control) => control.getClientRects().length > 0).map((control) => control.getBoundingClientRect().toJSON() as DOMRect))
+      for (const [index, a] of boxes.entries()) for (const b of boxes.slice(index + 1)) {
+        const inside = (p: DOMRect, q: DOMRect) => p.left >= q.left && p.right <= q.right && p.top >= q.top && p.bottom <= q.bottom
+        if (inside(a, b) || inside(b, a)) continue
+        expect(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).toBe(false)
+      }
+      continue
+    }
     expect((await page.locator('.app-chrome').boundingBox())!.height).toBeLessThanOrEqual(46)
   }
   await page.setViewportSize({ width: 999, height: 900 })
   for (const name of ['Open board', 'Theme for this board']) {
     await expect(page.getByRole('combobox', { name })).toBeVisible()
   }
-  await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Board and panel options' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
   await page.setViewportSize({ width: 1400, height: 900 })
   await boardPicker(page).focus()
@@ -72,11 +84,14 @@ test('toolbar layout, controls and keyboard order', async ({ page }) => {
   await expect(page.getByRole('menu', { name: 'Board and panel options' })).toBeVisible()
   await page.keyboard.press('Escape')
   const panelCount = await page.locator('.canvas-panel-shell').count()
-  await page.getByRole('button', { name: 'Add panel' }).click()
-  await expect(page.getByRole('menu', { name: 'Add panel' })).toBeVisible()
+  // Add panel is a section of the ··· menu (R2A), not a toolbar button of its own.
+  await expect(page.getByRole('button', { name: 'Add panel' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Board and panel options' }).click()
+  const add = page.getByRole('group', { name: 'Add panel' })
+  await expect(add).toBeVisible()
   // Music is already on the board and there can only be one, so it is offered but greyed.
-  await expect(page.getByRole('menuitem', { name: 'Music' })).toBeDisabled()
-  await page.getByRole('menuitem', { name: 'Notes' }).click()
+  await expect(add.getByRole('menuitem', { name: 'Music' })).toBeDisabled()
+  await add.getByRole('menuitem', { name: 'Notes' }).click()
   await expect(page.locator('.canvas-panel-shell')).toHaveCount(panelCount + 1)
   const canvasActions = page.getByTestId('actions-menu.button')
   await expect(canvasActions).toHaveAttribute('aria-label', 'Canvas arrangement actions')

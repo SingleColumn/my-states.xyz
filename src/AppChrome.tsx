@@ -6,7 +6,6 @@ import {
 } from 'tldraw'
 import { AlignHorizontalDistributeCenter, Hand, Music, Pause, Play, Settings, Share2 } from 'lucide-react'
 import { getHiddenMusic, subscribeHiddenMusic, toggleHiddenMusic } from './panels/SpotifyEmbedStrip'
-import { CanvasViewControls } from './CanvasViewControls'
 import { LayoutPicker, type LayoutPickerProps } from './LayoutPicker'
 import { BoardToolbar } from './BoardToolbar'
 import { BoardShareDialog } from './BoardShareDialog'
@@ -153,6 +152,7 @@ export function AppChrome({
     if (!element) return
     // eslint-disable-next-line @typescript-eslint/no-use-before-define
     const measure = () => {
+      element.classList.toggle('is-crowded', toolbarNeedsTwoRows(element))
       const rect = element.getBoundingClientRect()
       const root = element.closest<HTMLElement>('.app-root')
       root?.style.setProperty('--app-chrome-height', `${rect.height}px`)
@@ -165,9 +165,25 @@ export function AppChrome({
     if (typeof ResizeObserver === 'undefined') {
       return () => window.removeEventListener('resize', measure)
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
+    // Observed changes are measured in the next frame: taking the two-row
+    // layout resizes what is being observed, which, done inside the observer's
+    // own callback, the browser reports as a ResizeObserver loop.
+    let frame = 0
+    const measureSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure() }) }
+    const observer = new ResizeObserver(measureSoon)
+    // The bar's own size does not change when a control inside it grows (a
+    // theme's font loading, the hidden-music controls appearing), so the
+    // controls are watched too, and watched again when they come and go.
+    const observeControls = () => {
+      observer.disconnect()
+      for (const watched of [element, ...element.children, ...element.querySelectorAll(':scope > .app-chrome-boards > .board-toolbar > *')]) observer.observe(watched)
+    }
+    observeControls()
+    const mutations = new MutationObserver(() => { observeControls(); measureSoon() })
+    mutations.observe(element, { childList: true, subtree: true })
     return () => {
+      cancelAnimationFrame(frame)
+      mutations.disconnect()
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
@@ -203,6 +219,7 @@ export function AppChrome({
           onHideSelectedPanel={onHideSelectedPanel}
           onRestorePanel={onRestorePanel}
           onEnterMomentView={onEnterMomentView}
+          onAddPanel={onAddPanel}
         />
       </div>
 
@@ -219,11 +236,6 @@ export function AppChrome({
           <span className="canvas-control-label-long">{isPanMode ? 'Exit pan mode' : 'Pan canvas'}</span>
           <span className="canvas-control-label-short">{isPanMode ? 'Exit' : 'Pan'}</span>
         </button>}
-        <CanvasViewControls
-          isReady={isCanvasReady}
-          onAddPanel={onAddPanel}
-          editorMode={editorMode}
-        />
         <TldrawUiToolbar className="app-chrome-tldraw-actions tlui-buttons__horizontal" label="Canvas actions">
           <DefaultQuickActions><UndoRedoQuickActions /></DefaultQuickActions>
           {editorMode ? null : <CanvasActionsMenu />}
@@ -319,6 +331,50 @@ export function AppChromeMenuPanel() {
  * window also makes it the same number before and after the toolbar goes
  * flush to the window edge.
  */
+const px = (value: string) => Number.parseFloat(value) || 0
+const shown = (element: Element) => element.getClientRects().length > 0
+const width = (element: Element) => element.getBoundingClientRect().width
+// The spacer's least width (.app-chrome-spacer), kept so the right-hand controls never touch the canvas group.
+const SPACER_MIN_WIDTH = 8
+
+/**
+ * Whether the toolbar's controls fit on one row with the board name cut to
+ * its shortest. The CSS steps that shorten labels assume the default
+ * lettering; a theme's wider font, or the Music controls shown while a hidden
+ * Music panel plays, can make the row wider than the window at any width, and
+ * the one-row bar then let its groups slide over one another (··· under Add
+ * panel) or off the right edge. When they do not fit, the bar takes the
+ * wrapping layout (.app-chrome.is-crowded), which never overlaps. Measured from
+ * the controls themselves, whose widths do not depend on which layout is
+ * drawn, so the answer cannot flip back and forth.
+ */
+function toolbarNeedsTwoRows(chrome: HTMLElement) {
+  const style = getComputedStyle(chrome)
+  const available = chrome.clientWidth - px(style.paddingLeft) - px(style.paddingRight)
+  const gap = px(style.columnGap)
+  let needed = SPACER_MIN_WIDTH
+  for (const group of chrome.children) {
+    if (group.classList.contains('app-chrome-spacer') || !shown(group)) continue
+    needed += gap + (group.classList.contains('app-chrome-boards') ? boardsLeastWidth(group as HTMLElement) : width(group))
+  }
+  return needed > available + 0.5
+}
+
+/** The board group with its picker at its least width (the name gives way first). */
+function boardsLeastWidth(group: HTMLElement) {
+  const toolbar = group.querySelector<HTMLElement>(':scope > .board-toolbar')
+  if (!toolbar) return width(group)
+  const outer = getComputedStyle(group)
+  const inner = getComputedStyle(toolbar)
+  const controls = [...toolbar.children].filter(shown)
+  let total = px(outer.paddingLeft) + px(outer.paddingRight) + px(outer.borderLeftWidth) + px(outer.borderRightWidth)
+    + px(inner.paddingLeft) + px(inner.paddingRight) + px(inner.columnGap) * Math.max(0, controls.length - 1)
+  for (const control of controls) {
+    total += control.classList.contains('board-picker') ? Math.min(width(control), px(getComputedStyle(control).minWidth) || 48) : width(control)
+  }
+  return total
+}
+
 function boardTextLeft(chrome: HTMLElement) {
   const name = chrome.querySelector('.board-picker-name')
   if (!name) return 0

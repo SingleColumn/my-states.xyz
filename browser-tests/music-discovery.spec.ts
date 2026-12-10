@@ -759,6 +759,38 @@ test.describe('music from a hidden Music panel', () => {
     expect(await standIn(page)).toMatchObject({ created: 1, destroyed: 0, paused: false })
   })
 
+  test('R2A reported case: with Music paused and Show in the toolbar and a wide-lettered theme, no toolbar control overlaps another or leaves the window', async ({ page }) => {
+    await withDiscovery(page)
+    await withPlayingStandIn(page)
+    await withoutPreviewCard(page)
+    const { music } = await openMusicPanel(page)
+    await dispatch(page, { kind: 'panel.update', panelId: music.panelId, config: { playlist: { id: 'h1', uri: 'spotify:playlist:h1', name: 'Hidden Hours', url: 'https://open.spotify.com/playlist/h1' } } })
+    await expect.poll(async () => (await standIn(page))?.created ?? 0).toBe(1)
+    await page.evaluate(() => (window as unknown as { __standInPlay(): void }).__standInPlay())
+    await dispatch(page, { kind: 'panel.setVisible', panelId: music.panelId, visible: false })
+    await expect(page.getByRole('group', { name: 'Music from the hidden Music panel' })).toBeVisible()
+    // Ukiyo: typewriter lettering, the reported theme.
+    await dispatch(page, { kind: 'appearance.setGlobalTheme', themeId: 'ukiyo' })
+    await expect.poll(async () => (await describeCanvas(page)).theme.id).toBe('ukiyo')
+    for (const width of [1670, 1440, 1280, 1024, 900, 760]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(250)
+      const boxes = await page.locator('.app-chrome button, .app-chrome select').evaluateAll((controls) => controls
+        .filter((control) => control.getClientRects().length > 0)
+        .map((control) => ({ name: control.getAttribute('aria-label') ?? control.textContent ?? '', ...control.getBoundingClientRect().toJSON() as DOMRect })))
+      for (const box of boxes) expect(box.right, `${box.name} at ${width}`).toBeLessThanOrEqual(width)
+      for (const [index, a] of boxes.entries()) for (const b of boxes.slice(index + 1)) {
+        const inside = (p: DOMRect, q: DOMRect) => p.left >= q.left && p.right <= q.right && p.top >= q.top && p.bottom <= q.bottom
+        if (inside(a, b) || inside(b, a)) continue
+        expect(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1, `${a.name} / ${b.name} at ${width}`).toBe(false)
+      }
+    }
+    // The ··· menu is reachable by a real click, not covered by Add panel.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.getByRole('button', { name: 'Board and panel options' }).click()
+    await expect(page.getByRole('menu', { name: 'Board and panel options' })).toBeVisible()
+  })
+
   test('the music stops when another board is opened', async ({ page }) => {
     await withDiscovery(page)
     await withPlayingStandIn(page)
