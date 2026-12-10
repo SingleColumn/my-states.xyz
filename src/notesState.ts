@@ -220,6 +220,56 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }))
   }, [persistPanelNote])
 
+  /**
+   * Writes a recovery capture of every note with writing not yet confirmed
+   * saved, synchronously, as the page is hidden or left (P2). Every Writing
+   * panel's note is considered, whether or not its editor is mounted, and
+   * whatever the queue holds for it: queued or in flight is not committed.
+   * One capture failing never stops the others.
+   *
+   * Each capture is a new, immutable record under its own key (P2F). The
+   * page's previous capture of the same note is removed only once the new one
+   * is stored, so a refused write leaves the earlier capture in place.
+   */
+  const captureRecovery = useCallback((event: RecoveryCaptureEvent) => {
+    let failed = 0
+    for (const [panelId, state] of notesPanelRuntimeStates) {
+      if (!state.activeNote || !state.dirty || state.noteId !== state.activeNote.id) continue
+      // Nothing new since this page's last capture: it stands, whatever event
+      // it was taken at (recovery never depends on which).
+      if (state.recovery && state.recovery.generation === state.generation) continue
+      let note: Note | null
+      try {
+        note = settleMarkdown(panelId)
+      } catch {
+        failed++
+        continue
+      }
+      if (!note) continue
+      const record: NoteRecoveryRecord = {
+        version: 2,
+        captureId: createToken('capture'),
+        writerId: WRITER_ID,
+        lineageId: state.lineageId,
+        boardId: note.boardId,
+        noteId: note.id,
+        baseRevision: state.committedRevision ?? '',
+        pendingRevisions: [...state.pendingRevisions],
+        generation: state.generation,
+        capturedAt: Date.now(),
+        capturedOn: event,
+        title: note.title,
+        markdown: note.content,
+      }
+      // The new capture replaces this page's previous one only once it is stored (noteRecovery.ts).
+      const key = replaceRecoveryCopy(record, state.recovery?.key ?? null)
+      if (key === null) { failed++; continue }
+      state.recovery = { key, generation: state.generation }
+    }
+    // Only while the page is still here (hidden, not left) can it say so.
+    if (failed && event === 'hidden') recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
+  }, [settleMarkdown])
+
   // The loading boundary is the board, once the canvas has restored it:
   // which note each Notes panel shows is read from the panels then.
   const loadKey = panels.isReady ? board?.id ?? '' : ''
@@ -231,6 +281,13 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     async function load() {
       await flush()
       if (cancelled) return
+      // The writing of a note whose saves were refused for good (deleted in
+      // another tab) is still only in the editor: flush() ends without it
+      // having been saved. Clearing the panels below would lose it, and a
+      // capture is otherwise taken only as the page is hidden or left, which
+      // opening another board is not. Take it now, as when leaving; it is
+      // offered back as writing of a deleted note, never applied (P2).
+      captureRecovery('pagehide')
       for (const state of notesPanelRuntimeStates.values()) {
         state.activeNote = null
         state.markdownStale = false
@@ -281,7 +338,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       cancelled = true
       void flush().catch(() => {})
     }
-  }, [flush, loadKey, writes])
+  }, [captureRecovery, flush, loadKey, writes])
 
   // The note a panel edits follows the panel's configuration: a Notes panel
   // that arrives after the load (undo of a delete, a copy, a command) or
@@ -539,56 +596,6 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     setNotes((currentNotes) => currentNotes.map((note) => note.id === next.id ? next : note))
     scheduleSave(panelId)
   }, [scheduleSave])
-
-  /**
-   * Writes a recovery capture of every note with writing not yet confirmed
-   * saved, synchronously, as the page is hidden or left (P2). Every Writing
-   * panel's note is considered, whether or not its editor is mounted, and
-   * whatever the queue holds for it: queued or in flight is not committed.
-   * One capture failing never stops the others.
-   *
-   * Each capture is a new, immutable record under its own key (P2F). The
-   * page's previous capture of the same note is removed only once the new one
-   * is stored, so a refused write leaves the earlier capture in place.
-   */
-  const captureRecovery = useCallback((event: RecoveryCaptureEvent) => {
-    let failed = 0
-    for (const [panelId, state] of notesPanelRuntimeStates) {
-      if (!state.activeNote || !state.dirty || state.noteId !== state.activeNote.id) continue
-      // Nothing new since this page's last capture: it stands, whatever event
-      // it was taken at (recovery never depends on which).
-      if (state.recovery && state.recovery.generation === state.generation) continue
-      let note: Note | null
-      try {
-        note = settleMarkdown(panelId)
-      } catch {
-        failed++
-        continue
-      }
-      if (!note) continue
-      const record: NoteRecoveryRecord = {
-        version: 2,
-        captureId: createToken('capture'),
-        writerId: WRITER_ID,
-        lineageId: state.lineageId,
-        boardId: note.boardId,
-        noteId: note.id,
-        baseRevision: state.committedRevision ?? '',
-        pendingRevisions: [...state.pendingRevisions],
-        generation: state.generation,
-        capturedAt: Date.now(),
-        capturedOn: event,
-        title: note.title,
-        markdown: note.content,
-      }
-      // The new capture replaces this page's previous one only once it is stored (noteRecovery.ts).
-      const key = replaceRecoveryCopy(record, state.recovery?.key ?? null)
-      if (key === null) { failed++; continue }
-      state.recovery = { key, generation: state.generation }
-    }
-    // Only while the page is still here (hidden, not left) can it say so.
-    if (failed && event === 'hidden') recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
-  }, [settleMarkdown])
 
   useEffect(() => {
     const whenHidden = () => { if (document.visibilityState === 'hidden') captureRecovery('hidden') }

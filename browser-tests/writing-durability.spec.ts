@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { choosePanelMenuItem, panelOfType, shapeOf, waitForCanvas } from './helpers'
+import { boardPicker, choosePanelMenuItem, panelOfType, shapeOf, waitForCanvas } from './helpers'
 
 /**
  * Persistence P2: recent Writing survives reload, navigation and tab closure
@@ -379,6 +379,41 @@ test('I: a note deleted in one tab is not recreated by another tab\'s save, retr
   expect((await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
   await page.getByRole('button', { name: 'Recovered writing', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Recovered writing' })).toContainText('The note has been deleted')
+  await s.context.close()
+})
+
+test('I3: writing refused for good because its note was deleted elsewhere is kept as a recovery copy when the person opens another board, though the page never goes away', async ({ browser }) => {
+  const s = await session(browser)
+  await typeAndSettle(s.page, 'P2-I3-NOTE')
+  const other = await open(s.context)
+  const info = await s.page.evaluate(() => { const p = window.myStates!.describe().panels.find((x) => x.type === 'notes')!; return { panelId: p.panelId, noteId: (p.config as { activeNoteId: string }).activeNoteId } })
+  await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.create', panelId: i.panelId }), info)
+  await sleep(s.page, 600)
+  await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: i.panelId, noteId: i.noteId }), info)
+  await sleep(s.page, 600)
+  await editor(other).click(); await other.keyboard.press('Control+End'); await other.keyboard.type(' P2-I3-STALE-TAB')
+  await expect(other.locator('.board-save-status.is-failed')).toBeVisible({ timeout: 3000 })
+  await expect(other.getByText(/This note was deleted/)).toBeVisible()
+  // Opening another board in this tab, which stays visible: the refused writing is about to be cleared from the page.
+  other.once('dialog', (dialog) => void dialog.accept('Another board'))
+  await boardPicker(other).click()
+  await other.getByRole('button', { name: 'New board' }).click()
+  // The writing is now in a recovery copy, though this page is still here and nothing was written over the deleted note.
+  await expect.poll(() => other.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).map((key) => localStorage.getItem(key)).join('\n'), RECOVERY_PREFIX)).toContain('P2-I3-STALE-TAB')
+  expect((await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
+  // A page's own copy is its own writing and is not offered back to it; the next page to open offers it, as writing of a deleted note.
+  await other.close({ runBeforeUnload: true })
+  await sleep(s.reader, 400)
+  // The page opens on the board the person last used, the new one, which has no note open to wait for.
+  const page = await s.context.newPage()
+  await page.goto('/')
+  await waitForCanvas(page)
+  await sleep(page, 1200)
+  await page.getByRole('button', { name: 'Recovered writing', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recovered writing' })
+  await expect(dialog).toContainText('The note has been deleted')
+  await expect(dialog).toContainText('P2-I3-STALE-TAB')
+  expect((await storedNotes(s.reader)).some((note) => note.id === info.noteId)).toBe(false)
   await s.context.close()
 })
 
