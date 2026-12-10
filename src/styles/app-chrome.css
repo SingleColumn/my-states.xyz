@@ -66,11 +66,11 @@ button {
 /* The Word Graph and Animation windows float above the whole app, including
    the toolbar's menus, and no z-index inside the app can lift a menu over
    them. Left alone, a window covered the menu just opened and took its clicks.
-   So they step aside while any toolbar menu is open (board picker, ···, Add
-   panel); hidden, not closed, they come back as they were. The board picker
-   and Add panel used to be native dropdowns, which the browser always draws
-   on top, so they only needed this once they became the app's own menus. */
-body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-graph-window, .animation-window) {
+   So they step aside while any toolbar menu is open (board picker, ···,
+   Layouts); hidden, not closed, they come back as they were. The board picker
+   used to be a native dropdown, which the browser always draws on top, so it
+   only needed this once it became the app's own menu. */
+body:has(.board-actions-menu, .board-picker-menu, .layout-picker) :is(.word-graph-window, .animation-window) {
   visibility: hidden;
 }
 
@@ -290,8 +290,6 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   border-left: var(--border-width-hairline) solid var(--color-panel-divider);
 }
 
-.board-actions-menu.is-board-only { grid-template-columns: max-content; }
-.board-actions-menu.is-board-only .board-actions-menu-board { padding-left: 0; border-left: 0; }
 
 .board-actions-menu-section + .board-actions-menu-section {
   margin-top: var(--space-detail-2);
@@ -360,12 +358,19 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   opacity: var(--opacity-disabled);
 }
 
+/* R2A: this is a message with nothing to press, and it sits where a toast with
+   a button can land (the paused-canvas notice). It must not take the pointer
+   from what is under it, and it keeps its own width: placed at left: 50% of a
+   narrow board toolbar it was squeezed into a column of a few words in a
+   wide-lettered theme (Terminal), over the notice's Reload page button. */
 .board-toolbar-error {
   position: absolute;
   top: calc(100% + var(--space-detail-2));
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: var(--size-board-error-max-width);
+  pointer-events: none;
   padding: var(--space-menu-padding) var(--space-menu-item-padding-x);
   border-radius: var(--button-radius);
   background: var(--background-toast);
@@ -469,6 +474,13 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   height: var(--size-tldraw-icon);
 }
 
+/* Pause and Show for music playing from a hidden Music panel, kept together. */
+.app-chrome-hidden-music {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--space-top-toolbar-gap);
+}
+
 .app-chrome-control {
   display: inline-flex;
   align-items: center;
@@ -524,49 +536,6 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   opacity: var(--opacity-disabled);
 }
 
-.canvas-view-controls {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-detail-1);
-}
-
-/* Same surface as the board picker and the ··· menu, so all three toolbar
-   menus read as one family. */
-.add-panel-menu {
-  position: absolute;
-  top: calc(100% + var(--space-popover-offset));
-  left: 0;
-  z-index: 31;
-  display: grid;
-  min-width: 100%;
-  width: max-content;
-  padding: var(--space-menu-padding);
-  border: var(--border-width-hairline) solid var(--color-app-badge-border);
-  border-radius: var(--radius-control);
-  background: var(--background-menu);
-  box-shadow: var(--shadow-app-badge);
-  backdrop-filter: var(--blur-app-badge);
-}
-
-.add-panel-menu button {
-  display: flex;
-  align-items: center;
-  min-height: var(--size-menu-item-height);
-  padding: 0 var(--space-menu-item-padding-x);
-  border: 0;
-  border-radius: var(--button-radius);
-  background: transparent;
-  color: var(--color-app-badge-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.add-panel-menu button:hover:not(:disabled),
-.add-panel-menu button:focus-visible { background: var(--card-button-bg-hover); }
-.add-panel-menu button:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
-
 .callback-toast {
   position: fixed;
   left: 50%;
@@ -580,4 +549,63 @@ body:has(.board-actions-menu, .board-picker-menu, .add-panel-menu) :is(.word-gra
   background: var(--background-toast);
   box-shadow: var(--shadow-panel);
   color: var(--color-toast-text);
+}
+
+/* R1: in a narrow window the one-row toolbar ran out of room, and its groups,
+   allowed to shrink below their content, slid over one another: below about
+   760 px the board menu and Pan were covered, and Share, theme and Settings
+   went off the right edge. Below 900 px the groups keep their content width
+   (the board picker still gives way first) and the toolbar takes a second
+   row only when they do not fit. Its height is measured
+   (--app-chrome-height, and the canvas framing), so the canvas starts below
+   it whatever its height.
+   R2A: the same happened at any width when the controls were wider than the
+   900 px step assumes: a theme's wider lettering (Ukiyo, Paper, Terminal),
+   or Music paused and Show while a hidden Music panel plays, put ··· under
+   Add panel and Settings off the edge. The toolbar now measures whether its
+   controls fit on one row with the board name at its shortest
+   (toolbarNeedsTwoRows in AppChrome.tsx) and, when they do not, takes this
+   same layout (.is-crowded). When they fit, nothing changes: one row, the
+   board name giving way first. */
+@media (max-width: 899px) {
+  .app-chrome {
+    flex-wrap: wrap;
+  }
+}
+.app-chrome.is-crowded {
+  flex-wrap: wrap;
+}
+@media (max-width: 899px) {
+  .app-chrome-identity,
+  .app-chrome-canvas,
+  .app-chrome-tldraw {
+    flex: 0 0 auto;
+  }
+  /* The board picker counts as its smallest (48 px) when the row decides
+     whether to wrap, then grows into the room left, up to its full name: a
+     long name gives way (ellipsis) first, and nothing can overlap it. */
+  .app-chrome-boards {
+    flex: 1 1 auto;
+    min-width: auto;
+  }
+  .app-chrome-boards .board-picker {
+    flex: 1 1 48px;
+    width: 48px;
+    max-width: max-content;
+  }
+  .app-chrome-spacer {
+    display: none;
+  }
+}
+.app-chrome.is-crowded .app-chrome-boards {
+  flex: 1 1 auto;
+  min-width: auto;
+}
+.app-chrome.is-crowded .app-chrome-boards .board-picker {
+  flex: 1 1 48px;
+  width: 48px;
+  max-width: max-content;
+}
+.app-chrome.is-crowded .app-chrome-spacer {
+  display: none;
 }

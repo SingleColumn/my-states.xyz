@@ -126,7 +126,16 @@ test('the camera survives a reload after a pan and a zoom', async ({ page }) => 
   await page.keyboard.down('Control')
   await page.mouse.wheel(0, -300)
   await page.keyboard.up('Control')
-  const onScreen = await cameraTransform(page)
+  // Read once the wheel input has all been applied (R2A): WebKit applies this one Ctrl+wheel as one
+  // or two zoom steps, the second a moment later, and reading at once compared storage and the
+  // reopened board with a camera the page had already left.
+  let onScreen = await cameraTransform(page)
+  for (let settled = 0; settled < 3;) {
+    await page.waitForTimeout(150)
+    const now = await cameraTransform(page)
+    settled = now === onScreen ? settled + 1 : 0
+    onScreen = now
+  }
   // The layer's translate carries a sub-pixel offset of tldraw's, so only
   // the zoom is compared directly with what storage holds.
   const zoom = await cameraZoom(page)

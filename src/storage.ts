@@ -1,5 +1,6 @@
 import { DBSchema, deleteDB, openDB } from 'idb'
 import type {
+  CanvasCamera,
   CanvasState,
   Board,
   BoardDraft,
@@ -8,12 +9,26 @@ import type {
   Note,
   Panel,
   PanelType,
+  RecoveredFrom,
 } from './types'
 import { createId } from './utils'
+import { createRevision } from './noteRevision'
 import { getPanelDefinition } from './panelRegistry'
 import { normalizeDraftPanel } from './panelInput'
 import { documentFromDraft } from './panelStore'
 import { BOARD_SCHEMA_VERSION } from './boardSchema'
+import {
+  emptyLocalPresentationRecovery,
+  parseLocalPresentationRecovery,
+  protectReceivedComposition,
+  remapPortablePresentation,
+  restorablePanelsOfDocument,
+  validateRecoveryForPanels,
+  type LocalPresentationRecovery,
+  type PortableFraming,
+  type PortablePresentation,
+  type StoredRecoveryRead,
+} from './presentationRecovery'
 import { DEFAULT_MODE_PREFERENCE, DEFAULT_THEME_ID, isBuiltInThemeId } from './themes/registry'
 import type { AppearanceSettings, StoredTheme, ThemeDefinition, ThemeModePreference } from './themes/types'
 export { BOARD_SCHEMA_VERSION } from './boardSchema'
@@ -88,12 +103,93 @@ export interface ImportedBoardContent {
   canvas: CanvasState | null
   notes: Array<Pick<Note, 'id' | 'title' | 'content' | 'createdAt' | 'updatedAt'>>
   assets: Array<Omit<BoardImage, 'boardId'> & { blob: Blob }>
+  /**
+   * How the board was presented, under this content's own panel ids: carried
+   * by a board shared as composed (Step 6B). Turned into the new board's
+   * local recovery when it is imported; never stored as such.
+   */
+  presentation?: PortablePresentation
+}
+
+export interface ImportOptions {
+  /**
+   * The camera the new board opens with, from the sender's framing, worked
+   * out for the viewport the board is received in (App.tsx). Written with
+   * the board, so it is used exactly once: from then on the board's own
+   * saved camera is the person's.
+   */
+  initialCamera?: (framing: PortableFraming) => CanvasCamera | null
+}
+
+/** What became of a received presentation. */
+export type ImportedPresentation =
+  /** Nothing was carried. */
+  | 'none'
+  /** Everything carried was restored. */
+  | 'complete'
+  /** Some of it could not be used; the rest was. */
+  | 'partial'
+
+/**
+ * A board as this browser stores it: the application's `Board` plus what is
+ * local to this device (Stage 1, Step 5). `local` never leaves storage.ts as
+ * part of a `Board`: reads strip it at run time (a structural type alone
+ * would not), and the board's portable content (archives, duplicates) is
+ * built from the document, not from this record.
+ */
+interface StoredBoardRecord extends Board {
+  local?: {
+    /**
+     * The board's temporary presentation, captured with the document it goes
+     * with and written in the same put (presentationRecovery.ts). Absent on a
+     * board saved before Step 5 (not yet migrated); a valid value with no
+     * facts means nothing is active.
+     */
+    presentationRecovery?: unknown
+  }
+}
+
+/** The application-facing board: the stored record without what is local to this device. */
+function toBoard(record: StoredBoardRecord): Board {
+  const { local: _local, ...board } = record
+  return board
+}
+
+/**
+ * What was stored beside each board as it was read, for the code that opens
+ * it (App.tsx restoreCanvas). Keyed by the returned board object, so it
+ * belongs to exactly that read; it is never written back from here.
+ */
+const recoveryByBoard = new WeakMap<Board, StoredRecoveryRead>()
+
+/** The local presentation recovery stored with this board when it was read, or 'absent' for a board not read by getBoard. */
+export function storedRecoveryOf(board: Board): StoredRecoveryRead {
+  return recoveryByBoard.get(board) ?? { status: 'absent' }
+}
+
+function withStoredRecovery(record: StoredBoardRecord): Board {
+  const board = toBoard(record)
+  recoveryByBoard.set(board, parseLocalPresentationRecovery(record.local?.presentationRecovery))
+  return board
+}
+
+/**
+ * The same board with only metadata changed (a new name, a theme): it was
+ * read from, and so goes with, the same stored document and recovery as
+ * `source`. For the copies boardState.ts makes of the active board, so that
+ * an object spread does not lose the association (storedRecoveryOf would
+ * otherwise read 'absent': not migrated).
+ */
+export function withRecoveryOf<T extends Board>(copy: T, source: Board): T {
+  const read = recoveryByBoard.get(source)
+  if (read) recoveryByBoard.set(copy, read)
+  return copy
 }
 
 interface MyStatesDb extends DBSchema {
   boards: {
     key: string
-    value: Board
+    value: StoredBoardRecord
     indexes: {
       'by-updated': number
     }
@@ -199,10 +295,14 @@ function discardPreviousGeneration() {
  * tldraw document directly, with no editor and no intermediate stored
  * shape. The canvas loads it exactly as it would one of its own saves.
  */
-function makeBoard(name: string, draft: BoardDraft = { panels: createDefaultPanels(), canvas: null }, themeId?: string): Board {
+function makeBoard(name: string, draft: BoardDraft = { panels: createDefaultPanels(), canvas: null }, themeId?: string): StoredBoardRecord {
   const now = Date.now()
   const normalized = { ...draft, panels: draft.panels.map(normalizeDraftPanel) }
   return {
+    // A new board (created, imported, duplicated or received) starts with
+    // nothing temporary, said explicitly so it is never read as a board
+    // saved before Step 5.
+    local: { presentationRecovery: emptyLocalPresentationRecovery() },
     id: createId('board'),
     name: normalizeBoardName(name),
     schemaVersion: BOARD_SCHEMA_VERSION,
@@ -261,15 +361,27 @@ async function runInitialization() {
 
 export async function getBoard(boardId: string) {
   const db = await dbPromise
-  const board = await db.get('boards', boardId)
-  return board ? checkBoardSchema(board) : undefined
+  const record = await db.get('boards', boardId)
+  return record ? withStoredRecovery(checkBoardSchema(record) as StoredBoardRecord) : undefined
 }
 
 export async function createBoard(name: string) {
   const db = await dbPromise
-  const board = makeBoard(name)
-  await db.put('boards', board)
-  return board
+  const record = makeBoard(name)
+  await db.put('boards', record)
+  return withStoredRecovery(record)
+}
+
+/**
+ * A board-document save that can never succeed by trying again (P3B): the
+ * board is gone, or was saved by a newer version of the app. A retry must
+ * not repeat it, and nothing may recreate or downgrade the board.
+ */
+export class BoardWriteRejected extends Error {
+  readonly name = 'BoardWriteRejected'
+  constructor(readonly reason: 'board-missing' | 'newer-version', message: string) {
+    super(message)
+  }
 }
 
 /**
@@ -277,25 +389,34 @@ export async function createBoard(name: string) {
  * job. Read and replace in one transaction so a slow save cannot overwrite a
  * rename or a deletion that landed in between.
  */
-export async function saveBoardDocument(boardId: string, document: Board['document'], camera: Board['camera']) {
+/**
+ * `localPresentation` is the board's presentation recovery captured with this
+ * document (App.tsx saveNow): written in the same record put, so the stored
+ * document and what it needs to be read correctly never disagree. Undefined
+ * keeps whatever the record has (a recovery written by a newer build is not
+ * replaced).
+ */
+export async function saveBoardDocument(boardId: string, document: Board['document'], camera: Board['camera'], localPresentation?: LocalPresentationRecovery) {
   const db = await dbPromise
   const tx = db.transaction('boards', 'readwrite')
   // Observe tx.done even if an individual request rejects first.
   const done = tx.done
   void done.catch(() => {})
   const current = await tx.store.get(boardId)
-  if (!current) throw new Error('This board no longer exists. Your changes have not been saved.')
-  if (current.schemaVersion > BOARD_SCHEMA_VERSION) throw new Error('This board needs a newer version of my-states.')
+  if (!current) throw new BoardWriteRejected('board-missing', 'This board no longer exists. Your changes have not been saved.')
+  if (current.schemaVersion > BOARD_SCHEMA_VERSION) throw new BoardWriteRejected('newer-version', 'This board needs a newer version of my-states.')
   // Every field the record has is named here: a field left out would be
-  // dropped by the next canvas save, silently, 300 ms after any drag.
-  const next: Board = {
+  // dropped by the next canvas save, silently, moments after any drag.
+  const local = localPresentation ? { ...current.local, presentationRecovery: localPresentation } : current.local
+  const next: StoredBoardRecord = {
     id: current.id, name: current.name, createdAt: current.createdAt,
     schemaVersion: BOARD_SCHEMA_VERSION, document, camera, updatedAt: Date.now(),
     ...withThemeId(current.themeId),
+    ...(local ? { local } : {}),
   }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 /** Rename only metadata, in the same transaction as its read. A slow rename
@@ -310,7 +431,7 @@ export async function renameBoard(boardId: string, name: string) {
   const next = { ...current, name: normalizeBoardName(name), updatedAt: Date.now() }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 /**
@@ -326,10 +447,10 @@ export async function setBoardTheme(boardId: string, themeId: string | null) {
   const current = await tx.store.get(boardId)
   if (!current) throw new Error('This board no longer exists.')
   const { themeId: _previous, ...rest } = current
-  const next: Board = { ...rest, ...withThemeId(themeId), updatedAt: Date.now() }
+  const next: StoredBoardRecord = { ...rest, ...withThemeId(themeId), updatedAt: Date.now() }
   await tx.store.put(next)
   await done
-  return next
+  return withStoredRecovery(next)
 }
 
 export async function setActiveBoardId(boardId: string) {
@@ -358,7 +479,7 @@ export async function deleteBoard(boardId: string) {
   await tx.done
 }
 
-async function importBoardContentAtomic(content: ImportedBoardContent, shareId?: string, embeddedTheme?: ThemeDefinition) {
+async function importBoardContentAtomic(content: ImportedBoardContent, shareId?: string, embeddedTheme?: ThemeDefinition, options: ImportOptions = {}) {
   if (shareId !== undefined && !/^[a-f0-9]{48}$/.test(shareId)) throw new Error('Invalid share ID.')
   validateAssets(content.assets)
   const sourceNoteIds = new Set<string>()
@@ -414,17 +535,41 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
       importedTheme = { name: theme.name, outcome }
     }
   }
-  const board = makeBoard(content.name, { panels, canvas: remapLayouts(content.canvas, panelIdMap) }, themeId)
+  const record = makeBoard(content.name, { panels, canvas: remapLayouts(content.canvas, panelIdMap) }, themeId)
+  // A board shared as composed brings how it was presented: put under the
+  // new panel ids with the importer's own map (a panel left out has its
+  // facts dropped, never moved), checked against the document just built,
+  // and stored as the new board's recovery in this same put -- so the board
+  // never exists without what undoes its presentation.
+  let presentation: ImportedPresentation = 'none'
+  if (content.presentation) {
+    const remapped = remapPortablePresentation(content.presentation, panelIdMap)
+    const checked = validateRecoveryForPanels(remapped.recovery, restorablePanelsOfDocument(record.document))
+    const recovery: LocalPresentationRecovery = { version: 1, facts: checked.facts }
+    if (Object.keys(checked.provenance).length) recovery.provenance = checked.provenance
+    // Its Music arrives as composed, and stays so until the person changes
+    // its size or its music (Policy B): protected from the app's own refits,
+    // from the first moment the board exists.
+    const composition = protectReceivedComposition(record.document, checked)
+    if (Object.keys(composition).length) recovery.composition = composition
+    record.local = { presentationRecovery: recovery }
+    presentation = remapped.unmapped.length || checked.dropped.length ? 'partial' : 'complete'
+    const camera = remapped.framing ? options.initialCamera?.(remapped.framing) : null
+    if (camera && [camera.x, camera.y, camera.z].every(Number.isFinite) && camera.z > 0) record.camera = { x: camera.x, y: camera.y, z: camera.z }
+  }
+  const board = withStoredRecovery(record)
   // The unique share ID and board are committed together. A concurrent tab's
   // duplicate add aborts this entire transaction, including its new board.
   if (shareId) await tx.objectStore('shareImports').add({ shareId, boardId: board.id })
-  await tx.objectStore('boards').put(board)
+  await tx.objectStore('boards').put(record)
 
-  for (const note of content.notes) {
+  for (const { recoveredFrom: _local, ...note } of content.notes as Note[]) {
     await tx.objectStore('notes').put({
       ...note,
       id: noteIdMap.get(note.id) ?? createId('note'),
       boardId: board.id,
+      // A fresh version of its own: nothing of the source's local lineage comes along.
+      revision: createRevision(note.content),
     })
   }
 
@@ -441,7 +586,7 @@ async function importBoardContentAtomic(content: ImportedBoardContent, shareId?:
   }
 
   await done
-  return { board, importedTheme }
+  return { board, importedTheme, presentation }
   } catch (error) {
     try { tx.abort() } catch { /* The transaction may already have aborted. */ }
     throw error
@@ -452,8 +597,13 @@ export async function importBoardContent(content: ImportedBoardContent, shareId?
   return (await importBoardContentAtomic(content, shareId)).board
 }
 
-export async function importBoardContentWithTheme(content: ImportedBoardContent, shareId: string | undefined, embeddedTheme: ThemeDefinition) {
-  return importBoardContentAtomic(content, shareId, embeddedTheme)
+/** The same import, saying what became of a received presentation (Step 6B). */
+export async function importBoardContentWithPresentation(content: ImportedBoardContent, shareId?: string, options: ImportOptions = {}) {
+  return importBoardContentAtomic(content, shareId, undefined, options)
+}
+
+export async function importBoardContentWithTheme(content: ImportedBoardContent, shareId: string | undefined, embeddedTheme: ThemeDefinition, options: ImportOptions = {}) {
+  return importBoardContentAtomic(content, shareId, embeddedTheme, options)
 }
 
 export async function getSharedBoardId(shareId: string): Promise<string | null> {
@@ -482,9 +632,131 @@ export async function getNotes(boardId: string) {
   return notes.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export async function saveNote(note: Note) {
+/**
+ * Note writes that must not create what they only mean to change (P2).
+ *
+ * An ordinary save from an editor is an update: the board and the note must
+ * still exist, and the note must still belong to that board, all checked in
+ * the same transaction as the write, so a deletion in another tab between
+ * the check and the write is impossible. A plain `put` would quietly recreate
+ * a note deleted elsewhere, or write a note for a board that no longer exists.
+ *
+ * Creation is its own operation and checks the board the same way.
+ */
+export class NoteWriteRejected extends Error {
+  constructor(readonly reason: 'note-missing' | 'board-missing' | 'wrong-board' | 'note-exists', message: string) {
+    super(message)
+    this.name = 'NoteWriteRejected'
+  }
+}
+
+const NOTE_GONE_MESSAGE = 'This note was deleted, so your latest writing in it cannot be saved. Copy anything you still need from it.'
+const BOARD_GONE_MESSAGE = 'This board was deleted, so your latest writing on it cannot be saved. Copy anything you still need from it.'
+
+/** Creates a note: its board must exist, and no note may already have its id. */
+export async function createNoteRecord(note: Note) {
   const db = await dbPromise
-  await db.put('notes', note)
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(note.boardId))) throw new NoteWriteRejected('board-missing', BOARD_GONE_MESSAGE)
+    if (await tx.objectStore('notes').getKey(note.id)) throw new NoteWriteRejected('note-exists', 'A note with this identity already exists.')
+    await tx.objectStore('notes').add(note)
+    await done
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+/**
+ * The page and editing lineage a save comes from, and the edit generation it
+ * holds (P2F). Given, an update is refused when the stored note was put back
+ * from a recovery copy of a later generation of this same lineage: the save is
+ * older writing that recovery has already replaced.
+ */
+export interface NoteWriteOrigin { writerId: string; lineageId: string; generation: number }
+
+export type NoteUpdateOutcome = { status: 'written' } | { status: 'superseded'; note: Note }
+
+/** Updates an existing note: the board and the note must exist and belong together. Never creates. */
+export async function updateNoteRecord(note: Note, origin?: NoteWriteOrigin): Promise<NoteUpdateOutcome> {
+  const db = await dbPromise
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(note.boardId))) throw new NoteWriteRejected('board-missing', BOARD_GONE_MESSAGE)
+    const existing = await tx.objectStore('notes').get(note.id)
+    if (!existing) throw new NoteWriteRejected('note-missing', NOTE_GONE_MESSAGE)
+    if (existing.boardId !== note.boardId) throw new NoteWriteRejected('wrong-board', 'This note belongs to a different board.')
+    const recovered = existing.recoveredFrom
+    if (origin && recovered && recovered.writerId === origin.writerId && recovered.lineageId === origin.lineageId && recovered.generation >= origin.generation) {
+      await done
+      return { status: 'superseded', note: existing }
+    }
+    // An ordinary save is newer writing of its own: the recovery stamp goes.
+    const { recoveredFrom: _cleared, ...written } = note
+    await tx.objectStore('notes').put(written)
+    await done
+    return { status: 'written' }
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+export type RecoveredNoteOutcome =
+  | { status: 'applied'; note: Note }
+  | { status: 'unchanged'; note: Note }
+  | { status: 'conflict'; note: Note }
+  | { status: 'note-missing' }
+  | { status: 'board-missing' }
+
+/**
+ * Writes recovered content only if the committed note is still a version the
+ * recovered writing was made from (`accepts`, decided by the caller from the
+ * copy's lineage). Check and write are one transaction: a save from another
+ * tab cannot land in between. A note or board that no longer exists is never
+ * recreated. The written version records where it came from (`recoveredFrom`),
+ * so an older save from the same editing cannot replace it afterwards.
+ */
+export async function applyRecoveredNote(recovered: { noteId: string; boardId: string; content: string; title: string; revision: string; recoveredFrom: RecoveredFrom; accepts: (committed: Note) => boolean }): Promise<RecoveredNoteOutcome> {
+  const db = await dbPromise
+  const tx = db.transaction(['boards', 'notes'], 'readwrite')
+  const done = tx.done
+  void done.catch(() => {})
+  try {
+    if (!(await tx.objectStore('boards').getKey(recovered.boardId))) { await done; return { status: 'board-missing' } }
+    const existing = await tx.objectStore('notes').get(recovered.noteId)
+    if (!existing || existing.boardId !== recovered.boardId) { await done; return { status: 'note-missing' } }
+    // Already holds exactly this writing (a recovery applied before cleanup was interrupted, or saved normally).
+    if (existing.content === recovered.content) { await done; return { status: 'unchanged', note: existing } }
+    if (!recovered.accepts(existing)) { await done; return { status: 'conflict', note: existing } }
+    // Written as Markdown, with no stored document: the editor reads the
+    // Markdown, which carries everything the editor can hold (P2 report, G).
+    const { document: _replaced, ...rest } = existing
+    const note: Note = { ...rest, content: recovered.content, title: recovered.title, updatedAt: Date.now(), revision: recovered.revision, recoveredFrom: recovered.recoveredFrom }
+    await tx.objectStore('notes').put(note)
+    await done
+    return { status: 'applied', note }
+  } catch (error) {
+    try { tx.abort() } catch { /* already finished */ }
+    throw error
+  }
+}
+
+/** One note as stored, read in its own transaction. */
+export async function getNote(id: string) {
+  const db = await dbPromise
+  return db.get('notes', id)
+}
+
+/** Whether a board record exists. */
+export async function boardExists(id: string) {
+  const db = await dbPromise
+  return (await db.getKey('boards', id)) !== undefined
 }
 
 export async function deleteNote(id: string) {

@@ -17,6 +17,7 @@ export function BoardShareReceiver() {
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [dismissed, setDismissed] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id || !boards.isReady) return
@@ -25,7 +26,7 @@ export function BoardShareReceiver() {
     setError(null)
     setReady(false)
     void receiveSharedBoard(id, boards.open, boards.importShared, (value) => { if (active) setStage(value) }, controller.signal)
-      .then(() => { if (active) { setStage(null); setReady(true) } })
+      .then((value) => { if (active) { setStage(null); setNotice(value); setReady(true) } })
       .catch((caught) => {
         if (active) { setStage(null); setError(caught instanceof Error ? caught.message : 'Could not open this shared board.') }
       })
@@ -44,6 +45,7 @@ export function BoardShareReceiver() {
           {ready ? (
             <>
               <p>The board is saved here as your own editable copy. Opening this link again will return to your copy.</p>
+              {notice ? <p role="status">{notice}</p> : null}
               <button type="button" onClick={() => setDismissed(true)}>Continue to board</button>
             </>
           ) : null}

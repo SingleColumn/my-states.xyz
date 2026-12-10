@@ -1,0 +1,81 @@
+import { test, expect, type Page } from '@playwright/test'
+import {
+  addPanelFromToolbar,
+  cameraTransform,
+  cameraZoom,
+  centerOf,
+  clickAt,
+  createBoardFromToolbar,
+  describeCanvas,
+  dispatch,
+  dragLocator,
+  expectArchitectureReportPass,
+  expectCanvasSaved,
+  geometryOf,
+  loadSampleImages,
+  boardPicker,
+  boardPickerNames,
+  chooseBoardMenuItem,
+  noteBodyOf,
+  openApp,
+  panelById,
+  panelOfType,
+  readStorage,
+  selectPanel,
+  shapeOf,
+  switchBoard,
+  titleOf,
+  waitForCanvas,
+  type PanelDescription,
+} from './helpers'
+
+/**
+ * The board lifecycle, as the save-safety checklist that used to be run by
+ * hand before each release: what a fresh profile opens with, what survives
+ * a reload, what an export carries and an import brings back, and what the
+ * page does when it is being left or asked for two things at once.
+ */
+
+/**
+ * Everything about a panel that must survive a reload or an export/import
+ * round trip, minus identities: panel ids are kept by both, but an import
+ * gives notes new ids (and remaps the panel's `activeNoteId` to match), so
+ * the note is compared by what it says.
+ */
+function persistedShape(panel: PanelDescription) {
+  const { x, y, w, h, type, visible, focusView, order, note } = panel
+  const { activeNoteId: _activeNoteId, ...config } = panel.config as Record<string, unknown>
+  return { type, x, y, w, h, visible, focusView, order, config, note: note ? { title: note.title, content: note.content } : note }
+}
+
+
+test('PROBE camera', async ({ page }) => {
+  await openApp(page)
+  const boardId = (await describeCanvas(page)).board?.id ?? ''
+  await expectCanvasSaved(page)
+  await page.evaluate(() => {
+    const w = window as any; w.__cam = []
+    const t0 = performance.now()
+    const e = w.__spike.editor
+    e.store.listen(() => { const c = e.getCamera(); const last = w.__cam.at(-1); if (!last || last[1] !== +c.z.toFixed(4)) w.__cam.push([Math.round(performance.now() - t0), +c.z.toFixed(4), Math.round(c.x), Math.round(c.y)]) }, { source: 'all' })
+  })
+  const notes = await panelOfType(page, 'notes')
+  const { x, y } = await centerOf(await titleOf(page, notes.panelId))
+  await page.mouse.move(x, y - 60)
+  await page.mouse.wheel(140, 90)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -300)
+  await page.keyboard.up('Control')
+  const zoomRead = await cameraZoom(page)
+  await page.waitForTimeout(1500)
+  const zoomLater = await cameraZoom(page)
+  const stored = (await readStorage(page, boardId)).camera
+  const timeline = await page.evaluate(() => (window as any).__cam)
+  const viewport = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, screen: (window as any).__spike.editor.getViewportScreenBounds() }))
+  await page.reload()
+  await waitForCanvas(page)
+  const reopened: unknown[] = []
+  for (let k = 0; k < 8; k++) { reopened.push(await page.evaluate(() => { const c = (window as any).__spike.editor.getCamera(); return [+c.z.toFixed(4), Math.round(c.x), Math.round(c.y)] })); await page.waitForTimeout(250) }
+  const storedAfter = (await readStorage(page, boardId)).camera
+  console.log('PROBE ' + JSON.stringify({ zoomRead, zoomLater, stored, timeline, viewport, reopened, storedAfter }))
+})

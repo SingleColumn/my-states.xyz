@@ -3,8 +3,10 @@ import type { AppStateValue } from './AppState'
 import type { PanelConfigs, PanelType } from './types'
 import { PANEL_TYPES, getPanelDefinition, isPanelType } from './panelRegistry'
 import { getPanelMinimumSize } from './panelLayout'
-import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, setPanelFocusView, setPanelVisible, updatePanelConfig, writePanelShape } from './panelStore'
+import { createPanelShape, getPanelShape, listPanelShapes, panelFromShape, updatePanelConfig, writePanelShape } from './panelStore'
 import { isSelectableVideoId } from './videoCatalog'
+import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
+import { deletionDiscards } from './noteRecovery'
 
 /**
  * The canvas for something that is not a person at the pointer: an agent, a
@@ -57,7 +59,14 @@ export type CanvasCommand =
   | { kind: 'panel.remove'; panelId: string }
   | { kind: 'note.create'; panelId: string }
   | { kind: 'note.select'; panelId: string; noteId: string }
-  | { kind: 'note.delete'; panelId: string; noteId: string }
+  /**
+   * Deletes a note. Recovered writing of the note that has not been put back
+   * (copies kept from other tabs or earlier visits) is kept and offered under
+   * Recovered writing, unless `discardRecoveredWriting` is true (R2A). The UI
+   * asks the person first; a command cannot, so it never widens a deletion to
+   * that writing unless it says so.
+   */
+  | { kind: 'note.delete'; panelId: string; noteId: string; discardRecoveredWriting?: boolean }
   | { kind: 'note.setTitle'; panelId: string; title: string }
   | { kind: 'note.setContent'; panelId: string; content: string }
   | { kind: 'images.selectSampleCollection'; panelId: string; collectionId: string }
@@ -73,12 +82,56 @@ export type CanvasCommand =
   | { kind: 'appearance.importTheme'; definition: unknown }
   | { kind: 'appearance.deleteTheme'; themeId: string }
 
+/** What a panel command reports back: done (or nothing to do), or why not. */
+export interface PresentationCommandOutcome {
+  ok: boolean
+  reason: string
+  /**
+   * For a command whose result is measured once drawn (Music focus view,
+   * search put away): what happened to the measured height. A command can
+   * succeed while its height does not ('failed', 'unsafe'); that is reported
+   * here, not hidden. See presentationAmendment.ts.
+   */
+  amendment?: string
+}
+
+/**
+ * The app's own presentation commands (App.tsx), so a command sent here
+ * shows, hides or switches focus view exactly as the panel menus do,
+ * restoration facts and all.
+ */
+export interface ApiPresentationCommands {
+  setFocusView(panelId: string, focusView: boolean): PresentationCommandOutcome
+  setVisible(panelId: string, visible: boolean): PresentationCommandOutcome
+}
+
 export interface CanvasApi {
   describe(): CanvasDescription
   dispatch(command: CanvasCommand): Promise<void>
 }
 
-export function createCanvasApi(editor: Editor, getState: () => AppStateValue): CanvasApi {
+const commandsAllowedWhileCanvasStopped = new Set<CanvasCommand['kind']>([
+  'note.setTitle',
+  'note.setContent',
+  'images.play',
+  'images.pause',
+  'images.next',
+  'images.previous',
+  'appearance.setGlobalTheme',
+  'appearance.setBoardTheme',
+  'appearance.importTheme',
+  'appearance.deleteTheme',
+])
+
+export function createCanvasApi(editor: Editor, getState: () => AppStateValue, getPresentation: () => ApiPresentationCommands | null = () => null): CanvasApi {
+  const presentation = () => {
+    const commands = getPresentation()
+    if (!commands) throw new Error('The canvas is not ready yet.')
+    return commands
+  }
+  const requireDone = (outcome: PresentationCommandOutcome) => {
+    if (!outcome.ok) throw new Error(`The panel was left as it is (${outcome.reason}).`)
+  }
   const requirePanel = (panelId: string) => {
     const shape = getPanelShape(editor, panelId)
     if (!shape) throw new Error(`No panel has the id "${panelId}".`)
@@ -134,6 +187,10 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue): 
     async dispatch(command) {
       const state = getState()
       if (state.boards.isOperationPending()) throw new Error('Please wait for the current board operation to finish.')
+      // A stopped canvas (see canvasSafety.ts) refuses every command that
+      // would change the board or a panel's settings. Writing in the open
+      // note, slideshow playback and appearance carry on.
+      if (!canChangeCanvas() && !commandsAllowedWhileCanvasStopped.has(command.kind)) throw new Error(canvasPausedMessage())
       switch (command.kind) {
         case 'panel.update': {
           const shape = requirePanel(command.panelId)
@@ -144,7 +201,11 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue): 
           ) {
             throw new Error('A Video panel can select only an enabled entry from the curated catalogue.')
           }
-          updatePanelConfig(editor, command.panelId, command.config)
+          // Music chosen through the API is a new choice like one made in the
+          // panel: a panel still short grows in the same undo step.
+          const choosesMusic = shape.props.panel.type === 'spotify'
+            && (('track' in command.config && command.config.track != null) || ('playlist' in command.config && !!(command.config as { playlist?: { uri?: string } }).playlist?.uri))
+          updatePanelConfig(editor, command.panelId, command.config, { expandFromStartingHeight: choosesMusic })
           return
         }
         case 'panel.move': {
@@ -160,12 +221,12 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue): 
         }
         case 'panel.setVisible': {
           requirePanel(command.panelId)
-          setPanelVisible(editor, command.panelId, command.visible)
+          requireDone(presentation().setVisible(command.panelId, command.visible))
           return
         }
         case 'panel.setFocusView': {
           requirePanel(command.panelId)
-          setPanelFocusView(editor, command.panelId, command.focusView)
+          requireDone(presentation().setFocusView(command.panelId, command.focusView))
           return
         }
         case 'panel.bringToFront': {
@@ -200,7 +261,8 @@ export function createCanvasApi(editor: Editor, getState: () => AppStateValue): 
           return
         case 'note.delete':
           requirePanel(command.panelId)
-          await state.notes.deleteNote(command.noteId, command.panelId)
+          // The UI passes the copies it warned about; here, only those explicitly given up.
+          await state.notes.deleteNote(command.noteId, command.panelId, command.discardRecoveredWriting === true ? deletionDiscards({ noteId: command.noteId }).keys : [])
           return
         case 'note.setTitle':
           requirePanel(command.panelId)

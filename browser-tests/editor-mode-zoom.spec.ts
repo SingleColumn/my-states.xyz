@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { cameraZoom, loadSampleImages, openApp, panelOfType, selectPanel } from './helpers'
+import { cameraZoom, describeCanvas, loadSampleImages, openApp, panelOfType, selectPanel } from './helpers'
 
 /**
  * SPIKE. Editor mode draws its panels at the zoom the canvas was left at,
@@ -82,7 +82,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   })
 }
 
-test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no setting needed', async ({ page }) => {
+test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no setting needed', async ({ page, browserName }) => {
   await openApp(page)
   const panelsBefore = (await page.evaluate(() => window.myStates!.describe().panels.map((panel) => panel.panelId))).sort()
   // The case that leaked in spike S2: a panel selected on the canvas, so the
@@ -99,7 +99,13 @@ test('in Editor mode, canvas shortcuts do not reach the hidden canvas, with no s
     tool: (window as unknown as { __spike: { editor: { getCurrentToolId(): string } } }).__spike.editor.getCurrentToolId(),
     panels: window.myStates!.describe().panels.map((panel) => panel.panelId).sort(),
   }))
-  for (const key of ['h', 'Control+d', 'Delete', 'Backspace', 'Control+a', 'Delete']) {
+  // Playwright's WebKit goes back a page on Backspace whenever focus is not in an editable field, on
+  // any page, with no app at all (R2A report, F; docs/diagnostics/r2a/backspace-probe.log): the
+  // page this test is checking is gone. The app does not take part, and suppressing Backspace would
+  // take legitimate navigation away. Real Safari is a manual check; the other engines press it here.
+  const keys = ['h', 'Control+d', 'Delete', ...(browserName === 'webkit' ? [] : ['Backspace']), 'Control+a', 'Delete']
+  if (browserName === 'webkit') test.info().annotations.push({ type: 'not pressed', description: 'Backspace: WebKit navigates back on it (engine behaviour, R2A)' })
+  for (const key of keys) {
     await page.keyboard.press(key)
     expect(await read(), `after ${key}`).toEqual({ tool: 'select', panels: panelsBefore })
   }
@@ -124,8 +130,9 @@ test('in Editor mode, the toolbar leaves out controls that act on the hidden can
   await expect(page.getByRole('menuitem', { name: 'Fit all panels' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Prepare board for screenshot' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Rename board' })).toBeVisible()
-  // Still useful in Editor mode: adding panels, and undo for panel changes.
-  await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible()
+  // Still useful in Editor mode: adding panels (in the ··· menu, open here), and undo for panel changes.
+  await expect(page.getByRole('group', { name: 'Add panel' }).getByRole('menuitem', { name: 'Images', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('quick-actions.undo')).toBeVisible()
 
   // A hidden panel can be brought back from the toolbar, as a window.
@@ -151,8 +158,8 @@ test('in Editor mode, the toolbar leaves out controls that act on the hidden can
 test('in Editor mode, the Notes choice is left out while the page is showing', async ({ page }) => {
   await openApp(page)
   const writingCount = () => page.evaluate(() => window.myStates!.describe().panels.filter((panel) => panel.type === 'notes').length)
-  const add = page.getByRole('button', { name: 'Add panel' })
-  const choices = page.getByRole('menu', { name: 'Add panel' }).getByRole('menuitem')
+  const add = page.getByRole('button', { name: 'Board and panel options' })
+  const choices = page.getByRole('group', { name: 'Add panel' }).getByRole('menuitem')
   await add.click()
   await expect(choices.filter({ hasText: 'Notes' })).toHaveCount(1)
   await page.keyboard.press('Escape')
@@ -188,23 +195,32 @@ test('in Editor mode, Music and Images windows offer focus view in their ⋯ men
   const size = async (window: Locator) => { const box = (await window.boundingBox())!; return { w: Math.round(box.width), h: Math.round(box.height) } }
   const focusViewItem = page.getByRole('menuitemcheckbox', { name: 'Focus view' })
 
-  // Music: a compact player, drawn at the size the canvas gives it (380 x 260
-  // canvas units), scaled by the zoom the panels are drawn at.
+  // Music: drawn at the one focus-view size Music has, the canvas's own --
+  // 520 x 210 canvas units since 2fe724d fitted it to Spotify's player (this
+  // test was written for the earlier 380 x 260; R1) -- scaled by the zoom the
+  // panels are drawn at.
   const music = layer.locator('.spike-window').filter({ has: page.locator('[data-panel="spotify"]') })
   const before = await size(music)
+  const musicPanelId = (await panelOfType(page, 'spotify')).panelId
+  const canvasRect = async () => { const p = (await describeCanvas(page)).panels.find((panel) => panel.panelId === musicPanelId)!; return [p.x, p.y, p.w, p.h, p.focusView] }
+  const canvasBefore = await canvasRect()
   await music.getByRole('button', { name: 'Music panel actions' }).click()
   await expect(focusViewItem).toHaveAttribute('aria-checked', 'false')
   await focusViewItem.click()
   const scale = Math.min(1.25, Math.max(0.7, zoom))
-  await expect.poll(() => size(music)).toEqual({ w: Math.round(380 * scale), h: Math.round(260 * scale) })
+  await expect.poll(() => size(music)).toEqual({ w: Math.round(520 * scale), h: Math.round(210 * scale) })
   await expect(music.locator('.panel-spotify-surface')).toHaveClass(/is-focus-view/)
-  // Its saved size is not edited, so there is nothing to drag.
-  await expect(music.locator('[data-spike-edge]')).toHaveCount(0)
+  // Resizable in focus view too (57390e3; this test predates it): a size set
+  // there is kept apart from the saved one, which comes back when focus view
+  // is left (below).
+  await expect(music.locator('[data-spike-edge]')).toHaveCount(8)
   await music.getByRole('button', { name: 'Music panel actions' }).click()
   await expect(focusViewItem).toHaveAttribute('aria-checked', 'true')
   await focusViewItem.click()
   await expect.poll(() => size(music)).toEqual(before)
   await expect(music.locator('[data-spike-edge]')).toHaveCount(8)
+  // Editor windows are their own presentation: the Music panel's place and size on the canvas are as they were.
+  expect(await canvasRect()).toEqual(canvasBefore)
 
   // Images: keeps its size; the controls give way to the picture.
   const images = layer.locator('.spike-window').filter({ has: page.locator('[data-panel="slideshow"]') })

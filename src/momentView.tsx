@@ -45,9 +45,6 @@ export function useMomentViewMode(editorRef: MutableRefObject<Editor | null>, sl
       .map((panel) => panel.id)
     for (const panelId of playingPanelIds) slideshowRef.current.holdPlayback(panelId)
 
-    // Before anything is hidden, while the writing areas still have their size.
-    rememberNoteHeights()
-
     const { x, y, z } = editor.getCamera()
     restoreRef.current = { toolId: editor.getCurrentToolId(), camera: { x, y, z }, playingPanelIds }
 
@@ -129,23 +126,6 @@ export function useMomentViewMode(editorRef: MutableRefObject<Editor | null>, sl
   }, [isOn, leave, editorRef])
 
   return { isOn, enter, boardCamera }
-}
-
-/**
- * A note's card takes the height of the writing area it had in the panel, so
- * that sizing the panel decides how the screenshot looks. The area's height is
- * the panel's less its header, its footer and whatever controls are open, which
- * only the laid-out panel knows. offsetHeight, because a rect would come back
- * scaled by the canvas's zoom and the card is laid out in the panel's own units.
- */
-function rememberNoteHeights() {
-  for (const surface of document.querySelectorAll<HTMLElement>('.panel-notes-surface')) {
-    // While an animation plays the editor is hidden and the playback takes its
-    // place, so the one with a height is the one on screen.
-    const writingArea = [...surface.querySelectorAll<HTMLElement>('.notes-editor, .animation-playback')]
-      .find((area) => area.offsetHeight > 0)
-    if (writingArea) surface.style.setProperty('--moment-note-height', `${writingArea.offsetHeight}px`)
-  }
 }
 
 const MOMENT_EDGE_MARGIN = 16

@@ -69,6 +69,14 @@ export interface PanelWriteOptions {
    * app makes by itself.
    */
   history?: 'record' | 'ignore'
+  /**
+   * For a configuration write that is a genuine new choice of content (music
+   * chosen): a panel still at its short starting height grows to its default
+   * height in the same write, so one undo takes back the choice and the
+   * growth together. Never set for content that arrives by itself (a board
+   * opening, artwork filled in, undo or redo).
+   */
+  expandFromStartingHeight?: boolean
 }
 
 export type PanelShapePatch = Partial<Pick<PanelShape, 'x' | 'y' | 'rotation' | 'isLocked'>> & {
@@ -131,7 +139,8 @@ export function updatePanelConfig<Type extends PanelType>(
   const shape = getPanelShape(editor, panelId)
   if (!shape) return false
   const panel = { type: shape.props.panel.type, config: { ...shape.props.panel.config, ...patch } } as PanelShapeProps['panel']
-  return writePanelShape(editor, panelId, { props: { panel } }, options)
+  const h = options.expandFromStartingHeight ? startingExpansionHeight(shape) : undefined
+  return writePanelShape(editor, panelId, { props: h === undefined ? { panel } : { panel, h } }, options)
 }
 
 /**
@@ -140,7 +149,16 @@ export function updatePanelConfig<Type extends PanelType>(
  * nothing on the canvas can select, move or delete what it cannot see.
  */
 export function setPanelVisible(editor: Editor, panelId: string, visible: boolean, options: PanelWriteOptions = {}) {
-  return withPanelEdit(editor, visible ? 'show panel' : 'hide panel', () => writePanelShape(editor, panelId, { isLocked: !visible, props: { visible } }, options), { ...options, ignoreShapeLock: true })
+  return withPanelEdit(editor, visible ? 'show panel' : 'hide panel', () => writePanelShape(editor, panelId, visibilityPatch(visible), options), { ...options, ignoreShapeLock: true })
+}
+
+/**
+ * The two fields that say whether a panel is shown. They always change
+ * together: a hidden panel is locked, a shown one is not. Shared by the
+ * single-panel hide and show and by grouped presentation changes.
+ */
+export function visibilityPatch(visible: boolean): { isLocked: boolean; props: { visible: boolean } } {
+  return { isLocked: !visible, props: { visible } }
 }
 
 export function setPanelFocusView(editor: Editor, panelId: string, focusView: boolean, options: PanelWriteOptions = {}) {
@@ -148,17 +166,14 @@ export function setPanelFocusView(editor: Editor, panelId: string, focusView: bo
 }
 
 /**
- * Grows a panel that is still at its starting height to its default height,
- * keeping its top edge where it is. A panel the user has already resized, or
- * that never started short, is left alone. Not an undo step: the panel was
- * only ever short because nobody had used it yet.
+ * The height a panel still at its short starting height grows to when it is
+ * first used (its default height, top edge kept), or undefined when it is not
+ * eligible: resized already, never started short, locked or in focus view.
  */
-export function expandPanelFromStartingHeight(editor: Editor, panelId: string) {
-  const shape = getPanelShape(editor, panelId)
-  if (!shape || shape.isLocked) return
+export function startingExpansionHeight(shape: PanelShape): number | undefined {
   const definition = getPanelDefinition(shape.props.panel.type)
-  if (definition.startingHeight === null || shape.props.focusView || shape.props.h !== definition.startingHeight) return
-  writePanelShape(editor, panelId, { props: { h: definition.defaultLayout.h } }, { history: 'ignore' })
+  if (shape.isLocked || definition.startingHeight === null || shape.props.focusView || shape.props.h !== definition.startingHeight) return undefined
+  return definition.defaultLayout.h
 }
 
 export interface PanelPlacement {

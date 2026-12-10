@@ -63,6 +63,24 @@ export function calculateFitCamera(
   }
 }
 
+/**
+ * Whether page-space bounds are wholly on screen inside the usable viewport
+ * (below the toolbar, inside the margins) with the camera as it is. tldraw
+ * maps a page point to the screen as (point + camera) * zoom + viewport origin.
+ * `tolerance` (screen pixels) keeps rounding from counting as cut off.
+ */
+export function isWithinUsableViewport(bounds: ViewRect | null, camera: FitCamera, viewport: ViewRect, insets: ViewportInsets, tolerance = 1): boolean {
+  if (!bounds) return true
+  const usable = getUsableViewport(viewport, insets)
+  if (!usable) return false
+  const left = (bounds.x + camera.x) * camera.z + viewport.x
+  const top = (bounds.y + camera.y) * camera.z + viewport.y
+  const right = left + bounds.w * camera.z
+  const bottom = top + bounds.h * camera.z
+  return left >= usable.x - tolerance && top >= usable.y - tolerance
+    && right <= usable.x + usable.w + tolerance && bottom <= usable.y + usable.h + tolerance
+}
+
 export function getCollectiveBounds(bounds: readonly ViewRect[]): ViewRect | null {
   if (!bounds.length) return null
   const minX = Math.min(...bounds.map((item) => item.x))
@@ -94,16 +112,18 @@ export function getSelectedPanelPageBounds(editor: Editor): ViewRect | null {
   return selected
 }
 
-export function fitEditorToBounds(editor: Editor, bounds: ViewRect | null, insets: ViewportInsets): boolean {
+export function fitEditorToBounds(editor: Editor, bounds: ViewRect | null, insets: ViewportInsets, options: { noZoomIn?: boolean } = {}): boolean {
   const viewport = editor.getViewportScreenBounds()
-  const options = editor.getCameraOptions()
+  const cameraOptions = editor.getCameraOptions()
   const baseZoom = editor.getBaseZoom()
+  const maxZoom = cameraOptions.zoomSteps[cameraOptions.zoomSteps.length - 1] * baseZoom
   const camera = calculateFitCamera(
     bounds,
     { x: viewport.x, y: viewport.y, w: viewport.w, h: viewport.h },
     insets,
-    options.zoomSteps[0] * baseZoom,
-    options.zoomSteps[options.zoomSteps.length - 1] * baseZoom,
+    cameraOptions.zoomSteps[0] * baseZoom,
+    // Bringing something into view need not magnify it: never closer than now.
+    options.noZoomIn ? Math.min(maxZoom, editor.getCamera().z) : maxZoom,
   )
   if (!camera) return false
   editor.setCamera(camera, { immediate: true })

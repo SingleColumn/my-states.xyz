@@ -6,8 +6,8 @@ import type { SyntheticEvent } from 'react'
  *   tldraw owns every part of a panel that is not inside a declared content
  *   region. A content region owns everything inside it.
  *
- * "tldraw owns it" means a press there falls through to the canvas, where
- * tldraw hit-tests the shape's geometry and does what it does for any shape:
+ * "tldraw owns it" means a press there goes on to the canvas, where tldraw
+ * hit-tests the shape's geometry and does what it does for any shape:
  * select, drag, right-click menu, marquee. "The content owns it" means the
  * press goes to the widget under the pointer and tldraw never sees it.
  *
@@ -15,8 +15,10 @@ import type { SyntheticEvent } from 'react'
  * the element that bounds it. That attribute is the *only* thing a panel
  * author has to write. Both halves of the mechanism key off it:
  *
- *   - CSS: `.canvas-panel-shell [data-panel-content]` gets pointer events
- *     back (the shell itself is transparent to the pointer).
+ *   - CSS: `.canvas-panel-shell [data-panel-content]` takes the pointer and
+ *     its text is selectable. The shell takes the pointer too, so a press on
+ *     a panel's frame stops there rather than reaching a panel beneath it;
+ *     it is not marked, so tldraw still gets it.
  *   - JS: the shape's capture-phase pointer-down handler marks any press that
  *     lands inside a content region as handled, so tldraw's canvas handlers
  *     ignore it. See PanelShape.tsx.

@@ -1,0 +1,8 @@
+     × stale base revision: the older version's writing is kept, and so is the capture, for retrieval 19ms
+     × stale intermediate revision: a pending capture of the same editing, changed by the older version, is not taken for that capture 8ms
+     × a recovery stamp kept by the older version beside its own writing does not let a later capture of that editing through 6ms
+     × existing captures made against a revision from before fingerprints are kept for retrieval, never applied blind or discarded 3ms
+     × the decision is made again inside the write's transaction: a stale-revision write landing in between is not overwritten 2ms
+     × a revision the app writes holds its writing; the check costs one pass over the Markdown 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  6 failed | 4 passed | 46 skipped (56)

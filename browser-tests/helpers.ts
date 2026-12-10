@@ -295,15 +295,15 @@ export async function expectArchitectureReportPass(page: Page) {
   }, { message: 'panel architecture report status' }).toBe('PASS · 0 errors · 0 warnings')
 }
 
-// The words the "Add panel" menu shows (panelRegistry's labels), kept here so the
+// The words the ··· menu's "Add panel" section shows (panelRegistry's labels), kept here so the
 // suite does not load the registry and its tldraw validators.
 const PANEL_MENU_LABELS: Record<PanelType, string> = { slideshow: 'Images', notes: 'Notes', spotify: 'Music', video: 'Video' }
 
-/** Adds a panel from the toolbar's "Add panel" menu and returns it. */
+/** Adds a panel from the "Add panel" section of the toolbar's ··· menu (R2A: no longer a button of its own) and returns it. */
 export async function addPanelFromToolbar(page: Page, type: PanelType): Promise<PanelDescription> {
   const before = (await describeCanvas(page)).panels.map((panel) => panel.panelId)
-  await page.getByRole('button', { name: 'Add panel' }).click()
-  await page.getByRole('menu', { name: 'Add panel' }).getByRole('menuitem', { name: PANEL_MENU_LABELS[type], exact: true }).click()
+  await page.getByRole('button', { name: 'Board and panel options' }).click()
+  await page.getByRole('group', { name: 'Add panel' }).getByRole('menuitem', { name: PANEL_MENU_LABELS[type], exact: true }).click()
   await expect.poll(async () => (await describeCanvas(page)).panels.length).toBe(before.length + 1)
   const added = (await describeCanvas(page)).panels.find((panel) => !before.includes(panel.panelId))
   if (!added) throw new Error('The added panel is not on the canvas')

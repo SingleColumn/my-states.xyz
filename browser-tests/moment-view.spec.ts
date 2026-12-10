@@ -55,6 +55,9 @@ test.describe('Moment view', () => {
     await expect(musicShape.locator('.track-title')).toHaveText('Both Sides Now')
     await expect(musicShape.locator('.transport-row')).toHaveCount(0)
     await expect(musicShape.getByRole('searchbox')).toHaveCount(0)
+    // A screenshot cannot be clicked, so the song's card shows no links (the link back to Spotify included).
+    await expect(musicShape.locator('a').filter({ visible: true })).toHaveCount(0)
+    await expect(musicShape.getByText(/on Spotify/i)).toHaveCount(0)
     await expect(page.locator('.tl-overlays')).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'Esc' })).toBeVisible()
   })
@@ -111,7 +114,7 @@ test.describe('Moment view', () => {
     expect(hint.y + hint.height).toBeLessThanOrEqual((await boxOf(page.locator('.slideshow-stage'))).y)
   })
 
-  test('the note looks as it did in the panel: same space under the text, same line breaks, and its panel sets both', async ({ page }) => {
+  test('the note fills its panel as one sheet, with the same line breaks, and its panel sets its size', async ({ page }) => {
     await openApp(page)
     const notes = await panelOfType(page, 'notes')
     const noteShape = await shapeOf(page, notes.panelId)
@@ -124,25 +127,25 @@ test.describe('Moment view', () => {
       // Measured at each size, because a panel's margins scale with the panel.
       await expect.poll(async () => (await panelById(page, notes.panelId)).h).toBe(panelHeight)
       const textBefore = await boxOf(paragraph)
-      const areaBefore = await boxOf(noteShape.locator('.notes-editor'))
       await prepareForScreenshot(page)
       const card = await boxOf(noteShape.locator('.panel-notes-surface'))
+      const shell = await boxOf(noteShape.locator('.canvas-panel-shell'))
       const text = await boxOf(paragraph)
       expect(Math.abs(text.width - textBefore.width)).toBeLessThanOrEqual(2)
       expect(Math.abs(text.height - textBefore.height)).toBeLessThanOrEqual(2)
-      const spaceBefore = areaBefore.y + areaBefore.height - (textBefore.y + textBefore.height)
-      const space = card.y + card.height - (text.y + text.height)
-      expect(Math.abs(space - spaceBefore)).toBeLessThanOrEqual(3)
+      // As tall as its panel, so its edges line up with the panels beside it.
+      expect(Math.abs(card.y - shell.y)).toBeLessThanOrEqual(2)
+      expect(Math.abs(card.height - shell.height)).toBeLessThanOrEqual(2)
       await page.keyboard.press('Escape')
       return card.height
     }
-    // Sizing the panel is how the space under the text is chosen.
+    // Sizing the panel is how the sheet is sized.
     const tall = await heightIn(notes.h)
     const short = await heightIn(notes.h - 200)
     expect(tall - short).toBeGreaterThan(100)
   })
 
-  test('all three cards are as wide as their panels, with a tall picture in a short panel too', async ({ page }) => {
+  test('all three cards fill their panels exactly, with a tall picture in a short panel too', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 })
     await openApp(page)
     const images = await panelOfType(page, 'slideshow')
@@ -160,9 +163,13 @@ test.describe('Moment view', () => {
     expect(Math.abs(imageCard.width - noteCard.width)).toBeLessThanOrEqual(2)
     expect(Math.abs(songCard.width - noteCard.width)).toBeLessThanOrEqual(2)
 
-    // Too tall for this panel, so it is cropped to fit, not squashed or overflowing.
-    const shell = await boxOf((await shapeOf(page, images.panelId)).locator('.canvas-panel-shell'))
-    expect(imageCard.height).toBeLessThanOrEqual(shell.height + 1)
+    // Each card is its panel's rectangle, so a layout's panel edges are the screenshot's edges.
+    for (const [panel, card] of [[images, imageCard], [notes, noteCard], [music, songCard]] as const) {
+      const shell = await boxOf((await shapeOf(page, panel.panelId)).locator('.canvas-panel-shell'))
+      expect(Math.abs(card.y - shell.y), panel.type).toBeLessThanOrEqual(2)
+      expect(Math.abs(card.height - shell.height), panel.type).toBeLessThanOrEqual(2)
+    }
+    // A picture of another shape is cropped to the panel, not squashed.
     await expect(picture(page)).toHaveCSS('object-fit', 'cover')
   })
 

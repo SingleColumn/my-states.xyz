@@ -1,0 +1,10 @@
+Each interval: the scheduler's 1000 ms maximum-wait timer is set at the first accepted change not yet captured;
+measured: that moment -> the capture's put (ms). Accepted changes = shape updates seen; saves while moving = puts before pointer release.
+firefox  accepted changes 53 (median gap 83 ms, max 150) | puts 5 incl. release | interval start->put ms [1003, 1002, 1009, 1018, 305]
+firefox  accepted changes 54 (median gap 83 ms, max 132) | puts 5 incl. release | interval start->put ms [1004, 1013, 1003, 1004, 310]
+firefox  accepted changes 47 (median gap 84 ms, max 317) | puts 5 incl. release | interval start->put ms [1012, 1013, 1004, 1004, 227]
+webkit   accepted changes 17 (median gap 220 ms, max 509) | puts 4 incl. release | interval start->put ms [1019, 1023, 1028, 908]
+webkit   accepted changes 15 (median gap 266 ms, max 560) | puts 4 incl. release | interval start->put ms [1029, 1019, 1031, 662]
+webkit   accepted changes 19 (median gap 216 ms, max 449) | puts 4 incl. release | interval start->put ms [1024, 1021, 1018, 1030]
+chromium accepted changes 56 (median gap 82 ms, max 118) | puts 5 incl. release | interval start->put ms [1007, 1002, 1007, 1001, 258]
+chromium accepted changes 57 (median gap 83 ms, max 100) | puts 5 incl. release | interval start->put ms [1003, 1007, 1001, 1002, 392]

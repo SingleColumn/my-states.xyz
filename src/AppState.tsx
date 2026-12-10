@@ -13,6 +13,7 @@ import { getSharedBoardId } from './storage'
 import { useAppearanceState, type AppearanceState } from './appearanceState'
 import { nextDuplicateName } from './utils'
 import { withRestoreWriteAccess } from './canvasRestore'
+import { assertBoardsCanChange } from './canvasSafety'
 import { getPanelDefinition } from './panelRegistry'
 import {
   createPanelShape,
@@ -29,6 +30,16 @@ import { getNotesPanelRuntimeState, useNotesState, type NotesState } from './not
 import { getSlideshowPanelRuntimeState, useSlideshowState, type SlideshowState } from './slideshowState'
 import { useSpotifyState, type SpotifyState } from './spotifyState'
 
+import { shareAsComposed } from './shareActivation'
+import { recoveryCopiesFor, removeRecoveryCopy, WRITER_ID } from './noteRecovery'
+import { recoveryNotices } from './noteRecoveryNotices'
+
+/** Said to the person receiving a board when part of how it was presented could not be carried over. */
+const PARTIAL_SHARED_PRESENTATION_NOTICE = 'Some of the way this board was shown could not be carried over, so a panel may need "Restore panel to default size". Everything on the board is here.'
+
+/** Said when a copy or file could not undo every temporary panel size exactly. */
+const INCOMPLETE_ORDINARY_NOTICE = 'A panel was shown full screen, in focus view or with its search put away, and its usual size could not be worked out. It keeps its current size in the copy; use "Restore panel to default size" there if it looks wrong.'
+
 export type { NoteOpening } from './notesState'
 
 interface BoardsState {
@@ -43,17 +54,31 @@ interface BoardsState {
   rename(name: string): Promise<void>
   /** Pins a theme to the active board; null returns it to the global theme. */
   setTheme(themeId: string | null): Promise<void>
-  remove(boardId: string): Promise<void>
+  /**
+   * `discarding` is the recovery captures the person was told this deletion
+   * discards (P2F); only those, and this page's own, are removed. Without it,
+   * the captures there are when the deletion starts.
+   */
+  remove(boardId: string, discarding?: readonly string[]): Promise<void>
   /** A copy of the active board, named "<name> (copy)" or the next free number, opened once made. Never asks: the name is chosen to already be free. */
-  duplicate(): Promise<void>
+  /** Resolves to a notice when a panel could not be given back its ordinary size in the copy, or null. */
+  duplicate(): Promise<string | null>
   /**
    * Saves the open board as a file. An Images panel showing an online
    * collection takes along the one picture it is showing, unless
    * `wholeCollections` asks for every picture in it.
    */
-  exportActive(options?: { wholeCollections?: boolean }): Promise<void>
-  prepareShareArchive(): Promise<Blob>
-  importShared(file: File, shareId: string): Promise<void>
+  /** Resolves to a notice when a panel could not be given back its ordinary size in the file, or null. */
+  exportActive(options?: { wholeCollections?: boolean }): Promise<string | null>
+  /**
+   * The open board as a share archive, as composed (Step 6B). `onIncomplete`
+   * is called when a panel is shared in a presentation it cannot be taken
+   * out of exactly (nothing remembered to undo it).
+   */
+  prepareShareArchive(onIncomplete?: () => void): Promise<Blob>
+  /** Resolves to a notice when some of the board's presentation could not be carried over, or null. */
+  importShared(file: File, shareId: string): Promise<string | null>
+  registerCanvasFraming(framing: import('./boardState').CanvasFraming): () => void
   /**
    * Resolves to a notice worth showing (a theme that came with the archive
    * was renamed), or null. `name`, when given, overrides the archive's own
@@ -63,7 +88,13 @@ interface BoardsState {
    */
   importFile(file: File, name?: string): Promise<string | null>
   /** The canvas has changed; this is the whole of what a board persists about it. */
-  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera): void
+  /**
+   * Queues a captured board document. False when it was not queued (the board
+   * is no longer the open one). `onCommitted` runs once its transaction has
+   * committed; `onRejected` if it can never be saved (the board is gone or
+   * newer), in which case it is not retried (P3B).
+   */
+  updateDocument(boardId: string, document: TLStoreSnapshot, camera: CanvasCamera, localPresentation?: import('./presentationRecovery').LocalPresentationRecovery, onCommitted?: () => void, onRejected?: () => void): boolean
   /** Last successfully read/written board, including its document. React's activeBoard is not updated on every document save. */
   getActiveBoardRecord(): Board | null
   registerCanvasFlush(flush: () => void | Promise<void>): () => void
@@ -127,59 +158,100 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       error: boardCore.error ?? notes.error,
       saveStatus: boardCore.saveStatus,
       create: (name) => boardCore.operation.run(async () => {
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         await boardCore.create(name)
       }),
       open: (boardId) => boardCore.operation.run(async () => {
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         await boardCore.open(boardId)
       }),
       rename: (name) => boardCore.operation.run(() => boardCore.rename(name)),
       setTheme: (themeId) => boardCore.operation.run(() => boardCore.setTheme(themeId)),
-      remove: (boardId) => boardCore.operation.run(async () => {
+      remove: (boardId, discarding) => boardCore.operation.run(async () => {
+        // The deletion's boundary (P2F): the captures known now, or those the person was told about.
+        const covered = discarding ?? recoveryCopiesFor({ boardId }).map((copy) => copy.key)
         await notes.flush()
         await boardCore.flush()
         await boardCore.remove(boardId)
+        // A deliberate deletion discards the recovered writing it covered, and
+        // this page's own captures for the board. A capture another tab makes
+        // afterwards is kept, retrievable, and never recreates anything.
+        for (const key of covered) removeRecoveryCopy(key)
+        for (const copy of recoveryCopiesFor({ boardId })) if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+        recoveryNotices.refreshConflicts()
       }),
       duplicate: () => boardCore.operation.run(async () => {
+        assertBoardsCanChange()
         const current = boardCore.activeBoard
         if (!current) throw new Error('No board is open.')
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
         const name = nextDuplicateName(current.name, boardCore.boards.map((summary) => summary.name))
-        const duplicated = await duplicateStoredBoard(current.id, name)
+        // The copy is a board of its own, in ordinary presentation: no full
+        // screen, focus view or put-away search carried over without what
+        // undoes them (Step 5, portable content).
+        let incomplete = false
+        const duplicated = await duplicateStoredBoard(current.id, name, { presentation: 'ordinary', onIncomplete: () => { incomplete = true } })
         await boardCore.refreshSummaries()
         await boardCore.open(duplicated.id)
+        return incomplete ? INCOMPLETE_ORDINARY_NOTICE : null
       }),
       exportActive: (options) => boardCore.operation.run(async () => {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
+        let incomplete = false
         const blob = await exportBoardArchive(boardCore.activeBoard.id, {
+          presentation: 'ordinary',
+          onIncomplete: () => { incomplete = true },
           curated: options?.wholeCollections
             ? { scope: 'all' }
             : { scope: 'visible', visibleItemIds: shownCuratedItemIds(slideshowRef.current, panelsRef.current.all) },
         })
         downloadBoardArchive(blob, boardCore.activeBoard.name)
+        return incomplete ? INCOMPLETE_ORDINARY_NOTICE : null
       }),
-      prepareShareArchive: () => boardCore.operation.run(async () => {
+      prepareShareArchive: (onIncomplete) => boardCore.operation.run(async () => {
         await notes.flush()
         if (!boardCore.activeBoard) throw new Error('No board is open.')
         await boardCore.flush()
+        // Changes refused for good are not in the stored board: do not package it as the latest (R1).
+        boardCore.assertNoRefusedChanges()
+        // Shared as composed: the document and the recovery saved with it,
+        // read from one stored record after the flush, and the region of the
+        // Canvas the sender sees, worked out from that record's own camera.
+        // Nothing on the open board is changed to make the copy.
         return exportBoardArchive(boardCore.activeBoard.id, {
           curated: { scope: 'visible', visibleItemIds: shownCuratedItemIds(slideshowRef.current, panelsRef.current.all) },
+          // As composed once approved (shareActivation.ts); until then, as saved.
+          ...(shareAsComposed() ? {
+            presentation: 'composition' as const,
+            framing: (camera: Board['camera']) => boardCore.canvasFraming()?.regionFor(camera) ?? null,
+            onIncomplete: () => onIncomplete?.(),
+          } : {}),
         })
       }),
       importShared: (file, shareId) => boardCore.operation.run(async () => {
-        await notes.flush()
+        assertBoardsCanChange()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         let boardId = await getSharedBoardId(shareId)
+        let notice: string | null = null
         if (!boardId) {
           try {
-            const imported = await importSharedBoardArchive(file, shareId)
+            // The first view is worked out here, for this window, and saved
+            // with the new board: used once, then the person's own camera.
+            const imported = await importSharedBoardArchive(file, shareId, {
+              initialCamera: (framing) => boardCore.canvasFraming()?.cameraFor(framing) ?? null,
+            })
             boardId = imported.board.id
+            if (imported.presentation === 'partial') notice = PARTIAL_SHARED_PRESENTATION_NOTICE
             if (imported.theme) await appearance.refreshLibrary()
           } catch (error) {
             // A different tab may have committed the unique share mapping first.
@@ -189,9 +261,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         }
         await boardCore.refreshSummaries()
         await boardCore.open(boardId)
+        return notice
       }),
+      registerCanvasFraming: boardCore.registerCanvasFraming,
       importFile: (file, name) => boardCore.operation.run(async () => {
-        await notes.flush()
+        assertBoardsCanChange()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         const imported = await importBoardArchive(file)
         // The archive may have installed a theme; the library is read from

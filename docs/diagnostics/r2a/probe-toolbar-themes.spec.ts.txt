@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test'
+import { createBoardFromToolbar, describeCanvas, dispatch, openApp } from './helpers'
+
+// Probe: for every built-in theme and width, do toolbar controls overlap each other or leave the window?
+const themes = ['minimal', 'blue-beachhouse', 'brutalism', 'ebullientworks', 'everforest', 'gruvbox', 'kitty-bow', 'midnight', 'paper', 'scrapbook', 'shimmering-focus', 'terminal', 'ukiyo', 'wasp']
+test('PROBE toolbar across themes', async ({ page }) => {
+  test.setTimeout(600_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openApp(page)
+  if (process.env.NO_MUSIC) await page.evaluate(() => { (window as unknown as { __noMusic: boolean }).__noMusic = true })
+  const report: string[] = []
+  for (const name of ['b', 'A rather long board name for the toolbar test']) {
+    if (name !== 'b') await createBoardFromToolbar(page, name)
+    for (const themeId of themes) {
+      await dispatch(page, { kind: 'appearance.setGlobalTheme', themeId })
+      await expect.poll(async () => (await describeCanvas(page)).theme.id).toBe(themeId)
+      for (const width of [1900, 1440, 1280, 1024, 900, 760, 700, 360]) {
+        await page.setViewportSize({ width, height: width === 360 ? 520 : 900 })
+        await page.evaluate(() => {
+          if (document.querySelector('.app-chrome-hidden-music') || (window as unknown as { __noMusic?: boolean }).__noMusic) return
+          const nav = document.querySelector('.app-chrome-tldraw')!
+          const group = document.createElement('div'); group.className = 'app-chrome-hidden-music'
+          group.innerHTML = '<button class="app-chrome-control" type="button" aria-label="Play the music"><svg width="16" height="16"></svg><span>Music paused</span></button><button class="app-chrome-control" type="button" aria-label="Show the Music panel"><svg width="16" height="16"></svg><span>Show</span></button>'
+          nav.prepend(group)
+        })
+        await page.waitForTimeout(250)
+        const result = await page.evaluate(() => {
+          const bar = document.querySelector('.app-chrome')!.getBoundingClientRect()
+          const items = [...document.querySelectorAll('.app-chrome button, .app-chrome select, .app-chrome [role="combobox"]')]
+            .filter((el) => (el as HTMLElement).offsetParent !== null)
+            .map((el) => ({ name: (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 24), r: el.getBoundingClientRect() }))
+          const problems: string[] = []
+          for (const a of items) if (a.r.right > innerWidth + 0.5 || a.r.left < -0.5) problems.push(`off-screen:${a.name}`)
+          for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+            const a = items[i].r, b = items[j].r
+            if (a.width && b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+              && !(a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom)
+              && !(b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom)) problems.push(`overlap:${items[i].name}|${items[j].name}`)
+          }
+          return { h: Math.round(bar.height), problems }
+        })
+        if (result.h > 46) result.problems.push('two rows')
+        if (result.problems.length) report.push(`${name.length > 1 ? 'long' : 'short'} ${themeId} ${width}: h=${result.h} ${result.problems.join(', ')}`)
+      }
+    }
+  }
+  console.log('PROBE\n' + report.join('\n'))
+})

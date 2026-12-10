@@ -6,7 +6,8 @@
  * up to date by the mode switch, so the last mode used is remembered) and
  * the hidden-canvas guards, which are on unless `mic:spike-guards` = `0`
  * (kept only to show what leaks without them). Both can be changed at
- * runtime from the console through `window.__spike`, so a switch can be
+ * runtime from the console through `window.__spike` (development builds
+ * only), so a switch can be
  * tested as well as a start.
  */
 function read(key: string, fallback = false) {

@@ -7,7 +7,12 @@
   contain: strict;
   container-name: panel-shell;
   container-type: size;
-  pointer-events: none !important;
+  /* The whole panel takes the pointer, so a press on its frame never falls
+     through to a panel beneath it: where a lower panel's text ran under an
+     upper panel's header, the press went to the text and selected the lower
+     panel. A press on the frame is not claimed (PanelShape.tsx), so it still
+     reaches tldraw's canvas, which hit-tests the shapes and finds the top one. */
+  pointer-events: auto !important;
 }
 
 /* A real DOM node purely as an anchor for the native wheel listener in
@@ -18,10 +23,9 @@
   display: contents;
 }
 
-/* The rule (src/panelSurface.ts): a declared content region gets the pointer
-   back, and its text becomes selectable; everything else on the panel stays
-   transparent, so a press there reaches tldraw's canvas and behaves like a
-   press on any shape. This is the only pointer-events rule a panel needs. */
+/* The rule (src/panelSurface.ts): a declared content region keeps the press
+   for itself, and its text becomes selectable; a press anywhere else on the
+   panel goes on to tldraw's canvas and behaves like a press on any shape. */
 .canvas-panel-shell [data-panel-content] {
   pointer-events: auto !important;
   user-select: text;
@@ -415,12 +419,6 @@
 .card-header-menu .card-header-menu-options button:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
-}
-
-.app-chrome-panel-add-control {
-  height: var(--size-top-toolbar-control);
-  padding-right: var(--space-detail-2);
-  white-space: nowrap;
 }
 
 .card-header > .card-title { min-width: 0; }

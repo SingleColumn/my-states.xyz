@@ -7,6 +7,7 @@ import { PanelCommandsProvider, usePanelCommands, type PanelCommands, type Panel
 import { panelComponents } from '../PanelShape'
 import { isTextInputTarget } from '../panelSurface'
 import { getPanelFocusViewSize } from '../panelLayout'
+import { canChangeCanvas } from '../canvasSafety'
 import type { PanelType } from '../types'
 import { getSpikeSnapshot, spikeState } from './spikeFlag'
 
@@ -82,9 +83,14 @@ export function SpikeEditorLayer() {
   const editor = useEditor()
   const spike = useSyncExternalStore(spikeState.subscribe, getSpikeSnapshot)
 
-  // Console access for the spike only.
+  // Console and browser-test access to the editor and the Editor-mode state:
+  // development builds only, like window.__presentation (R1). A production
+  // page does not hand its live editor to anything outside the app.
   useEffect(() => {
-    ;(window as unknown as { __spike: unknown }).__spike = { editor, set: spikeState.set, get: spikeState.get }
+    if (!import.meta.env.DEV) return
+    const handle = window as unknown as { __spike?: unknown }
+    handle.__spike = { editor, set: spikeState.set, get: spikeState.get }
+    return () => { delete handle.__spike }
   }, [editor])
 
   useHiddenCanvasGuards(editor, spike.editorMode && spike.guards)
@@ -400,9 +406,12 @@ function Windows({ outer, zoom, hostId, windows }: { outer: PanelCommands; zoom:
   const commands: PanelCommands = {
     ...outer,
     menuLayer,
-    // A window here has its own size, not the canvas shape's; changing the
-    // shape's height would resize something nobody can see.
-    setPanelHeight: undefined,
+    // A window here has its own size, not the canvas shape's; measuring the
+    // window, or reporting what it needs, would resize a canvas shape nobody
+    // can see. Putting the search away here still changes the canvas facts
+    // (one board, one search state); it is the canvas copy that is fitted.
+    registerFitMeasurer: undefined,
+    reportPanelFit: undefined,
     // The page reports itself as full screen so the Writing panel shows its
     // page treatment (paper width, zoom, toolbar toggle); nothing is resized.
     isPanelFullScreen: (panelId) => panelId === hostId,
@@ -580,6 +589,12 @@ function useHiddenCanvasGuards(editor: Editor, active: boolean) {
 
     function undoRedo(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || isTextInputTarget(event.target)) return
+      // A canvas stopped after a failed change may hold it in its undo
+      // history; see canvasSafety.ts.
+      if (!canChangeCanvas()) {
+        event.preventDefault()
+        return
+      }
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) {
         event.preventDefault()

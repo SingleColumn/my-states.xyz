@@ -1,10 +1,19 @@
-export type SaveStatus = 'saved' | 'saving' | 'failed'
+/**
+ * - `saved`: everything written has committed.
+ * - `pending`: there is writing not yet committed, not even queued (a note
+ *   waiting for its save to be captured, P2). Shown at once.
+ * - `saving`: a write is queued or under way.
+ * - `failed`: the latest writing could not be saved.
+ */
+export type SaveStatus = 'saved' | 'pending' | 'saving' | 'failed'
 
 /** One writer of the app's data (the board queue, the notes queue) reporting into the shared status. */
 export interface SaveStatusSource {
   /** Work was queued (true) or this writer's queue emptied (false). Emptying never hides a failure. */
   markBusy(busy: boolean): void
   markFailed(): void
+  /** Sets this writer's state outright, for a writer that works it out itself (the notes, P2). */
+  set(status: SaveStatus): void
 }
 
 /**
@@ -32,7 +41,7 @@ export function createSaveStatusStore(): SaveStatusStore {
 
   function update() {
     const states = [...sources].map((source) => source.status)
-    const next: SaveStatus = states.includes('failed') ? 'failed' : states.includes('saving') ? 'saving' : 'saved'
+    const next: SaveStatus = states.includes('failed') ? 'failed' : states.includes('pending') ? 'pending' : states.includes('saving') ? 'saving' : 'saved'
     if (next === combined) return
     combined = next
     listeners.forEach((listener) => listener())
@@ -55,6 +64,10 @@ export function createSaveStatusStore(): SaveStatusStore {
         },
         markFailed() {
           state.status = 'failed'
+          update()
+        },
+        set(status) {
+          state.status = status
           update()
         },
       }

@@ -100,7 +100,7 @@ describe('save safety', () => {
 
   it('deletes a board together with its notes, assets and folder handles', async () => {
     const board = await storage.createBoard('Delete me')
-    await storage.saveNote({ id: 'note-del', boardId: board.id, title: 't', content: 'c', createdAt: 1, updatedAt: 1 })
+    await storage.createNoteRecord({ id: 'note-del', boardId: board.id, title: 't', content: 'c', createdAt: 1, updatedAt: 1 })
     await storage.saveBoardAssets(board.id, [{ id: 'img-del', filename: 'a.png', name: 'a.png', mimeType: 'image/png', size: 1, lastModified: 0, width: 1, height: 1, blob: new Blob([new Uint8Array([1])]) }])
     await storage.savePanelDirectoryHandle(board.id, 'panel-1', { name: 'Pictures' } as FileSystemDirectoryHandle)
     await storage.deleteBoard(board.id)

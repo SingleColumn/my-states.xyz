@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Note, NoteDocument, Panel, Board } from './types'
-import { deleteNote as deleteStoredNote, getNotes, saveNote } from './storage'
+import { applyRecoveredNote, boardExists, createNoteRecord, deleteNote as deleteStoredNote, getNote, getNotes, updateNoteRecord } from './storage'
 import { createId } from './utils'
 import { SaveQueue } from './saveQueue'
 import type { SaveStatusStore } from './saveStatus'
-import { persistNoteSnapshot } from './notePersistence'
+import { acknowledgeSuperseded, acknowledgeWrite, adoptLineage, emptyLineage, hasUncapturedEdits, recordEdit, takeCapture, type NoteLineage } from './noteLineage'
+import { captureDelay, classifyNoteWriteFailure, isPermanentNoteWriteFailure, retryDelay } from './noteSaveSchedule'
+import { committedIdentity, createRevision, createToken } from './noteRevision'
+import { markRecoveryState, recoverNotes, recoveryCopiesFor, removeRecoveryCopy, replaceRecoveryCopy, WRITER_ID, type NoteRecoveryRecord, type RecoveryCaptureEvent } from './noteRecovery'
+import { recoveryNotices } from './noteRecoveryNotices'
+import { canChangeCanvas, canvasPausedMessage } from './canvasSafety'
 import { BoardOperation } from './boardOperation'
 import type { NotesEditorHandle } from './panels/NotesEditor'
 import { markdownHeadingForText, noteTitleFromMarkdown } from './noteTitle'
@@ -62,25 +67,60 @@ export interface NotesState {
   /** A blank note, or one opened from a Markdown file the reader chose. */
   createNote(panelId: string, opening?: NoteOpening): Promise<void>
   selectNote(id: string, panelId: string): Promise<void>
-  deleteNote(id: string, panelId: string): Promise<void>
+  /**
+   * `discarding` is the recovery captures the person was told this deletion
+   * discards (P2F); only those, and this page's own, are removed. Without it,
+   * the captures there are when the deletion starts.
+   */
+  deleteNote(id: string, panelId: string, discarding?: readonly string[]): Promise<void>
   flush(): Promise<void>
+  /**
+   * `flush`, then keeps unsaved writing that could not be saved as a recovery
+   * copy, and rejects (changing nothing) when it cannot. For opening, creating
+   * or importing another board, which would otherwise clear that writing.
+   */
+  flushBeforeLeavingBoard(): Promise<void>
 }
 
 export function useNotesState(board: Board | null, panels: PanelsState, operation: BoardOperation, saveStatus: SaveStatusStore): NotesState {
   const [notes, setNotes] = useState<Note[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [saveQueue] = useState(() => {
-    // Notes are written through their own queue, so they report into the same
-    // status as the board, or the toolbar would say "Saved" over a failed note.
-    const noteWrites = saveStatus.source()
-    return new SaveQueue(
-      (caught) => {
-        noteWrites.markFailed()
-        setError(caught instanceof Error ? caught.message : 'Could not save your note. Keep this tab open and try again.')
-      },
-      noteWrites.markBusy,
-    )
+  // Notes report into the same status as the board, or the toolbar would say
+  // "Saved" over a failed note. The notes work out their own state (P2):
+  // writing waiting for its save is `pending` from the first edit, not only
+  // once it reaches the queue, and an older write finishing never shows
+  // "Saved" while newer writing is still unsaved.
+  const [writes] = useState(() => {
+    const source = saveStatus.source()
+    const flags = { queueBusy: false, queueFailed: false, retryAttempt: 0, retryTimer: null as number | null }
+    const refresh = () => {
+      const states = [...notesPanelRuntimeStates.values()]
+      const failed = flags.queueFailed || states.some((state) => state.rejected !== null && state.dirty)
+      const pending = states.some((state) => state.activeNote !== null && state.dirty && state.rejected === null)
+      source.set(failed ? 'failed' : pending ? 'pending' : flags.queueBusy ? 'saving' : 'saved')
+    }
+    return { flags, refresh }
   })
+  const [saveQueue] = useState(() => new SaveQueue(
+    (caught) => {
+      writes.flags.queueFailed = true
+      const failure = classifyNoteWriteFailure(caught)
+      setError(failure === 'quota'
+        ? 'This browser is out of space, so your latest writing has not been saved. Keep this tab open, free some space, and use Retry save.'
+        : 'Could not save your note. Keep this tab open and try again.')
+      // Bounded automatic retry: a few attempts at growing intervals, then it
+      // waits for Retry save, a flush or the next edit (P2).
+      if (writes.flags.retryTimer !== null) window.clearTimeout(writes.flags.retryTimer)
+      writes.flags.retryAttempt += 1
+      const delay = retryDelay(writes.flags.retryAttempt)
+      writes.flags.retryTimer = delay === null ? null : window.setTimeout(() => {
+        writes.flags.retryTimer = null
+        void saveQueue.flush().catch(() => {})
+      }, delay)
+      writes.refresh()
+    },
+    (busy) => { writes.flags.queueBusy = busy; writes.refresh() },
+  ))
   const panelsRef = useRef(panels)
   panelsRef.current = panels
   // Which board `notes` actually holds loaded notes for. A board switch
@@ -91,10 +131,19 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   // `notes` with real data for `boardId` - never for the board a switch
   // is merely heading towards.
   const notesLoadedForRef = useRef('')
-  const runNoteOperation = useCallback((work: () => Promise<void>) => operation.run(work).catch((caught) => {
-    setError(caught instanceof Error ? caught.message : 'Could not finish the note operation. Your unsaved draft has been kept.')
-    throw caught
-  }), [operation])
+  const runNoteOperation = useCallback((work: () => Promise<void>) => {
+    // Creating, opening or deleting a note records which note a panel shows,
+    // and a stopped canvas (see canvasSafety.ts) cannot record it: the note
+    // would be made but never shown. Writing in the open note carries on.
+    if (!canChangeCanvas()) {
+      setError(canvasPausedMessage())
+      return Promise.reject(new Error(canvasPausedMessage()))
+    }
+    return operation.run(work).catch((caught) => {
+      setError(caught instanceof Error ? caught.message : 'Could not finish the note operation. Your unsaved draft has been kept.')
+      throw caught
+    })
+  }, [operation])
 
   /**
    * Brings the note's Markdown up to date with its document, if an editor
@@ -118,16 +167,50 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     // The Markdown is derived here rather than on the typing path, so what
     // is written is always the note as it stands now.
     const note = settleMarkdown(panelId)
-    if (note && state.dirty) {
+    if (note && note.id === state.noteId && hasUncapturedEdits(state)) {
+      // An immutable capture, written as a fresh revision: the version a
+      // recovery copy may later be applied over (noteLineage.ts).
+      const revision = createRevision(note.content)
+      const { generation } = takeCapture(state, revision)
+      const snapshot: Note = { ...note, revision }
+      const origin = { writerId: WRITER_ID, lineageId: state.lineageId, generation }
       // Each panel's draft needs its own acknowledgement, even when two
       // panels refer to the same note. Coalescing by note id loses one ack.
       saveQueue.enqueue(`${panelId}:${note.id}`, async () => {
-        await persistNoteSnapshot(state, note, saveNote)
+        let outcome: Awaited<ReturnType<typeof updateNoteRecord>>
+        try {
+          // An update, never a creation: a note or board deleted elsewhere stays deleted.
+          outcome = await updateNoteRecord(snapshot, origin)
+        } catch (caught) {
+          const failure = classifyNoteWriteFailure(caught)
+          if (!isPermanentNoteWriteFailure(failure)) throw caught
+          // Nothing can save this note any more; trying again cannot help. The
+          // writing stays in the editor for the person to copy, and in a
+          // recovery copy if the page is left (kept for retrieval, never applied).
+          if (state.noteId === snapshot.id) {
+            state.rejected = failure as NoteLineage['rejected']
+            if (state.saveTimer !== null) { window.clearTimeout(state.saveTimer); state.saveTimer = null }
+          }
+          setError(caught instanceof Error ? caught.message : 'This note can no longer be saved.')
+          writes.refresh()
+          return
+        }
+        // Superseded: another page already put back later writing of this same
+        // editing from its recovery copy (P2F). This older save is not written;
+        // what is committed is this lineage's own newer writing.
+        const { removeRecovery } = outcome.status === 'superseded'
+          ? acknowledgeSuperseded(state, { noteId: snapshot.id, revision, committedRevision: committedIdentity(outcome.note), recoveredGeneration: outcome.note.recoveredFrom!.generation })
+          : acknowledgeWrite(state, { noteId: snapshot.id, revision, generation })
+        if (removeRecovery) removeRecoveryCopy(removeRecovery)
+        writes.flags.queueFailed = false
+        writes.flags.retryAttempt = 0
+        if (writes.flags.retryTimer !== null) { window.clearTimeout(writes.flags.retryTimer); writes.flags.retryTimer = null }
         setError(null)
+        writes.refresh()
       })
     }
     await saveQueue.flush()
-  }, [saveQueue, settleMarkdown])
+  }, [saveQueue, settleMarkdown, writes])
 
   const flush = useCallback(async (panelId?: string) => {
     const panelIds = panelId
@@ -143,6 +226,76 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }))
   }, [persistPanelNote])
 
+  /**
+   * Writes a recovery capture of every note with writing not yet confirmed
+   * saved, synchronously, as the page is hidden or left (P2). Every Writing
+   * panel's note is considered, whether or not its editor is mounted, and
+   * whatever the queue holds for it: queued or in flight is not committed.
+   * One capture failing never stops the others.
+   *
+   * Each capture is a new, immutable record under its own key (P2F). The
+   * page's previous capture of the same note is removed only once the new one
+   * is stored, so a refused write leaves the earlier capture in place.
+   */
+  const captureRecovery = useCallback((event: RecoveryCaptureEvent): number => {
+    let failed = 0
+    for (const [panelId, state] of notesPanelRuntimeStates) {
+      if (!state.activeNote || !state.dirty || state.noteId !== state.activeNote.id) continue
+      // Nothing new since this page's last capture: it stands, whatever event
+      // it was taken at (recovery never depends on which).
+      if (state.recovery && state.recovery.generation === state.generation) continue
+      let note: Note | null
+      try {
+        note = settleMarkdown(panelId)
+      } catch {
+        failed++
+        continue
+      }
+      if (!note) continue
+      const record: NoteRecoveryRecord = {
+        version: 2,
+        captureId: createToken('capture'),
+        writerId: WRITER_ID,
+        lineageId: state.lineageId,
+        boardId: note.boardId,
+        noteId: note.id,
+        baseRevision: state.committedRevision ?? '',
+        pendingRevisions: [...state.pendingRevisions],
+        generation: state.generation,
+        capturedAt: Date.now(),
+        capturedOn: event,
+        title: note.title,
+        markdown: note.content,
+      }
+      // The new capture replaces this page's previous one only once it is stored (noteRecovery.ts).
+      const key = replaceRecoveryCopy(record, state.recovery?.key ?? null)
+      if (key === null) { failed++; continue }
+      state.recovery = { key, generation: state.generation }
+    }
+    // Only while the page is still here (hidden, not left) can it say so.
+    if (failed && event === 'hidden') recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
+    return failed
+  }, [settleMarkdown])
+
+  /**
+   * Keeps writing that could not be saved (refused for good, its note deleted
+   * in another tab) as a recovery copy before the page replaces it, and stops
+   * the change when the copy cannot be made, as when the browser's storage is
+   * full or refuses it. Unlike leaving the page, a change of note or board can
+   * be refused: the draft is then still in the editor, to copy out. Writing
+   * that was saved is not dirty and is not captured.
+   */
+  const keepUnsavedWriting = useCallback(() => {
+    if (captureRecovery('pagehide') > 0) {
+      throw new Error('Your latest writing could not be kept for recovery in this browser, so nothing was changed. Copy it out of the note first, then try again.')
+    }
+  }, [captureRecovery])
+
+  const flushBeforeLeavingBoard = useCallback(async () => {
+    await flush()
+    keepUnsavedWriting()
+  }, [flush, keepUnsavedWriting])
+
   // The loading boundary is the board, once the canvas has restored it:
   // which note each Notes panel shows is read from the panels then.
   const loadKey = panels.isReady ? board?.id ?? '' : ''
@@ -154,15 +307,27 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     async function load() {
       await flush()
       if (cancelled) return
+      // The writing of a note whose saves were refused for good (deleted in
+      // another tab) is still only in the editor: flush() ends without it
+      // having been saved. Clearing the panels below would lose it, and a
+      // capture is otherwise taken only as the page is hidden or left, which
+      // opening another board is not. Take it now, as when leaving; it is
+      // offered back as writing of a deleted note, never applied (P2).
+      if (captureRecovery('pagehide') > 0) recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser before the board changed, so it may be lost.')
       for (const state of notesPanelRuntimeStates.values()) {
         state.activeNote = null
-        state.dirty = false
         state.markdownStale = false
         if (state.saveTimer !== null) window.clearTimeout(state.saveTimer)
         state.saveTimer = null
+        adoptLineage(state, null)
       }
+      writes.refresh()
       setNotes([])
       if (!boardId) return
+      // Writing left unsaved by an earlier visit is put back first, before
+      // any note is opened for editing here (P2, noteRecovery.ts).
+      await startupRecovery()
+      if (cancelled) return
       const storedNotes = await getNotes(boardId)
       if (cancelled) return
       // A board with no notes yet (freshly created, or its last note just
@@ -173,13 +338,13 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
         // No name: a note is named by its first line, and nothing has been
         // written at the top of this one yet. Every list that shows it says
         // "Untitled note" in place of the empty name.
-        const blank: Note = { id: createId('note'), boardId, title: '', content: '', createdAt: now, updatedAt: now }
-        await saveNote(blank)
+        const blank: Note = { id: createId('note'), boardId, title: '', content: '', createdAt: now, updatedAt: now, revision: createRevision('') }
+        await createNoteRecord(blank)
         if (cancelled) return
         setNotes([blank])
         notesLoadedForRef.current = boardId
         for (const panel of notePanels) {
-          getNotesPanelRuntimeState(panel.id).activeNote = blank
+          adoptNote(getNotesPanelRuntimeState(panel.id), blank)
           panelsRef.current.updateConfig<'notes'>(panel.id, { activeNoteId: blank.id })
         }
         return
@@ -190,7 +355,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       notesLoadedForRef.current = boardId
       for (const panel of notePanels) {
         const selected = openedNotes.find((note) => note.id === panel.config.activeNoteId) ?? openedNotes[0] ?? null
-        getNotesPanelRuntimeState(panel.id).activeNote = selected
+        adoptNote(getNotesPanelRuntimeState(panel.id), selected)
       }
     }
     void load().catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not load your notes.'))
@@ -199,7 +364,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       cancelled = true
       void flush().catch(() => {})
     }
-  }, [flush, loadKey])
+  }, [captureRecovery, flush, loadKey, writes])
 
   // The note a panel edits follows the panel's configuration: a Notes panel
   // that arrives after the load (undo of a delete, a copy, a command) or
@@ -216,19 +381,29 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       const state = getNotesPanelRuntimeState(panel.id)
       const wanted = panel.config.activeNoteId
       if ((state.activeNote?.id ?? null) === wanted || state.dirty) continue
-      state.activeNote = notes.find((note) => note.id === wanted) ?? null
+      adoptNote(state, notes.find((note) => note.id === wanted) ?? null)
     }
   }, [loadKey, noteSignature, notes])
 
+  /**
+   * An accepted edit. The save is captured 250 ms after the latest edit, and
+   * never later than 2 s after the first edit not yet captured, however
+   * continuously the person types (noteSaveSchedule.ts). One timer per panel.
+   */
   const scheduleSave = useCallback((panelId: string) => {
     const state = getNotesPanelRuntimeState(panelId)
-    state.dirty = true
+    const now = Date.now()
+    const unsavedSince = recordEdit(state, now)
+    // A failed write gets a fresh set of automatic retries from new writing.
+    if (writes.flags.queueFailed) writes.flags.retryAttempt = 0
+    writes.refresh()
+    if (state.rejected !== null) return
     if (state.saveTimer !== null) window.clearTimeout(state.saveTimer)
     state.saveTimer = window.setTimeout(() => {
       state.saveTimer = null
       void persistPanelNote(panelId).catch(() => {})
-    }, 500)
-  }, [persistPanelNote])
+    }, captureDelay(now, unsavedSince))
+  }, [persistPanelNote, writes])
 
   /**
    * Which panel owns a note: the one that opened it first, which is the one
@@ -251,6 +426,8 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   const createNote = useCallback((panelId: string, opening?: NoteOpening) => runNoteOperation(async () => {
     if (!board) return
     await flush(panelId)
+    // Writing refused for good would be lost by starting another note: keep it first, or stop.
+    keepUnsavedWriting()
     const now = Date.now()
     const openingTitle = opening ? noteTitleFromMarkdown(opening.content) : ''
     const fallbackHeading = opening && !openingTitle ? markdownHeadingForText(opening.title) : ''
@@ -267,13 +444,14 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       content,
       createdAt: now,
       updatedAt: now,
+      revision: createRevision(content),
     }
-    await saveNote(note)
+    await createNoteRecord(note)
     const state = getNotesPanelRuntimeState(panelId)
-    state.activeNote = note
+    adoptNote(state, note)
     setNotes((current) => [note, ...current])
     panels.updateConfig<'notes'>(panelId, { activeNoteId: note.id })
-  }), [panels, board, flush, runNoteOperation])
+  }), [panels, board, flush, keepUnsavedWriting, runNoteOperation])
 
   const selectNote = useCallback((id: string, panelId: string) => {
     // notesLoadedForRef, not just membership: right after a board switch,
@@ -296,12 +474,16 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }
     return runNoteOperation(async () => {
       await flush(panelId)
-      getNotesPanelRuntimeState(panelId).activeNote = next
+      // Writing refused for good would be lost by replacing it: keep it first, or stop.
+      keepUnsavedWriting()
+      // Read again as committed: `notes` can hold Markdown settled from the
+      // editor but not yet saved, which is not the version to edit from.
+      adoptNote(getNotesPanelRuntimeState(panelId), (await getNote(next.id)) ?? next)
       panels.updateConfig<'notes'>(panelId, { activeNoteId: next.id })
     })
-  }, [flush, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
+  }, [flush, keepUnsavedWriting, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
 
-  const deleteNote = useCallback((id: string, panelId: string) => runNoteOperation(async () => {
+  const deleteNote = useCallback((id: string, panelId: string, discarding?: readonly string[]) => runNoteOperation(async () => {
     // deleteStoredNote deletes by id alone, with no board to scope it to.
     // A stale or foreign id (retained across a board switch, say) must
     // never reach it: it would permanently delete a note out of whichever
@@ -314,8 +496,20 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     // `notes` still holds the one just left, and a foreign note's id would
     // otherwise be found "valid" in that stale array.
     if (notesLoadedForRef.current !== loadKey || !notes.some((note) => note.id === id)) return
+    // The deletion's boundary (P2F): the captures known now, or those the person was told about.
+    const covered = discarding ?? recoveryCopiesFor({ noteId: id }).map((copy) => copy.key)
     await flush(panelId)
     await deleteStoredNote(id)
+    // A deliberate deletion discards the recovered writing it covered, and this
+    // page's own captures of the note. A capture another tab makes afterwards
+    // is kept, retrievable, and never recreates the note.
+    for (const key of covered) removeRecoveryCopy(key)
+    for (const copy of recoveryCopiesFor({ noteId: id })) {
+      if (copy.record?.writerId === WRITER_ID) removeRecoveryCopy(copy.key)
+      // Kept (R2A): offered under Recovered writing now, not only after the next start-up.
+      else markRecoveryState(copy.key, 'deleted-note')
+    }
+    recoveryNotices.refreshConflicts()
     const nextNotes = notes.filter((note) => note.id !== id)
     setNotes(nextNotes)
     const fallback = nextNotes[0] ?? null
@@ -330,11 +524,11 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
         window.clearTimeout(state.saveTimer)
         state.saveTimer = null
       }
-      state.activeNote = fallback
-      state.dirty = false
+      adoptNote(state, fallback)
       panels.updateConfig<'notes'>(panel.id, { activeNoteId: fallback?.id ?? null })
     }
-  }), [flush, loadKey, notes, panels, runNoteOperation])
+    writes.refresh()
+  }), [flush, loadKey, notes, panels, runNoteOperation, writes])
 
   const setActiveNoteContent = useCallback((content: string, panelId: string) => {
     const state = getNotesPanelRuntimeState(panelId)
@@ -433,7 +627,18 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     scheduleSave(panelId)
   }, [scheduleSave])
 
-  return { notes, error, setActiveNoteContent, setActiveNoteDocument, registerEditor, renameNote, getNoteMarkdown, noteOpenElsewhere, setActiveNoteTitle, createNote, selectNote, deleteNote, flush }
+  useEffect(() => {
+    const whenHidden = () => { if (document.visibilityState === 'hidden') captureRecovery('hidden') }
+    const whenLeaving = () => captureRecovery('pagehide')
+    document.addEventListener('visibilitychange', whenHidden)
+    window.addEventListener('pagehide', whenLeaving)
+    return () => {
+      document.removeEventListener('visibilitychange', whenHidden)
+      window.removeEventListener('pagehide', whenLeaving)
+    }
+  }, [captureRecovery])
+
+  return { notes, error, setActiveNoteContent, setActiveNoteDocument, registerEditor, renameNote, getNoteMarkdown, noteOpenElsewhere, setActiveNoteTitle, createNote, selectNote, deleteNote, flush, flushBeforeLeavingBoard }
 }
 
 /**
@@ -469,19 +674,52 @@ async function withNameAsFirstLine(note: Note): Promise<Note> {
   // is exactly how an older note with a separate title and a headed body was
   // represented, and preserving both is the safe migration.
   if (!stored || stored === 'Untitled note') {
-    const adopted: Note = { ...note, title: derived }
-    await saveNote(adopted)
-    return adopted
+    const adopted: Note = { ...note, title: derived, revision: createRevision(note.content) }
+    return await updateIfStillThere(adopted, note)
   }
 
-  const named: Note = { ...note, content: `${markdownHeadingForText(stored)}\n\n${note.content}`, document: undefined }
-  await saveNote(named)
-  return named
+  const content = `${markdownHeadingForText(stored)}\n\n${note.content}`
+  const named: Note = { ...note, content, document: undefined, revision: createRevision(content) }
+  return await updateIfStillThere(named, note)
 }
 
-interface NotesPanelRuntimeState {
+/** A migration write that finds the note gone (deleted in another tab) leaves it gone. */
+async function updateIfStillThere(next: Note, previous: Note): Promise<Note> {
+  try {
+    await updateNoteRecord(next)
+    return next
+  } catch (caught) {
+    if (isPermanentNoteWriteFailure(classifyNoteWriteFailure(caught))) return previous
+    throw caught
+  }
+}
+
+/** Opens a note in a panel's runtime state, starting a fresh editing lineage for it. */
+function adoptNote(state: NotesPanelRuntimeState, note: Note | null) {
+  if (state.saveTimer !== null) window.clearTimeout(state.saveTimer)
+  state.saveTimer = null
+  state.activeNote = note
+  adoptLineage(state, note)
+}
+
+/**
+ * Applies what earlier visits left unsaved, once per page, before notes are
+ * opened. Conflicts are kept for the person (RecoveredWriting.tsx).
+ */
+let startupRecoveryRun: Promise<void> | null = null
+function startupRecovery(): Promise<void> {
+  startupRecoveryRun ??= recoverNotes({ storage: window.localStorage, boardExists, getNote, applyRecoveredNote })
+    .then((result) => {
+      if (result.applied.length) recoveryNotices.announceRecovered(result.applied.length)
+      if (result.failed) recoveryNotices.announceRestoreFailed()
+      recoveryNotices.refreshConflicts(result.conflicts > 0 || result.failed > 0)
+    })
+    .catch(() => { recoveryNotices.refreshConflicts(true) })
+  return startupRecoveryRun
+}
+
+interface NotesPanelRuntimeState extends NoteLineage {
   activeNote: Note | null
-  dirty: boolean
   saveTimer: number | null
   /** The note's `content` is behind its `document` and must be derived again. */
   markdownStale: boolean
@@ -500,7 +738,7 @@ const notesPanelRuntimeStates = new Map<string, NotesPanelRuntimeState>()
 export function getNotesPanelRuntimeState(panelId: string): NotesPanelRuntimeState {
   const existing = notesPanelRuntimeStates.get(panelId)
   if (existing) return existing
-  const created: NotesPanelRuntimeState = { activeNote: null, dirty: false, saveTimer: null, markdownStale: false, editor: null, pendingRename: null }
+  const created: NotesPanelRuntimeState = { ...emptyLineage(), activeNote: null, saveTimer: null, markdownStale: false, editor: null, pendingRename: null }
   notesPanelRuntimeStates.set(panelId, created)
   return created
 }

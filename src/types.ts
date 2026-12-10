@@ -123,6 +123,27 @@ export interface Note {
   document?: NoteDocument
   createdAt: number
   updatedAt: number
+  /**
+   * Which committed version this record is: a fresh random token on every
+   * write (noteRevision.ts). Absent on notes written before it existed. Local
+   * to this browser: never exported, and reissued on import.
+   */
+  revision?: string
+  /**
+   * Set when this version was put back from a recovery copy (P2F): which page
+   * wrote the copy, its editing lineage of the note, and the edit generation it
+   * held. That page may still hold an older save of the same writing in its
+   * queue; `updateNoteRecord` refuses such a save rather than let it replace
+   * the newer recovered writing. Cleared by the next ordinary save. Local to
+   * this browser, like `revision`: never exported.
+   */
+  recoveredFrom?: RecoveredFrom
+}
+
+export interface RecoveredFrom {
+  writerId: string
+  lineageId: string
+  generation: number
 }
 
 export interface NoteDocument {

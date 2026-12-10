@@ -406,6 +406,41 @@
   margin-top: var(--space-playlist-top);
 }
 
+/* No room for one whole row (the player has it, a layout fixing the panel's
+   size): folded away rather than shown as an empty bar. Hidden, not removed,
+   so the room it holds stays the same; searching again gives it the room. */
+.spotify-results-frame.is-folded {
+  visibility: hidden;
+}
+
+/* Results over the player (SpotifyPanel, resultsOverPlayer): a panel too
+   short for the player and a useful list together. While the visitor
+   searches, the player block is lifted out of the column to the foot of the
+   panel, where it already sat, and the results take the whole column over
+   it -- on a solid background, so the player does not show through. The
+   player is only covered: it keeps playing, and comes back on a choice. */
+.panel-spotify-surface.is-results-over-player .panel-body {
+  position: relative;
+}
+
+.panel-spotify-surface.is-results-over-player .spotify-player-block {
+  position: absolute;
+  left: var(--space-panel-body-x);
+  right: var(--space-panel-body-x);
+  bottom: var(--space-panel-body-bottom);
+  margin: 0;
+}
+
+.panel-spotify-surface.is-results-over-player .spotify-results-frame {
+  position: relative;
+  z-index: 1;
+  /* Down to the foot of the panel, so all of the player block -- the
+     player's edge, the login line -- is under it, not only what the whole
+     rows reach. */
+  flex: 1 1 auto;
+  background: linear-gradient(color-mix(in srgb, var(--color-input-bg) 55%, transparent), color-mix(in srgb, var(--color-input-bg) 55%, transparent)), var(--bg);
+}
+
 .spotify-results-frame .playlist-list {
   /* Its own height, not a share of the frame's: the frame follows it. */
   flex: 0 1 auto;
@@ -563,6 +598,91 @@ a.welcome-card-secondary {
 
 .playlist-option:disabled:hover {
   background: var(--color-card-bg);
+}
+
+/* Spotify's credit in the panel footer: its official full logo, unaltered.
+   The guidelines ask for at least 70 px of width (21 px high gives about 77)
+   and clear space of half the icon's height around it, hence the padding;
+   it never shrinks to make room for the links beside it. */
+.card-footer-status > .spotify-attribution {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 10px;
+  overflow: visible;
+}
+
+.spotify-logo {
+  display: block;
+  width: auto;
+  height: 21px;
+}
+
+/* White on dark themes, black on light ones (theme.css writes the mode). */
+.spotify-logo.is-for-light,
+:root[data-theme-mode="light"] .spotify-logo.is-for-dark {
+  display: none;
+}
+
+:root[data-theme-mode="light"] .spotify-logo.is-for-light {
+  display: block;
+}
+
+/* A result or suggestion with its link back to Spotify (Developer Policy
+   II.4.2: Spotify's cover art and names come with a link to them on Spotify).
+   The link is the card's sibling, since a link cannot sit inside a button,
+   and it is placed clear of the cover art, which must not be overlaid. */
+.spotify-choice {
+  position: relative;
+  min-width: 0;
+}
+
+.spotify-choice > .suggestion-card {
+  width: 100%;
+  height: 100%;
+}
+
+/* Room on the right of the text for the link, so a long name stops short of it. */
+.spotify-choice.is-row > .playlist-option {
+  padding-right: calc(var(--space-playlist-padding) + 26px);
+}
+
+.spotify-choice.is-card > .suggestion-card strong {
+  padding-right: 22px;
+}
+
+.spotify-link-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-playlist-art);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.spotify-choice .spotify-link-back {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+}
+
+.spotify-choice.is-row .spotify-link-back {
+  top: 50%;
+  right: var(--space-playlist-padding);
+  transform: translateY(-50%);
+}
+
+/* In the name's row, below the cover rather than on it. */
+.spotify-choice.is-card .spotify-link-back {
+  right: calc(var(--space-playlist-padding) - 4px);
+  bottom: calc(var(--space-playlist-padding) - 4px);
+}
+
+.spotify-link-back:hover,
+.spotify-link-back:focus-visible {
+  background: var(--card-button-bg-hover);
+  color: var(--color-text);
 }
 
 /* Sits with the results rather than below the list, so it scrolls in at the

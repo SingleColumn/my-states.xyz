@@ -239,12 +239,25 @@ export function linkAddress(typed: string) {
  * as only its first run), since editing has to find what that command will
  * actually change.
  */
+/**
+ * Where a search for the link under the selection stops: one past an empty
+ * caret, so the text it stands before counts, but never past the end of the
+ * document. With the caret at the very end (a double-click in the blank space
+ * below the last line puts it there) one past is outside the document, and
+ * ProseMirror throws: that crashed the Writing toolbar, and with it the whole
+ * panel, leaving it selected for the next Backspace to delete (P2F).
+ */
+function linkScanEnd(state: EditorState) {
+  const { from, to } = state.selection
+  return from === to ? Math.min(to + 1, state.doc.content.size) : to
+}
+
 function linkRangeAt(state: EditorState): { href: string; from: number; to: number } | null {
   const linkType = state.schema.marks.link
   if (!linkType) return null
   const { from, to } = state.selection
   const matches: { href: string; from: number; to: number }[] = []
-  state.doc.nodesBetween(from, from === to ? to + 1 : to, (node, pos) => {
+  state.doc.nodesBetween(from, linkScanEnd(state), (node, pos) => {
     if (matches.length) return false
     const mark = node.marks.find((candidate) => candidate.type === linkType)
     if (!mark) return undefined
@@ -281,7 +294,7 @@ export const removeLinkCommand = $command('RemoveLink', (ctx) => () => (state, d
   // to from inside a closure (the `nodesBetween` callback), and reading an
   // array populated by `push` sidesteps that rather than fighting it.
   const matches: { pos: number; node: ProseNode }[] = []
-  state.doc.nodesBetween(from, from === to ? to + 1 : to, (node, pos) => {
+  state.doc.nodesBetween(from, linkScanEnd(state), (node, pos) => {
     if (matches.length) return false
     if (linkType.isInSet(node.marks)) matches.push({ node, pos })
     return undefined

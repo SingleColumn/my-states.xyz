@@ -1,0 +1,19 @@
+import { expect, test } from '@playwright/test'
+import { describeCanvas, dispatch, openApp } from './helpers'
+test('PROBE spare room', async ({ page }) => {
+  test.setTimeout(300_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openApp(page)
+  const rows: string[] = []
+  for (const themeId of ['minimal', 'paper', 'terminal', 'ukiyo', 'wasp']) {
+    await dispatch(page, { kind: 'appearance.setGlobalTheme', themeId })
+    await expect.poll(async () => (await describeCanvas(page)).theme.id).toBe(themeId)
+    const line: string[] = []
+    for (const width of [1920, 1600, 1440, 1280, 1024, 900]) {
+      await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(250)
+      line.push(`${width}:${await page.evaluate(() => { const s = document.querySelector('.app-chrome-spacer')!; return s.getClientRects().length ? Math.round(s.getBoundingClientRect().width) : 'wrapped' })}`)
+    }
+    rows.push(`${themeId} ${line.join(' ')}`)
+  }
+  console.log('PROBE\n' + rows.join('\n'))
+})

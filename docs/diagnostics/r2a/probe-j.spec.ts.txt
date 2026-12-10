@@ -1,0 +1,135 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { choosePanelMenuItem, panelOfType, shapeOf, waitForCanvas } from './helpers'
+
+/**
+ * Persistence P2: recent Writing survives reload, navigation and tab closure
+ * (a synchronous recovery copy, applied conditionally on the next visit),
+ * saves are bounded (250 ms after the last edit, at most 2 s while typing),
+ * the save label tells the truth, failed saves retry, and deleted notes and
+ * boards stay deleted.
+ *
+ * Genuine typing into the Writing panel; the IndexedDB notes store and the
+ * recovery copies are read from a separate same-origin page that never runs
+ * the app. After a tab is closed, no same-origin page is opened for at least
+ * 400 ms: opening one at once lets the closing page's write commit (the
+ * Step 6C artifact, P1 report G.4), which would hide the loss being tested.
+ * Content is synthetic.
+ */
+
+test.setTimeout(120_000)
+
+const RECOVERY_PREFIX = 'mic:note-recovery:v2:'
+const sleep = (page: Page, ms: number) => page.waitForTimeout(ms)
+
+/** Test-only fault injection: the next N note writes fail (an aborted transaction, or a quota error). */
+const FAULT_HOOK = () => {
+  const original = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+    const fault = (window as unknown as { __noteFault?: { mode: string; count: number } }).__noteFault
+    // Every note write this page attempts, in order (P2F: proves an older write never happened).
+    if (this.name === 'notes') {
+      const w = window as unknown as { __notePuts?: string[]; __notePutTimes?: number[] }
+      ;(w.__notePuts ??= []).push(String((value as { content?: string }).content))
+      ;(w.__notePutTimes ??= []).push(performance.now())
+    }
+    if (fault && fault.count > 0 && this.name === 'notes') {
+      fault.count--
+      if (fault.mode === 'quota') throw new DOMException('injected', 'QuotaExceededError')
+      const request = original.call(this, value, key)
+      this.transaction.abort()
+      ;(window as unknown as { __noteFaultAt?: number }).__noteFaultAt = performance.now()
+      return request
+    }
+    return original.call(this, value, key)
+  }
+}
+
+interface Session { context: BrowserContext; page: Page; reader: Page }
+
+async function open(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage()
+  await page.goto('/')
+  await waitForCanvas(page)
+  await page.locator('.panel-notes-surface .ProseMirror').first().waitFor()
+  await sleep(page, 600)
+  return page
+}
+
+async function session(browser: Browser): Promise<Session> {
+  const context = await browser.newContext()
+  await context.addInitScript(() => window.localStorage.setItem('mic:welcome-hidden', '1'))
+  await context.addInitScript(FAULT_HOOK)
+  await context.route('**/api/spotify/**', (route) => route.fulfill({ json: { items: [] } }))
+  await context.route(/https:\/\/[^/]*spotify\.com\//, (route) => route.abort())
+  const page = await open(context)
+  const reader = await context.newPage()
+  await reader.goto('/favicon.svg')
+  return { context, page, reader }
+}
+
+const editor = (page: Page) => page.locator('.panel-notes-surface .ProseMirror').first()
+const editorText = (page: Page) => editor(page).evaluate((element) => element.textContent ?? '')
+const label = (page: Page) => page.locator('.board-save-status').first().textContent()
+
+/** The notes store as committed, read without running the app. */
+const storedNotes = (reader: Page) => reader.evaluate(() => new Promise<Array<{ id: string; boardId: string; content: string; revision?: string }>>((resolve, reject) => {
+  const request = indexedDB.open('my-states')
+  request.onerror = () => reject(request.error)
+  request.onsuccess = () => {
+    const tx = request.result.transaction(['notes'])
+    const all = tx.objectStore('notes').getAll()
+    tx.oncomplete = () => { request.result.close(); resolve(all.result) }
+  }
+}))
+const storedBoards = (reader: Page) => reader.evaluate(() => new Promise<string[]>((resolve) => {
+  const request = indexedDB.open('my-states')
+  request.onsuccess = () => {
+    const tx = request.result.transaction(['boards'])
+    const keys = tx.objectStore('boards').getAllKeys()
+    tx.oncomplete = () => { request.result.close(); resolve(keys.result as string[]) }
+  }
+}))
+const recoveryCopies = (reader: Page) => reader.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).map((key) => ({ key, record: JSON.parse(localStorage.getItem(key)!) })), RECOVERY_PREFIX)
+const has = (notes: Array<{ content: string }>, text: string) => notes.some((note) => note.content.includes(text))
+
+async function typeAndSettle(page: Page, text: string) {
+  await editor(page).click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(text)
+  await expect.poll(async () => label(page), { timeout: 5000 }).toContain('Saved')
+}
+
+async function end(s: Session, how: 'reload' | 'navigate' | 'close'): Promise<Page> {
+  if (how === 'reload') { await s.page.reload(); await waitForCanvas(s.page); await editor(s.page).waitFor(); return s.page }
+  if (how === 'navigate') { await s.page.goto('/favicon.svg'); await sleep(s.reader, 400); await s.page.goto('/'); await waitForCanvas(s.page); await editor(s.page).waitFor(); return s.page }
+  await s.page.close({ runBeforeUnload: true })
+  // Not at once: see the file comment.
+  await sleep(s.reader, 400)
+  return open(s.context)
+}
+
+
+test('PROBE J', async ({ browser }) => {
+  const s = await session(browser)
+  await typeAndSettle(s.page, 'P2-J-BASE')
+  await s.page.evaluate(() => {
+    const w = window as any
+    w.__trace = []
+    const t0 = performance.now()
+    const push = (what: string) => w.__trace.push([Math.round(performance.now() - t0), what])
+    w.__push = push
+    new MutationObserver(() => push('label:' + (document.querySelector('.board-save-status')?.className ?? '') + '|' + (document.querySelector('.board-save-status')?.textContent ?? ''))).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+    const st = window.setTimeout.bind(window)
+    ;(window as any).setTimeout = (fn: any, ms: number, ...rest: any[]) => { if (ms === 500 || ms === 1000 || ms === 2000 || ms === 4000) { const at = performance.now(); push('timer-set ' + ms); return st(() => { push('timer-fire ' + ms + ' late ' + Math.round(performance.now() - at - ms)); fn(...rest) }, ms) } return st(fn, ms, ...rest) }
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (v: any, k?: any) { if (this.name === 'notes') { push('put ' + String(v?.content).slice(-12) + ' fault=' + JSON.stringify(w.__noteFault)); const tx = this.transaction; tx.addEventListener('complete', () => push('tx-complete')); tx.addEventListener('abort', () => push('tx-abort')) } return put.call(this, v, k) }
+    document.addEventListener('keydown', () => push('key'), true)
+  })
+  await s.page.evaluate(() => { (window as unknown as { __noteFault: unknown }).__noteFault = { mode: 'abort', count: 1 } })
+  await editor(s.page).click(); await s.page.keyboard.press('Control+End'); await s.page.keyboard.type(' P2-J-ONCE')
+  const seen = await s.page.locator('.board-save-status.is-failed').waitFor({ timeout: 3000 }).then(() => true, () => false)
+  await sleep(s.page, 3000)
+  const trace = await s.page.evaluate(() => (window as any).__trace.filter((e: any, i: number, a: any[]) => !(e[1].startsWith('label') && i > 0 && a[i - 1][1] === e[1])))
+  console.log('PROBE ' + JSON.stringify({ seen, trace }))
+  await s.context.close()
+})

@@ -85,23 +85,24 @@ async function boundedArchive(url: string, expectedLength: number, expectedDiges
 export async function receiveSharedBoard(
   id: string,
   open: (boardId: string) => Promise<void>,
-  importFile: (file: File, shareId: string) => Promise<void>,
+  importFile: (file: File, shareId: string) => Promise<string | null | void>,
   stage: (value: ShareStage) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<string | null> {
   if (!SHARE_ID.test(id)) throw new Error('This share link is invalid.')
-  const work = async () => {
+  const work = async (): Promise<string | null> => {
     const localBoardId = await getSharedBoardId(id)
-    if (localBoardId) { await open(localBoardId); return }
+    // Already received: the person's own copy, as they left it.
+    if (localBoardId) { await open(localBoardId); return null }
     stage('resolving')
     const { url, byteLength, sha256 } = await api<{ url: string; byteLength: number; sha256: string }>('resolve', 'GET', undefined, id)
     stage('receiving')
     const file = await boundedArchive(url, byteLength, sha256, signal)
     stage('importing')
-    await importFile(file, id)
+    return (await importFile(file, id)) ?? null
   }
   // Web Locks coordinates tabs; the unique IndexedDB mapping is the final
   // integrity guard if a browser lacks Locks or two tabs race to import.
-  if (navigator.locks?.request) await navigator.locks.request(`board-share:${id}`, work)
-  else await work()
+  if (navigator.locks?.request) return navigator.locks.request(`board-share:${id}`, work)
+  return work()
 }

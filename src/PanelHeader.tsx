@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom'
 import type { PanelType } from './types'
 import { panelContentProps } from './panelSurface'
 
+/** What a measured Music panel is expected to be drawn as: in focus view, or with its search put away. */
+export type FitExpectation = 'focus' | 'search-hidden'
+
 export interface PanelCommands {
   hidePanel(panelId: string): void
   deletePanel(panelId: string): void
@@ -12,16 +15,34 @@ export interface PanelCommands {
   isPanelFullScreen(panelId: string): boolean
   /** Shrink a panel to its focus view, or give it back its previous size. */
   togglePanelFocusView(panelId: string): void
-  /** Grow a panel that is still at its short starting height to its default height. */
-  expandPanelFromStartingHeight(panelId: string): void
   /**
-   * Set a panel's height, keeping its top edge where it is, from the height
-   * it has now. Returns the height it had, or undefined when there is no such
-   * panel. Not an undo step: it follows a change of what the panel shows,
-   * which is not one either. Optional: where it is missing, the panel keeps
-   * its size.
+   * Grow a panel still at its short starting height to its default height: an
+   * undo step. Call it for a genuine new event (the first letters typed),
+   * never because a panel happens to be short.
    */
-  setPanelHeight?(panelId: string, height: (current: number) => number): number | undefined
+  expandPanelFromStartingHeight(panelId: string): void
+  /** Music: put the search away, fitting the panel to its player, as one undo step. */
+  hideSearch?(panelId: string): unknown
+  /** Music: show the search again, giving back its height, as one undo step. */
+  showSearch?(panelId: string): unknown
+  /** Music: clear the music; a collapsed search ends in the same step. */
+  clearMusic?(panelId: string): unknown
+  /** Music: whether the search is put away, as the records say (undo and redo follow it). */
+  isSearchCollapsed?(panelId: string): boolean
+  /**
+   * Music: whether the panel's current size is part of a composition the app
+   * must not change on its own (Policy B; App.tsx composedRef): a received
+   * board's Music, as it arrived, until the person changes its size or music.
+   */
+  isCompositionProtected?(panelId: string): boolean
+  /**
+   * Music: how the canvas copy of a panel measures the height it needs for
+   * its player. Optional: Editor windows have their own size and leave it
+   * out, so nothing they measure resizes the canvas shape.
+   */
+  registerFitMeasurer?(panelId: string, measure: (expect: FitExpectation, currentHeight: number) => number | undefined): () => void
+  /** Music: the height the player needs now, after it changed size on screen. Outside undo; see App.tsx. */
+  reportPanelFit?(panelId: string, measure: (currentHeight: number) => number | undefined): void
   /**
    * SPIKE: Editor mode's own panel actions for a window (minimise, hide,
    * delete). When it returns a list, it replaces the canvas ones and the

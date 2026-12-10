@@ -23,6 +23,11 @@ export function SpotifyEmbedStrip({
   keepAs,
   entity,
   height,
+  budget,
+  linkRoom = 0,
+  width = 0,
+  preferCompact = false,
+  onLinkPlacement,
   hidden,
   onStatus,
   onInteract,
@@ -36,6 +41,30 @@ export function SpotifyEmbedStrip({
   keepAs: { panelId: string; generation: number }
   entity: string
   height: SpotifyEmbedHeight
+  /**
+   * The room the panel has for the player, in the panel's own pixels, when
+   * the panel's size is part of a composition the app does not change
+   * (Policy B). The player is then drawn to fit it: at screen size while
+   * that fits, otherwise in its compact layout at the panel's own scale.
+   * Measured without the login link under the player, which can go to the
+   * panel's footer instead (see linkRoom).
+   */
+  budget?: number
+  /** What the login link under the player takes from that room, link and gap, in the panel's pixels. */
+  linkRoom?: number
+  /** The strip's width in the panel's pixels, measured with the budget. */
+  width?: number
+  /**
+   * Told whether the login link has room under the player. Where it has not,
+   * and the full-size player needs the room to keep its play button, the
+   * panel puts the link in its footer.
+   */
+  onLinkPlacement?(inBody: boolean): void
+  /**
+   * The visitor is choosing from the results: within that room the compact
+   * player is taken whenever it fits, so the results keep the rest.
+   */
+  preferCompact?: boolean
   /** Kept playing but not drawn: the screenshot view shows the cover instead. */
   hidden: boolean
   onStatus(status: SpotifyEmbedStatus): void
@@ -121,9 +150,20 @@ export function SpotifyEmbedStrip({
       // in another part of the page. The player waits out of sight for a
       // moment, playing, for the new panel to take it over; if none does, the
       // panel is really gone and so is the music.
+      // Hiding the panel (by hand, or a layout that leaves it out) also takes
+      // it off the page, and there the music is meant to go on: after the
+      // wait, a panel that is only hidden keeps its player, out of sight and
+      // playing, with the toolbar's control to pause it (hiddenMusic below).
       if (canMoveWithoutReload()) {
         movePreservingState(parkingLot(), player.holder)
-        player.releaseTimer = window.setTimeout(() => releaseKeptPlayer(player), keepPlayerMs)
+        player.releaseTimer = window.setTimeout(() => {
+          if (isPanelOnlyHidden(player.panelId)) {
+            player.hidden = true
+            notifyHiddenMusic()
+          } else {
+            releaseKeptPlayer(player)
+          }
+        }, keepPlayerMs)
       } else {
         releaseKeptPlayer(player)
       }
@@ -161,15 +201,45 @@ export function SpotifyEmbedStrip({
   }, [])
 
   const stripRef = useRef<HTMLDivElement | null>(null)
-  const sharp = sharpEmbedEnabled()
-  const zoom = useCanvasZoom(stripRef, !hidden && sharp)
+  const sharpWanted = sharpEmbedEnabled()
+  const zoom = useCanvasZoom(stripRef, !hidden && sharpWanted)
   // Spotify chooses its layout from the iframe's height in screen pixels, and
   // between its documented sizes it leaves part of the frame blank. So the
   // player is always exactly 152 or 80 screen pixels tall, whatever the zoom,
   // and the strip in the panel is sized to give it that. Zoomed out far enough
   // that 152 would take over the panel, it drops to the 80 strip.
-  const screenHeight: SpotifyEmbedHeight = height === 80 || 152 * zoom < 116 ? 80 : 152
-  const stripHeight = sharp ? screenHeight / zoom : height
+  // A panel placed by a layout skips that zoom rule: its room is measured
+  // (below), and Spotify's compact strip drops its play button when narrower
+  // than about 320 screen pixels, where the 152 player keeps it down to 260.
+  let screenHeight: SpotifyEmbedHeight = height === 80 || (budget === undefined && 152 * zoom < 116) ? 80 : 152
+  // A composed panel keeps its size (Policy B): the player fits the room it
+  // has. At screen size if that fits -- the compact 80 strip before the 152
+  // one -- and otherwise drawn at the panel's own scale, in the compact
+  // layout: softer when the canvas is zoomed far out, but whole.
+  // In that room, in order: the compact player while the visitor chooses
+  // from the results; the full-size one with the login link under it; the
+  // full-size one with the link moved to the footer, but only when the
+  // compact one would be too narrow for its play button; else the compact one.
+  const fits = (playerHeight: number, room: number) => playerHeight / zoom <= room + 0.5
+  let linkInBody = true
+  if (budget !== undefined && screenHeight === 152) {
+    const withLink = budget - linkRoom
+    const compactKeepsControls = width * zoom >= compactControlsWidth
+    if (preferCompact && fits(80, withLink)) screenHeight = 80
+    else if (fits(152, withLink)) screenHeight = 152
+    else if (!compactKeepsControls && fits(152, budget)) linkInBody = false
+    else screenHeight = 80
+  }
+  if (budget !== undefined && screenHeight === 80 && !fits(80, budget - linkRoom)) linkInBody = false
+  const fitsAtScreenSize = budget === undefined || fits(screenHeight, budget)
+  const sharp = sharpWanted && fitsAtScreenSize
+  const stripHeight = sharp ? screenHeight / zoom : budget !== undefined ? 80 : height
+  if (budget !== undefined && !sharp) linkInBody = stripHeight <= budget - linkRoom + 0.5
+  const onLinkPlacementRef = useRef(onLinkPlacement)
+  onLinkPlacementRef.current = onLinkPlacement
+  useEffect(() => {
+    onLinkPlacementRef.current?.(linkInBody)
+  }, [linkInBody])
   // The player's corner, in the panel's own pixels, handed to whatever frames
   // the player so that frame's corner can follow the same curve one padding
   // further out. The corner is 12 screen pixels at every zoom (see
@@ -224,6 +294,8 @@ interface KeptPlayer {
   owner: { current: PlayerOwner } | null
   releaseTimer: number
   released: boolean
+  /** Its panel is hidden on the board still open: it plays on, out of sight. */
+  hidden: boolean
 }
 
 const keptPlayers = new Map<string, KeptPlayer>()
@@ -238,7 +310,7 @@ function newKeptPlayer(panelId: string, generation: number, entity: string): Kep
   if (older) releaseKeptPlayer(older)
   const holder = document.createElement('div')
   holder.className = 'spotify-embed-holder'
-  const player: KeptPlayer = { panelId, generation, holder, session: null, entity, status: 'loading', playing: false, owner: null, releaseTimer: 0, released: false }
+  const player: KeptPlayer = { panelId, generation, holder, session: null, entity, status: 'loading', playing: false, owner: null, releaseTimer: 0, released: false, hidden: false }
   keptPlayers.set(panelId, player)
   return player
 }
@@ -247,16 +319,85 @@ function claimKeptPlayer(panelId: string, generation: number): KeptPlayer | null
   const player = keptPlayers.get(panelId)
   if (!player || player.owner || player.generation !== generation || !canMoveWithoutReload()) return null
   window.clearTimeout(player.releaseTimer)
+  if (player.hidden) {
+    player.hidden = false
+    notifyHiddenMusic()
+  }
   return player
 }
 
 function releaseKeptPlayer(player: KeptPlayer) {
   window.clearTimeout(player.releaseTimer)
+  const wasHidden = player.hidden
+  player.hidden = false
   player.released = true
   player.session?.destroy()
   player.session = null
   player.holder.remove()
   if (keptPlayers.get(player.panelId) === player) keptPlayers.delete(player.panelId)
+  if (wasHidden) notifyHiddenMusic()
+}
+
+/*
+ * Music from a hidden panel. The app says which panels are only hidden (not
+ * deleted, and on the board still open), and lets go of the players when a
+ * board is closed or a panel deleted; the toolbar reads and controls the one
+ * playing out of sight.
+ */
+
+let isPanelOnlyHidden: (panelId: string) => boolean = () => false
+
+/** Set by the app: true while the panel is on the open board, hidden. */
+export function setHiddenPanelCheck(check: (panelId: string) => boolean) {
+  isPanelOnlyHidden = check
+}
+
+/**
+ * Lets go of every player no panel is showing: a board being closed takes its
+ * music with it, as a new board's music is chosen, not started.
+ */
+export function releaseUnshownPlayers() {
+  for (const player of [...keptPlayers.values()]) {
+    if (!player.owner) releaseKeptPlayer(player)
+  }
+}
+
+/** Lets go of a deleted panel's player, if no panel is showing it. */
+export function releaseUnshownPlayer(panelId: string) {
+  const player = keptPlayers.get(panelId)
+  if (player && !player.owner) releaseKeptPlayer(player)
+}
+
+export interface HiddenMusic {
+  panelId: string
+  playing: boolean
+}
+
+const hiddenMusicListeners = new Set<() => void>()
+let hiddenMusicSnapshot: HiddenMusic | null = null
+
+function notifyHiddenMusic() {
+  const player = [...keptPlayers.values()].find((candidate) => candidate.hidden)
+  const next = player ? { panelId: player.panelId, playing: player.playing } : null
+  if (next?.panelId === hiddenMusicSnapshot?.panelId && next?.playing === hiddenMusicSnapshot?.playing) return
+  hiddenMusicSnapshot = next
+  for (const listener of hiddenMusicListeners) listener()
+}
+
+export function subscribeHiddenMusic(listener: () => void) {
+  hiddenMusicListeners.add(listener)
+  return () => hiddenMusicListeners.delete(listener)
+}
+
+/** The music playing (or paused) in a hidden panel, or null. */
+export function getHiddenMusic(): HiddenMusic | null {
+  return hiddenMusicSnapshot
+}
+
+/** Pauses or resumes the hidden panel's music. */
+export function toggleHiddenMusic(panelId: string) {
+  const player = keptPlayers.get(panelId)
+  if (player?.hidden) player.session?.currentController?.togglePlay()
 }
 
 function listen(player: KeptPlayer, controller: SpotifyEmbedController) {
@@ -266,6 +407,7 @@ function listen(player: KeptPlayer, controller: SpotifyEmbedController) {
     if (typeof paused === 'boolean') {
       player.playing = !paused
       player.owner?.current.playing(!paused)
+      if (player.hidden) notifyHiddenMusic()
     }
     // Only while playing: a paused player loaded with new music can still
     // report the length of what it played before.
@@ -314,6 +456,9 @@ function parkingLot() {
 
 /** Spotify's own card corner, matched by .spotify-embed-frame in spotify.css. */
 const playerCornerPx = 12
+// Spotify's compact (80) player, signed in, drops its play button below
+// about 320 screen pixels wide (measured December 2026); 10 more for margin.
+const compactControlsWidth = 330
 
 /**
  * Whether to draw the player at screen size. On by default; `?embed-sharp=0`

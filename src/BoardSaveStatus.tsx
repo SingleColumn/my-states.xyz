@@ -39,7 +39,8 @@ export function BoardSaveStatus() {
   return (
     <span className="board-save-status" data-testid="board-save-status" title={EXPLANATION}>
       <HardDrive size={14} aria-hidden="true" />
-      {status === 'saving' && showSaving
+      {/* Writing not yet saved says so at once; a write under way only if it lingers. */}
+      {status === 'pending' || (status === 'saving' && showSaving)
         ? <span className="board-save-status-text">Saving…</span>
         : <>
           <span className="board-save-status-text board-save-status-long">Saved in this browser</span>
