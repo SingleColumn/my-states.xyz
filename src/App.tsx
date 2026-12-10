@@ -1636,7 +1636,7 @@ function AppContent() {
           so a menu longer than a short panel (Music on a new board) lost
           its last lines. Editor mode does the same with a layer of its own. */}
       <div ref={setCanvasMenuLayer} className="canvas-menu-layer" />
-      {momentView.isOn ? <p className="moment-view-hint" role="status">Take your screenshot, then press <kbd>Esc</kbd> to go back</p> : null}
+      {momentView.isOn ? <p className="moment-view-hint" role="status">Drag the picture to choose what shows, scroll to zoom. Take your screenshot, then press <kbd>Esc</kbd> to go back</p> : null}
       <ThemeCredit url={appearance.effective.definition.inspiredBy} fullScreen={Boolean(fullScreenPanelId)} />
       {displayedArchitectureReport ? <PanelArchitectureReportView report={displayedArchitectureReport} onClose={() => setArchitectureReport(null)} /> : null}
       {isWelcomeVisible ? <WelcomeCard onClose={closeWelcome} onOpenHelp={openHelpFromWelcome} /> : null}

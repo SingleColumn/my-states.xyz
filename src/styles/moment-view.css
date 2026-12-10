@@ -130,6 +130,15 @@
   border-radius: var(--content-radius);
   transform: none !important;
   rotate: none;
+  /* The one thing in a moment that takes a press: dragging the picture chooses
+     which part of it the card shows (see CrossfadeImage). */
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+:root[data-moment-view] .panel-slideshow-surface .slideshow-image-layer:active {
+  cursor: grabbing;
 }
 
 /* A fade under way as the view opens would otherwise add a second picture. */
