@@ -438,6 +438,26 @@ export function SlideshowPanel({ panelId }: { panelId: string }) {
 }
 
 
+const MAX_FRAMING_ZOOM = 5
+
+/**
+ * The screenshot view's crop. Zoom is a scale about the chosen point, clipped
+ * back to the card's own edge, since the card (not the picture) is what is
+ * being framed and a scaled picture would otherwise spill over its border.
+ */
+function framedStyle({ x, y, zoom }: { x: number; y: number; zoom: number }): React.CSSProperties {
+  const style: React.CSSProperties = { objectPosition: `${x}% ${y}%` }
+  if (zoom <= 1) return style
+  const keep = 1 - 1 / zoom
+  return {
+    ...style,
+    // Applies over the stylesheet's `transform: none` because it is `scale`, a separate property.
+    scale: String(zoom),
+    transformOrigin: `${x}% ${y}%`,
+    clipPath: `inset(${y * keep}% ${(100 - x) * keep}% ${(100 - y) * keep}% ${x * keep}% round calc(var(--content-radius) / ${zoom}))`,
+  }
+}
+
 function CrossfadeImage({
   image,
   transitionMs,
@@ -457,6 +477,68 @@ function CrossfadeImage({
   const pressStartRef = useRef<{ pointerId: number, x: number, y: number } | null>(null)
   const onActivateRef = useRef(onActivate)
   onActivateRef.current = onActivate
+  const momentView = useMomentView()
+  // Which part of the picture shows when the screenshot view crops it to fit
+  // the card, as object-position percentages. Never saved: like the rest of the
+  // screenshot view it is only for framing the shot, so it starts centred each
+  // time and each picture.
+  // `zoom` is how far in the wheel has taken it beyond fitting the card (1 = not at all).
+  const [framing, setFraming] = useState({ x: 50, y: 50, zoom: 1 })
+  const framingDragRef = useRef<{ pointerId: number, x: number, y: number, startFraming: { x: number, y: number } } | null>(null)
+  const framedImageRef = useRef<HTMLImageElement | null>(null)
+  useEffect(() => { setFraming({ x: 50, y: 50, zoom: 1 }) }, [momentView, displayedImage.id])
+
+  // Native rather than React's onWheel, which is passive and so cannot stop the
+  // board zooming or scrolling underneath as well.
+  useEffect(() => {
+    const img = framedImageRef.current
+    if (!momentView || !img) return
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setFraming((current) => ({ ...current, zoom: Math.min(MAX_FRAMING_ZOOM, Math.max(1, current.zoom * Math.exp(-event.deltaY * 0.002))) }))
+    }
+    img.addEventListener('wheel', onWheel, { passive: false })
+    return () => img.removeEventListener('wheel', onWheel)
+  }, [momentView, displayedImage.id])
+
+  function startFraming(event: React.PointerEvent<HTMLImageElement>) {
+    if (!momentView || event.button !== 0) return
+    // Keep the canvas from also treating this drag as moving the view.
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    framingDragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startFraming: framing }
+  }
+
+  function moveFraming(event: React.PointerEvent<HTMLImageElement>) {
+    const drag = framingDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const img = event.currentTarget
+    // Measured on screen, and undone for the zoom, which scales the box too.
+    const scaled = img.getBoundingClientRect()
+    const box = { width: scaled.width / framing.zoom, height: scaled.height / framing.zoom }
+    if (!img.naturalWidth || !img.naturalHeight || !box.width || !box.height) return
+    // How far the cropped picture overhangs the card on each side, in screen
+    // pixels (the card is zoomed with the board, so the box is measured on screen).
+    const fit = Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight)
+    const overhangX = img.naturalWidth * fit - box.width
+    const overhangY = img.naturalHeight * fit - box.height
+    // Dragging moves the picture with the pointer, so the visible window moves the other way.
+    // Zooming scales the crop's own overhang too, and adds a further
+    // (zoom - 1) card-widths of picture to move across.
+    const extra = framing.zoom - 1
+    const next = (start: number, delta: number, overhang: number) =>
+      overhang < 1 && extra === 0 ? 50 : Math.min(100, Math.max(0, start - (delta / overhang) * 100))
+    setFraming((current) => ({
+      ...current,
+      x: next(drag.startFraming.x, event.clientX - drag.x, overhangX * framing.zoom + extra * box.width),
+      y: next(drag.startFraming.y, event.clientY - drag.y, overhangY * framing.zoom + extra * box.height),
+    }))
+  }
+
+  function endFraming(event: React.PointerEvent<HTMLImageElement>) {
+    if (framingDragRef.current?.pointerId === event.pointerId) framingDragRef.current = null
+  }
 
   // tldraw captures the pointer after the image's pointer-down so the panel
   // can be dragged. A browser click is therefore not reliable here. Observe
@@ -552,6 +634,7 @@ function CrossfadeImage({
         />
       ) : null}
       <img
+        ref={framedImageRef}
         className={`slideshow-image-layer ${outgoingImage ? 'slideshow-image-incoming' : ''}`}
         key={displayedImage.id}
         src={displayedImage.url}
@@ -562,7 +645,7 @@ function CrossfadeImage({
         draggable={false}
         {...(onActivate ? panelFrameActionProps : {})}
         onDragStart={preventNativeDrag}
-        onPointerDown={onActivate ? (event) => {
+        onPointerDown={momentView ? startFraming : onActivate ? (event) => {
           pressStartRef.current = event.button === 0 ? { pointerId: event.pointerId, x: event.clientX, y: event.clientY } : null
         } : undefined}
         onClick={onActivate ? (event) => {
@@ -578,7 +661,10 @@ function CrossfadeImage({
           event.stopPropagation()
           onActivate()
         } : undefined}
-        style={{ ...imageStyle, animationDuration: `${transitionMs}ms` }}
+        onPointerMove={momentView ? moveFraming : undefined}
+        onPointerUp={momentView ? endFraming : undefined}
+        onPointerCancel={momentView ? endFraming : undefined}
+        style={{ ...imageStyle, animationDuration: `${transitionMs}ms`, ...(momentView ? framedStyle(framing) : {}) }}
       />
     </>
   )
