@@ -524,14 +524,15 @@ function CrossfadeImage({
     const overhangX = img.naturalWidth * fit - box.width
     const overhangY = img.naturalHeight * fit - box.height
     // Dragging moves the picture with the pointer, so the visible window moves the other way.
-    // Zooming in adds a further (zoom - 1) card-widths of picture to move across.
+    // Zooming scales the crop's own overhang too, and adds a further
+    // (zoom - 1) card-widths of picture to move across.
     const extra = framing.zoom - 1
     const next = (start: number, delta: number, overhang: number) =>
       overhang < 1 && extra === 0 ? 50 : Math.min(100, Math.max(0, start - (delta / overhang) * 100))
     setFraming((current) => ({
       ...current,
-      x: next(drag.startFraming.x, event.clientX - drag.x, overhangX + extra * box.width),
-      y: next(drag.startFraming.y, event.clientY - drag.y, overhangY + extra * box.height),
+      x: next(drag.startFraming.x, event.clientX - drag.x, overhangX * framing.zoom + extra * box.width),
+      y: next(drag.startFraming.y, event.clientY - drag.y, overhangY * framing.zoom + extra * box.height),
     }))
   }
 
