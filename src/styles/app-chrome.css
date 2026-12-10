@@ -358,12 +358,19 @@ body:has(.board-actions-menu, .board-picker-menu, .layout-picker) :is(.word-grap
   opacity: var(--opacity-disabled);
 }
 
+/* R2A: this is a message with nothing to press, and it sits where a toast with
+   a button can land (the paused-canvas notice). It must not take the pointer
+   from what is under it, and it keeps its own width: placed at left: 50% of a
+   narrow board toolbar it was squeezed into a column of a few words in a
+   wide-lettered theme (Terminal), over the notice's Reload page button. */
 .board-toolbar-error {
   position: absolute;
   top: calc(100% + var(--space-detail-2));
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: var(--size-board-error-max-width);
+  pointer-events: none;
   padding: var(--space-menu-padding) var(--space-menu-item-padding-x);
   border-radius: var(--button-radius);
   background: var(--background-toast);

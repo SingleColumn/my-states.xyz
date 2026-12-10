@@ -24,6 +24,13 @@ const read = (page: Page): Promise<Sizes> => page.evaluate(() => {
   return { headings, trackTitle: track ? getComputedStyle(track).fontSize : null, noteHeading: noteHeading ? getComputedStyle(noteHeading).fontSize : null }
 })
 
+/**
+ * The heading size of each type scale (design-tokens.css). A theme chooses its scale (terminal is compact, paper is spacious),
+ * so the size to expect is the one for the scale this page is on, not a fixed 21px.
+ */
+const HEADING_SIZE_BY_SCALE: Record<string, string> = { compact: '18px', standard: '21px', spacious: '25px' }
+const headingSizeOnThisPage = (page: Page) => page.evaluate((sizes) => sizes[document.documentElement.dataset.typeScale || 'standard'], HEADING_SIZE_BY_SCALE)
+
 const track = { id: 't1', uri: 'spotify:track:t1', name: 'Both Sides Now', artists: 'Joni Mitchell', album: 'Clouds', url: 'https://open.spotify.com/track/t1', image: null, durationMs: 180000 }
 
 test('panel headings are one size across panels of very different sizes; content type is untouched', async ({ page }) => {
@@ -38,7 +45,9 @@ test('panel headings are one size across panels of very different sizes; content
   await page.waitForTimeout(500)
   const ordinary = await read(page)
   expect(Object.keys(ordinary.headings).sort()).toEqual(['Images', 'Music', 'Writing'])
-  expect(new Set(Object.values(ordinary.headings))).toEqual(new Set(['21px']))
+  const headingSize = await headingSizeOnThisPage(page)
+  expect(headingSize).toBeTruthy()
+  expect(new Set(Object.values(ordinary.headings))).toEqual(new Set([headingSize]))
 
   // Very different panel sizes: a large Writing panel (which used to grow its heading to about 40px) and a small one.
   await dispatch(page, { kind: 'panel.resize', panelId: id('notes'), w: 1400, h: 1000 })
@@ -47,7 +56,7 @@ test('panel headings are one size across panels of very different sizes; content
   await expect(page.locator('.track-title')).toBeVisible()
   await page.waitForTimeout(500)
   const varied = await read(page)
-  expect(new Set(Object.values(varied.headings))).toEqual(new Set(['21px']))
+  expect(new Set(Object.values(varied.headings))).toEqual(new Set([headingSize]))
 
   // Content type is untouched. A Music track title is still fluid, so it grows with its panel; a heading inside the written
   // note follows the writer's own text size (1.5 x 19px), not the panel, as before.

@@ -352,7 +352,11 @@ test('when canvas undo cannot be cleared, the canvas stops and writing carries o
   // The app's own panel commands are refused before they change anything,
   // including what the browser remembers about full screen.
   await page.evaluate(() => { window.__spike!.editor.selectNone() })
-  await (await shapeOf(page, ids.notes)).getByRole('button', { name: 'Writing panel actions' }).click()
+  // By keyboard: the pause notice is a toast over the top of the canvas, and in a wide-lettered theme (Terminal) it is tall
+  // enough to cover this button, so a pointer click lands on the notice. What is under test is the refusal, not the pointer.
+  const panelActions = (await shapeOf(page, ids.notes)).getByRole('button', { name: 'Writing panel actions' })
+  await panelActions.focus()
+  await page.keyboard.press('Enter')
   await page.getByRole('menuitem', { name: 'Expand panel to full screen' }).click()
   await expect(page.getByText(/so this cannot be changed now/).first()).toBeVisible()
   await expect(page.locator('.is-full-screen')).toHaveCount(0)

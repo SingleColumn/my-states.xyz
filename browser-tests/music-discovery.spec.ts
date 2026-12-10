@@ -194,6 +194,9 @@ test.describe('the Music panel, before Spotify is connected', () => {
       const lines = await control.evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size })
       expect(lines, 'the footer link is one line').toBe(1)
     }
+    // A dark theme is chosen here, not assumed: the themed projects start the page on a light one (Paper), which rightly shows the black logo.
+    await dispatch(page, { kind: 'appearance.setBoardTheme', themeId: 'minimal' })
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.themeMode)).toBe('dark')
     await checkLogo('Spotify_Full_Logo_RGB_White.png')
 
     await dispatch(page, { kind: 'appearance.setBoardTheme', themeId: 'paper' })
