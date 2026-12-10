@@ -671,3 +671,20 @@ They are themed-test or theme defects outside R2A scope. They are listed for fol
 | Themed `toolbar-layout:4` (pre-existing failure in J) | now passes in all three projects |
 | Production build (`vite preview`) | `production-hygiene` passes: 4 + 4 approved layouts, no Draft label. `toolbar-layout`: all layout assertions pass; only the known CORS and analytics console errors remain. Picker and acceptance suites need development-only test handles, so they run only on the development server, where they pass. |
 | Firefox / WebKit | Not rerun after this change |
+
+## P. Addendum: the pre-existing themed failures (2026-12-10)
+
+Commit `f09047e` clears the five failures that J lists as predating R2A. The causes were these:
+
+| Test | Cause | Fix |
+|---|---|---|
+| `panel-headings:29` (terminal, paper) | Test defect: it hard-coded the standard 21 px heading. Terminal sets the compact scale (18 px) and Paper the spacious one (25 px) by design. | The test expects the size of the page's own type scale. It still checks one size across panels. |
+| `music-discovery:170` (paper) | Test defect: it assumed a dark starting theme. Paper is light and correctly shows the black logo. | The test sets a dark theme first, then Paper. |
+| `presentation-publication:297` (terminal) | Test geometry: the paused-canvas notice is taller in Terminal's wide lettering and covers the Writing panel's actions button. | The test opens the button by keyboard. |
+| `presentation-publication:427` (terminal) | **App defect:** the toolbar's status message had nothing to press but took clicks meant for the notice's Reload page button, and was squeezed into a column about 110 px wide. | `.board-toolbar-error` in `app-chrome.css` now ignores the pointer and keeps its own width. |
+
+**Verification.** Each affected spec passes in all three Chromium projects: `panel-headings` 2/2, `music-discovery` 30/30, `presentation-publication` 9/9. A wider run of 160 related tests also passed, apart from five `lifecycle-safety` tests that failed under load and passed on their own. `npm run build` succeeds. The full 2.5-hour suite was not repeated.
+
+**Open cosmetic point.** In Terminal, while the canvas is paused, the notice still covers the top of the Writing panel's header. The notice's position was not changed; it is a design decision.
+
+**Effect on the J counts.** The 7 themed failures listed in J no longer apply. Of the 13 failures in the O run, the other 8 stand: 5 load flakes (each passed alone) and 3 that cannot reach example.com from this machine.
