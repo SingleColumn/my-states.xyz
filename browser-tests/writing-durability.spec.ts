@@ -417,6 +417,38 @@ test('I3: writing refused for good because its note was deleted elsewhere is kep
   await s.context.close()
 })
 
+// Writing refused for good (its note was deleted in another tab) is still only in the editor. Replacing it on the page -- by
+// opening another note, or starting a new one -- must keep it as a recovery copy first, as opening another board does (I3).
+for (const [name, replaceWith] of [['opening another note', 'select'], ['starting a new note', 'create']] as const) {
+  test(`I4: writing refused for good is kept as a recovery copy when the person is ${name}, though the page never goes away`, async ({ browser }) => {
+    const s = await session(browser)
+    await typeAndSettle(s.page, 'P2-I4-FIRST')
+    const info = await s.page.evaluate(() => { const p = window.myStates!.describe().panels.find((x) => x.type === 'notes')!; return { panelId: p.panelId, firstId: (p.config as { activeNoteId: string }).activeNoteId } })
+    await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.create', panelId: i.panelId }), info)
+    await sleep(s.page, 600)
+    const secondId = await s.page.evaluate((i) => (window.myStates!.describe().panels.find((x) => x.panelId === i.panelId)!.config as { activeNoteId: string }).activeNoteId, info)
+    // The second tab opens on the second note, knowing both.
+    const other = await open(s.context)
+    await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: i.panelId, noteId: i.secondId }), { ...info, secondId })
+    await sleep(s.page, 600)
+    await editor(other).click(); await other.keyboard.press('Control+End'); await other.keyboard.type(' P2-I4-STALE-TAB')
+    await expect(other.locator('.board-save-status.is-failed')).toBeVisible({ timeout: 3000 })
+    await expect(other.getByText(/This note was deleted/)).toBeVisible()
+    await other.evaluate(({ panelId, firstId, replaceWith }) => window.myStates!.dispatch(replaceWith === 'select' ? { kind: 'note.select', panelId, noteId: firstId } : { kind: 'note.create', panelId }), { ...info, replaceWith })
+    await expect.poll(() => other.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).map((key) => localStorage.getItem(key)).join('\n'), RECOVERY_PREFIX)).toContain('P2-I4-STALE-TAB')
+    expect((await storedNotes(s.reader)).some((note) => note.id === secondId)).toBe(false)
+    await other.close({ runBeforeUnload: true })
+    await sleep(s.reader, 400)
+    const page = await open(s.context)
+    await sleep(page, 800)
+    await page.getByRole('button', { name: 'Recovered writing', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Recovered writing' })
+    await expect(dialog).toContainText('The note has been deleted')
+    await expect(dialog).toContainText('P2-I4-STALE-TAB')
+    await s.context.close()
+  })
+}
+
 test('I2: a board deleted in one tab gets no note written by another tab', async ({ browser }) => {
   const s = await session(browser)
   await typeAndSettle(s.page, 'P2-I2-NOTE')

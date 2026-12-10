@@ -400,6 +400,11 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   const createNote = useCallback((panelId: string, opening?: NoteOpening) => runNoteOperation(async () => {
     if (!board) return
     await flush(panelId)
+    // Writing refused for good (its note deleted in another tab) is still only
+    // in the editor, and replacing it below would lose it: keep it as a
+    // recovery copy first, as when the page is left (and as opening another
+    // board does). Writing that was saved is not dirty and is not captured.
+    captureRecovery('pagehide')
     const now = Date.now()
     const openingTitle = opening ? noteTitleFromMarkdown(opening.content) : ''
     const fallbackHeading = opening && !openingTitle ? markdownHeadingForText(opening.title) : ''
@@ -423,7 +428,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     adoptNote(state, note)
     setNotes((current) => [note, ...current])
     panels.updateConfig<'notes'>(panelId, { activeNoteId: note.id })
-  }), [panels, board, flush, runNoteOperation])
+  }), [panels, board, captureRecovery, flush, runNoteOperation])
 
   const selectNote = useCallback((id: string, panelId: string) => {
     // notesLoadedForRef, not just membership: right after a board switch,
@@ -446,12 +451,17 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }
     return runNoteOperation(async () => {
       await flush(panelId)
+      // Writing refused for good (its note deleted in another tab) is still only
+      // in the editor, and replacing it below would lose it: keep it as a
+      // recovery copy first, as when the page is left (and as opening another
+      // board does). Writing that was saved is not dirty and is not captured.
+      captureRecovery('pagehide')
       // Read again as committed: `notes` can hold Markdown settled from the
       // editor but not yet saved, which is not the version to edit from.
       adoptNote(getNotesPanelRuntimeState(panelId), (await getNote(next.id)) ?? next)
       panels.updateConfig<'notes'>(panelId, { activeNoteId: next.id })
     })
-  }, [flush, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
+  }, [captureRecovery, flush, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
 
   const deleteNote = useCallback((id: string, panelId: string, discarding?: readonly string[]) => runNoteOperation(async () => {
     // deleteStoredNote deletes by id alone, with no board to scope it to.
