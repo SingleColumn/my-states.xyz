@@ -158,12 +158,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       error: boardCore.error ?? notes.error,
       saveStatus: boardCore.saveStatus,
       create: (name) => boardCore.operation.run(async () => {
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         await boardCore.create(name)
       }),
       open: (boardId) => boardCore.operation.run(async () => {
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         await boardCore.open(boardId)
       }),
@@ -186,7 +186,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         assertBoardsCanChange()
         const current = boardCore.activeBoard
         if (!current) throw new Error('No board is open.')
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         // Changes refused for good are not in the stored board: do not package it as the latest (R1).
         boardCore.assertNoRefusedChanges()
@@ -239,7 +239,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }),
       importShared: (file, shareId) => boardCore.operation.run(async () => {
         assertBoardsCanChange()
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         let boardId = await getSharedBoardId(shareId)
         let notice: string | null = null
@@ -266,7 +266,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       registerCanvasFraming: boardCore.registerCanvasFraming,
       importFile: (file, name) => boardCore.operation.run(async () => {
         assertBoardsCanChange()
-        await notes.flush()
+        await notes.flushBeforeLeavingBoard()
         await boardCore.flush()
         const imported = await importBoardArchive(file)
         // The archive may have installed a theme; the library is read from

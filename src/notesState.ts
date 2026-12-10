@@ -74,6 +74,12 @@ export interface NotesState {
    */
   deleteNote(id: string, panelId: string, discarding?: readonly string[]): Promise<void>
   flush(): Promise<void>
+  /**
+   * `flush`, then keeps unsaved writing that could not be saved as a recovery
+   * copy, and rejects (changing nothing) when it cannot. For opening, creating
+   * or importing another board, which would otherwise clear that writing.
+   */
+  flushBeforeLeavingBoard(): Promise<void>
 }
 
 export function useNotesState(board: Board | null, panels: PanelsState, operation: BoardOperation, saveStatus: SaveStatusStore): NotesState {
@@ -231,7 +237,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
    * page's previous capture of the same note is removed only once the new one
    * is stored, so a refused write leaves the earlier capture in place.
    */
-  const captureRecovery = useCallback((event: RecoveryCaptureEvent) => {
+  const captureRecovery = useCallback((event: RecoveryCaptureEvent): number => {
     let failed = 0
     for (const [panelId, state] of notesPanelRuntimeStates) {
       if (!state.activeNote || !state.dirty || state.noteId !== state.activeNote.id) continue
@@ -268,7 +274,27 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }
     // Only while the page is still here (hidden, not left) can it say so.
     if (failed && event === 'hidden') recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser, so leaving the page now could lose it. It is still being saved normally.')
+    return failed
   }, [settleMarkdown])
+
+  /**
+   * Keeps writing that could not be saved (refused for good, its note deleted
+   * in another tab) as a recovery copy before the page replaces it, and stops
+   * the change when the copy cannot be made, as when the browser's storage is
+   * full or refuses it. Unlike leaving the page, a change of note or board can
+   * be refused: the draft is then still in the editor, to copy out. Writing
+   * that was saved is not dirty and is not captured.
+   */
+  const keepUnsavedWriting = useCallback(() => {
+    if (captureRecovery('pagehide') > 0) {
+      throw new Error('Your latest writing could not be kept for recovery in this browser, so nothing was changed. Copy it out of the note first, then try again.')
+    }
+  }, [captureRecovery])
+
+  const flushBeforeLeavingBoard = useCallback(async () => {
+    await flush()
+    keepUnsavedWriting()
+  }, [flush, keepUnsavedWriting])
 
   // The loading boundary is the board, once the canvas has restored it:
   // which note each Notes panel shows is read from the panels then.
@@ -287,7 +313,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
       // capture is otherwise taken only as the page is hidden or left, which
       // opening another board is not. Take it now, as when leaving; it is
       // offered back as writing of a deleted note, never applied (P2).
-      captureRecovery('pagehide')
+      if (captureRecovery('pagehide') > 0) recoveryNotices.warn('Your latest writing could not be copied for recovery in this browser before the board changed, so it may be lost.')
       for (const state of notesPanelRuntimeStates.values()) {
         state.activeNote = null
         state.markdownStale = false
@@ -400,11 +426,8 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
   const createNote = useCallback((panelId: string, opening?: NoteOpening) => runNoteOperation(async () => {
     if (!board) return
     await flush(panelId)
-    // Writing refused for good (its note deleted in another tab) is still only
-    // in the editor, and replacing it below would lose it: keep it as a
-    // recovery copy first, as when the page is left (and as opening another
-    // board does). Writing that was saved is not dirty and is not captured.
-    captureRecovery('pagehide')
+    // Writing refused for good would be lost by starting another note: keep it first, or stop.
+    keepUnsavedWriting()
     const now = Date.now()
     const openingTitle = opening ? noteTitleFromMarkdown(opening.content) : ''
     const fallbackHeading = opening && !openingTitle ? markdownHeadingForText(opening.title) : ''
@@ -428,7 +451,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     adoptNote(state, note)
     setNotes((current) => [note, ...current])
     panels.updateConfig<'notes'>(panelId, { activeNoteId: note.id })
-  }), [panels, board, captureRecovery, flush, runNoteOperation])
+  }), [panels, board, flush, keepUnsavedWriting, runNoteOperation])
 
   const selectNote = useCallback((id: string, panelId: string) => {
     // notesLoadedForRef, not just membership: right after a board switch,
@@ -451,17 +474,14 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }
     return runNoteOperation(async () => {
       await flush(panelId)
-      // Writing refused for good (its note deleted in another tab) is still only
-      // in the editor, and replacing it below would lose it: keep it as a
-      // recovery copy first, as when the page is left (and as opening another
-      // board does). Writing that was saved is not dirty and is not captured.
-      captureRecovery('pagehide')
+      // Writing refused for good would be lost by replacing it: keep it first, or stop.
+      keepUnsavedWriting()
       // Read again as committed: `notes` can hold Markdown settled from the
       // editor but not yet saved, which is not the version to edit from.
       adoptNote(getNotesPanelRuntimeState(panelId), (await getNote(next.id)) ?? next)
       panels.updateConfig<'notes'>(panelId, { activeNoteId: next.id })
     })
-  }, [captureRecovery, flush, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
+  }, [flush, keepUnsavedWriting, loadKey, noteOpenElsewhere, notes, panels, runNoteOperation])
 
   const deleteNote = useCallback((id: string, panelId: string, discarding?: readonly string[]) => runNoteOperation(async () => {
     // deleteStoredNote deletes by id alone, with no board to scope it to.
@@ -618,7 +638,7 @@ export function useNotesState(board: Board | null, panels: PanelsState, operatio
     }
   }, [captureRecovery])
 
-  return { notes, error, setActiveNoteContent, setActiveNoteDocument, registerEditor, renameNote, getNoteMarkdown, noteOpenElsewhere, setActiveNoteTitle, createNote, selectNote, deleteNote, flush }
+  return { notes, error, setActiveNoteContent, setActiveNoteDocument, registerEditor, renameNote, getNoteMarkdown, noteOpenElsewhere, setActiveNoteTitle, createNote, selectNote, deleteNote, flush, flushBeforeLeavingBoard }
 }
 
 /**

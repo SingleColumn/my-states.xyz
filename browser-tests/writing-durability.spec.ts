@@ -449,6 +449,49 @@ for (const [name, replaceWith] of [['opening another note', 'select'], ['startin
   })
 }
 
+// When the copy cannot be made (the browser's storage is full or refuses it), the change is refused and the writing stays in the
+// editor: unlike leaving the page, a change of note or board can be stopped. Once storage works again the same change goes through.
+for (const [name, replaceWith] of [['opening another note', 'select'], ['starting a new note', 'create'], ['opening another board', 'board']] as const) {
+  test(`I5: ${name} is refused, and the writing kept in the editor, when its recovery copy cannot be stored; then it goes through`, async ({ browser }) => {
+    const s = await session(browser)
+    await typeAndSettle(s.page, 'P2-I5-FIRST')
+    const info = await s.page.evaluate(() => { const p = window.myStates!.describe().panels.find((x) => x.type === 'notes')!; return { panelId: p.panelId, firstId: (p.config as { activeNoteId: string }).activeNoteId } })
+    await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.create', panelId: i.panelId }), info)
+    await sleep(s.page, 600)
+    const secondId = await s.page.evaluate((i) => (window.myStates!.describe().panels.find((x) => x.panelId === i.panelId)!.config as { activeNoteId: string }).activeNoteId, info)
+    const other = await open(s.context)
+    await s.page.evaluate((i) => window.myStates!.dispatch({ kind: 'note.delete', panelId: i.panelId, noteId: i.secondId }), { ...info, secondId })
+    await sleep(s.page, 600)
+    await editor(other).click(); await other.keyboard.press('Control+End'); await other.keyboard.type(' P2-I5-STALE-TAB')
+    await expect(other.locator('.board-save-status.is-failed')).toBeVisible({ timeout: 3000 })
+    // Storage refuses the recovery copy.
+    await other.evaluate((prefix) => {
+      const real = Storage.prototype.setItem
+      ;(window as unknown as { __realSetItem: typeof real }).__realSetItem = real
+      Storage.prototype.setItem = function (key: string, value: string) { if (key.startsWith(prefix)) throw new DOMException('full', 'QuotaExceededError'); return real.call(this, key, value) }
+    }, RECOVERY_PREFIX)
+    const change = async () => {
+      if (replaceWith === 'board') {
+        other.once('dialog', (dialog) => void dialog.accept('Another board'))
+        await boardPicker(other).click()
+        await other.getByRole('button', { name: 'New board' }).click()
+      } else {
+        await other.evaluate(({ panelId, firstId, replaceWith }) => window.myStates!.dispatch(replaceWith === 'select' ? { kind: 'note.select', panelId, noteId: firstId } : { kind: 'note.create', panelId }).catch(() => {}), { ...info, replaceWith })
+      }
+    }
+    await change()
+    await expect(other.getByText(/could not be kept for recovery/).first()).toBeVisible({ timeout: 5000 })
+    // Nothing changed: the writing is still in the editor, and no copy exists.
+    expect(await editorText(other)).toContain('P2-I5-STALE-TAB')
+    expect(await other.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).length, RECOVERY_PREFIX)).toBe(0)
+    // Storage works again: the same change keeps the writing and goes through.
+    await other.evaluate(() => { Storage.prototype.setItem = (window as unknown as { __realSetItem: Storage['setItem'] }).__realSetItem })
+    await change()
+    await expect.poll(() => other.evaluate((prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)).map((key) => localStorage.getItem(key)).join('\n'), RECOVERY_PREFIX)).toContain('P2-I5-STALE-TAB')
+    await s.context.close()
+  })
+}
+
 test('I2: a board deleted in one tab gets no note written by another tab', async ({ browser }) => {
   const s = await session(browser)
   await typeAndSettle(s.page, 'P2-I2-NOTE')
