@@ -62,6 +62,49 @@ test.describe('Moment view', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Esc' })).toBeVisible()
   })
 
+  test('the writing keeps the same margin from the card on every side', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const shape = await shapeOf(page, notes.panelId)
+    await noteBodyOf(shape).click()
+    await page.keyboard.type('Some words to read')
+    await prepareForScreenshot(page)
+    await expect(page.locator('.app-chrome')).toBeHidden()
+    const padding = await shape.locator('.notes-editor-content').evaluate((el) => {
+      const s = getComputedStyle(el)
+      return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]
+    })
+    expect(padding).toEqual(['28px', '28px', '28px', '28px'])
+  })
+
+  test('an empty first line, left to keep the note untitled, takes no room in the picture', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const shape = await shapeOf(page, notes.panelId)
+    const body = noteBodyOf(shape)
+    await body.click()
+    // An empty first line, then the words.
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Words under no title')
+    const before = await panelsOnly(page)
+    const markdownBefore = await page.evaluate(() => document.querySelector('.ProseMirror')!.innerHTML)
+    const top = () => shape.locator('.notes-editor-content p', { hasText: 'Words under no title' }).evaluate((el) => el.getBoundingClientRect().top - el.closest('.panel-notes-surface')!.getBoundingClientRect().top)
+    const ordinary = await top()
+    expect(ordinary).toBeGreaterThan(40)
+
+    await prepareForScreenshot(page)
+    await expect(page.locator('.app-chrome')).toBeHidden()
+    // The words start at the top of the sheet, not below a blank title.
+    await expect.poll(top).toBeLessThan(ordinary - 20)
+
+    // Nothing was changed: leaving the view puts the blank line and the layout back.
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.app-chrome')).toBeVisible()
+    await expect.poll(top).toBeCloseTo(ordinary, 0)
+    expect(await page.evaluate(() => document.querySelector('.ProseMirror')!.innerHTML)).toBe(markdownBefore)
+    expect(await panelsOnly(page)).toEqual(before)
+  })
+
   test('the picture, the writing and the song line up along their tops, with the name under the cover', async ({ page }) => {
     await openApp(page)
     const images = await panelOfType(page, 'slideshow')
@@ -114,7 +157,7 @@ test.describe('Moment view', () => {
     expect(hint.y + hint.height).toBeLessThanOrEqual((await boxOf(page.locator('.slideshow-stage'))).y)
   })
 
-  test('the note fills its panel as one sheet, with the same line breaks, and its panel sets its size', async ({ page }) => {
+  test('the note fills its panel as one sheet, with a margin that narrows the lines, and its panel sets its size', async ({ page }) => {
     await openApp(page)
     const notes = await panelOfType(page, 'notes')
     const noteShape = await shapeOf(page, notes.panelId)
@@ -131,8 +174,10 @@ test.describe('Moment view', () => {
       const card = await boxOf(noteShape.locator('.panel-notes-surface'))
       const shell = await boxOf(noteShape.locator('.canvas-panel-shell'))
       const text = await boxOf(paragraph)
-      expect(Math.abs(text.width - textBefore.width)).toBeLessThanOrEqual(2)
-      expect(Math.abs(text.height - textBefore.height)).toBeLessThanOrEqual(2)
+      // The margin in the picture is wider than the panel's, so the lines are
+      // narrower here (by no more than the two margins), and wrap earlier.
+      expect(text.width).toBeLessThan(textBefore.width)
+      expect(textBefore.width - text.width).toBeLessThanOrEqual(2 * 28)
       // As tall as its panel, so its edges line up with the panels beside it.
       expect(Math.abs(card.y - shell.y)).toBeLessThanOrEqual(2)
       expect(Math.abs(card.height - shell.height)).toBeLessThanOrEqual(2)

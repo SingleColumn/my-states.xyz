@@ -410,6 +410,22 @@
   background: var(--card-button-bg-hover);
 }
 
+/* A group within the row (the text sizes for pictures): a wider gap and a
+   rule in it, made of the button's own margin so the row stays one flex line. */
+.card-header-menu .card-header-menu-options button.is-set-apart {
+  margin-left: var(--space-detail-2);
+  position: relative;
+}
+
+.card-header-menu .card-header-menu-options button.is-set-apart::before {
+  position: absolute;
+  top: 15%;
+  bottom: 15%;
+  left: calc(-1 * var(--space-detail-2) - var(--space-detail-2) / 2 - 1px);
+  border-left: 1px solid color-mix(in srgb, var(--color-control-border-hover) 55%, transparent);
+  content: "";
+}
+
 .card-header-menu .card-header-menu-options button.is-checked {
   border-color: var(--color-control-border-hover);
   background: color-mix(in srgb, var(--color-control-border-hover) 22%, transparent);

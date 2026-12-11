@@ -113,6 +113,8 @@ export interface PanelMenuChoice {
   /** Its full name, for the tooltip and for anyone not seeing the button. */
   label: string
   checked: boolean
+  /** Starts a second group within the row, set off by a gap and a rule. */
+  setApart?: boolean
   onSelect(): void
 }
 
@@ -325,7 +327,7 @@ function PanelMenu({ label, sections, defaultOpen = false, layer }: { label: str
                     {item.options.map((option) => (
                       <button
                         key={option.id}
-                        className={option.checked ? 'is-checked' : undefined}
+                        className={[option.checked ? 'is-checked' : '', option.setApart ? 'is-set-apart' : ''].filter(Boolean).join(' ') || undefined}
                         type="button"
                         role="menuitemradio"
                         aria-checked={option.checked}

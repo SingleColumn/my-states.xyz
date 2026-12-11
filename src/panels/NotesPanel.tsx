@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { usePostHog } from '@posthog/react'
 import { CopyPlus, Download, FilePlus2, FileUp, Minus, PenLine, Play, Plus, Ruler, Trash2, Type } from 'lucide-react'
 import { useAppState } from '../AppState'
@@ -11,6 +11,7 @@ import { NotesEditor, type NoteStats, type NotesEditorHandle } from './NotesEdit
 import { AnimationControls } from '../animations/AnimationControls'
 import type { NoteDocument } from '../types'
 import { deletionDiscards } from '../noteRecovery'
+import { defaultEditorFontSize, editorFontSizes, editorFontSizeStorageKey, NotesBaseTextSizeContext, type EditorFontSize } from './notesBaseTextSize'
 
 export function NotesPanel({ panelId }: { panelId: string }) {
   const posthog = usePostHog()
@@ -44,6 +45,15 @@ export function NotesPanel({ panelId }: { panelId: string }) {
     return () => observer.disconnect()
   }, [isWritingMode])
   const [fontSize, setFontSize] = useState(() => readEditorFontSize())
+  // One way to change the size, used by the panel menu and by the right-click
+  // bar, so the two cannot drift apart.
+  const chooseFontSize = useCallback((size: EditorFontSize) => {
+    setFontSize(size)
+    window.localStorage.setItem(editorFontSizeStorageKey, size)
+  }, [])
+  // Stable between renders: the bar re-renders when this changes, and a
+  // re-render that is not an edit would use up its "stay open" request.
+  const baseTextSize = useMemo(() => ({ value: fontSize, choose: chooseFontSize }), [fontSize, chooseFontSize])
   const [paperWidth, setPaperWidth] = useState(() => readPaperWidth())
   const [showTools, setShowTools] = useState(() => readShowTools())
   const [zoom, setZoomState] = useState(() => readZoom())
@@ -263,12 +273,11 @@ export function NotesPanel({ panelId }: { panelId: string }) {
             options: Object.entries(editorFontSizes).map(([size, { label, fontSize: px }]) => ({
               id: `text-size-${size}`,
               label,
-              content: <span style={{ fontSize: `${parseFloat(px) / parseFloat(editorFontSizes.medium.fontSize)}em`, lineHeight: 1 }}>A</span>,
+              content: <span style={{ fontSize: `${menuPreviewEm[size] ?? parseFloat(px) / parseFloat(editorFontSizes.medium.fontSize)}em`, lineHeight: 1 }}>A</span>,
+              // The two picture sizes sit apart from the four reading sizes.
+              setApart: size === 'social',
               checked: size === fontSize,
-              onSelect: () => {
-                setFontSize(size as EditorFontSize)
-                window.localStorage.setItem(editorFontSizeStorageKey, size)
-              },
+              onSelect: () => chooseFontSize(size as EditorFontSize),
             })),
           },
           {
@@ -357,6 +366,7 @@ export function NotesPanel({ panelId }: { panelId: string }) {
             // editor's scroll box rather than inside it.
             {...panelScrollProps}
           >
+            <NotesBaseTextSizeContext.Provider value={baseTextSize}>
             <NotesEditor
               key={activeNote.id}
               readOnly={momentView || animationPreview}
@@ -387,6 +397,7 @@ export function NotesPanel({ panelId }: { panelId: string }) {
                 notes.registerEditor(panelId, handle, activeNote.id)
               }}
             />
+            </NotesBaseTextSizeContext.Provider>
           </div>
         ) : heldBy !== null ? (
           <div className="notes-empty-state" {...panelContentProps}>
@@ -449,8 +460,12 @@ export function NotesPanel({ panelId }: { panelId: string }) {
   )
 }
 
+// The previews in the menu stop growing here: a true-size A at 40px or 48px
+// would make the menu taller than the setting is worth. Only the menu is
+// capped; the document gets the real size.
+const menuPreviewEm: Record<string, number> = { social: 1.5, 'social-large': 1.8 }
+
 const newDocumentSelectValue = '__new_document__'
-const editorFontSizeStorageKey = 'mic:notes-editor-font-size'
 const paperWidthStorageKey = 'mic:notes-paper-width'
 const showToolsStorageKey = 'mic:notes-formatting-tools'
 const zoomStorageKey = 'mic:notes-zoom'
@@ -498,16 +513,6 @@ function readPaperWidth(): PaperWidth {
   }
 }
 
-// Four steps for reading at, each with the leading that suits it: tighter
-// where the line is short, looser where it is long. Medium is the default.
-const editorFontSizes = {
-  small: { label: 'Small', fontSize: '17px', lineHeight: '25px' },
-  medium: { label: 'Medium', fontSize: '19px', lineHeight: '30px' },
-  large: { label: 'Large', fontSize: '21px', lineHeight: '34px' },
-  xlarge: { label: 'Extra large', fontSize: '24px', lineHeight: '40px' },
-} as const
-type EditorFontSize = keyof typeof editorFontSizes
-const defaultEditorFontSize: EditorFontSize = 'medium'
 
 // The empty page has to carry the discoverability that hidden controls give
 // up. The writing tools are off until asked for, so it names where they are
@@ -516,9 +521,10 @@ const editorPlaceholder = 'Start writing to find the words'
 
 function readEditorFontSize(): EditorFontSize {
   const stored = window.localStorage.getItem(editorFontSizeStorageKey)
-  // A size from an older ladder is no longer one of the four, so it falls
-  // back rather than being kept as a value nothing can name.
-  return stored && stored in editorFontSizes ? stored as EditorFontSize : defaultEditorFontSize
+  // A size from an older ladder is no longer one of the six, so it falls
+  // back rather than being kept as a value nothing can name. Own keys only,
+  // so a stored "constructor" is not mistaken for a size.
+  return stored && Object.hasOwn(editorFontSizes, stored) ? stored as EditorFontSize : defaultEditorFontSize
 }
 
 // Counts the note's Markdown, which is what there is to count before the

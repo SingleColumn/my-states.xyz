@@ -21,6 +21,7 @@ import { toggleHighlightCommand } from './notesHighlight'
 import { pastePlainText } from './notesClipboard'
 import { canEditLink, isOnLink } from './NotesLinkEditor'
 import { blockStyleOf, setBlockStyle } from './NotesWritingToolbar'
+import { editorFontSizes, useNotesBaseTextSize, type EditorFontSize } from './notesBaseTextSize'
 import { applyTextStyle, textStyleAt, textStyleChoices, type TextStyleKind } from './notesTextStyle'
 
 /**
@@ -45,12 +46,13 @@ export function NotesFormattingTooltip() {
   const viewRef = useRef(view)
   viewRef.current = view
   const openWordGraph = useOpenWordGraph()
+  const baseTextSize = useNotesBaseTextSize()
   const { run, openLinkEditor } = useNotesEditorActions()
   const [clipboardError, setClipboardError] = useState('')
   // Whether the writer has asked for the bar. A ref rather than state: the
   // provider's shouldShow, made once, reads it.
   const isOpen = useRef(false)
-  // Set by the font, size and colour menus. A look is usually several choices
+  // Set by the font and colour menus. A look is usually several choices
   // in a row, so unlike the other tools one of them does not close the bar.
   const keepOpenAfterEdit = useRef(false)
 
@@ -214,6 +216,19 @@ export function NotesFormattingTooltip() {
         <Quote size={16} aria-hidden="true" />
       </FormatButton>
       <span className="notes-formatting-divider" role="separator" aria-orientation="vertical" />
+      {/* The note's own size, the same choice as the panel's ... menu. It is
+          the only size control: words cannot be scaled apart from the note. */}
+      {baseTextSize && (
+        <select
+          className="app-dropdown notes-text-style-select"
+          aria-label="Text size"
+          title="Text size: the size of all the writing"
+          value={baseTextSize.value}
+          onChange={(event) => baseTextSize.choose(event.target.value as EditorFontSize)}
+        >
+          {Object.entries(editorFontSizes).map(([size, { label }]) => <option key={size} value={size}>{label}</option>)}
+        </select>
+      )}
       {textStyleMenus.map(({ kind, label, defaultLabel }) => (
         <select
           key={kind}
@@ -297,7 +312,6 @@ const blockChoices = [
 /** Says what each menu is about when it is showing its default, as all three start. */
 const textStyleMenus: Array<{ kind: TextStyleKind; label: string; defaultLabel: string }> = [
   { kind: 'font', label: 'Font', defaultLabel: 'Default font' },
-  { kind: 'size', label: 'Text size', defaultLabel: 'Default size' },
   { kind: 'color', label: 'Text colour', defaultLabel: 'Default colour' },
 ]
 
