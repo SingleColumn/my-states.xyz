@@ -662,8 +662,10 @@
 .collection-browser.is-grid .collection-browser-stage {
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  /* The script sizes the grid to fit the panel, so there is never anything to
+     scroll to. A scrollbar here only flashed on while the layout settled after
+     a page change, and any reserved gutter made one side's margin wider. */
+  overflow: hidden;
 }
 
 .collection-browser-grid-layout {
