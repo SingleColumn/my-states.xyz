@@ -456,6 +456,23 @@
   font-size: var(--type-md);
 }
 
+/* At full screen and in Editor mode the page is plainly the writing, so the
+   word "Writing" is dropped from the header. The heading stays for screen
+   readers (visually hidden, not removed), and the actions are pushed right
+   because the title no longer holds the left edge. */
+.panel-notes-surface.is-writing-mode .card-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.panel-notes-surface.is-writing-mode .card-header-actions {
+  margin-left: auto;
+}
+
 /* Reserving the scrollbar on both edges keeps the centred text column on the
    same axis as the title above it once the note grows past one screen. */
 .notes-editor.is-writing .milkdown {
@@ -486,7 +503,7 @@
   padding-block: calc(var(--card-padding) + var(--space-detail-2)) var(--space-writing-bottom);
   /* The surrounding surface keeps its existing colour; this line is the
      only visual cue that marks the paper boundary. */
-  border: var(--border-width-hairline) solid color-mix(in srgb, var(--color-editor-border) 72%, transparent);
+  border: var(--border-width-hairline) solid color-mix(in srgb, var(--color-text) 50%, transparent);
   border-radius: var(--radius-editor);
 }
 
