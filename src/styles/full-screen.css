@@ -50,6 +50,20 @@
   padding-left: calc(var(--app-board-text-left, 25px) * var(--tl-scale));
 }
 
+/* The page is a sheet of paper, and its own edges are what should read as
+   its borders. A rule under the title and another over the footer would cut
+   across those edges, so at full screen (which is also how Editor mode shows
+   the Writing panel) both bars sit on the page without lines of their own.
+   The prefix out-ranks the theme header styles (underline, slim density),
+   which would otherwise bring the rule back. */
+:root .canvas-panel-shell.is-full-screen .card-header {
+  border-bottom: 0;
+}
+
+:root .canvas-panel-shell.is-full-screen .card-footer {
+  border-top: 0;
+}
+
 @container panel-shell (max-width: 520px) {
   /* One scroller, not two. The body stays clipped (as it is at every wider
      size) and the results take the space left over, so the list scrolls and
