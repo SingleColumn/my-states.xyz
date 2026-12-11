@@ -219,8 +219,10 @@
 /* The first line is the note's name and is drawn as a title, so a writer who
    wants no title leaves it empty. In the picture that blank line is only lost
    room -- a title and its spacing, at the note's size -- so it takes none.
-   Only an empty first line goes, and only here; the note is not changed. */
-:root[data-moment-view] .notes-editor-content > :is(p, h1, h2, h3):first-child:has(> br:only-child) {
+   Only an empty first line goes, and only here; the note is not changed.
+   Empty is the editor's own marker for it, a lone trailing break: a line of
+   words with a line break in it also has one <br> child, and must stay. */
+:root[data-moment-view] .notes-editor-content > :is(p, h1, h2, h3):first-child:has(> br.ProseMirror-trailingBreak:only-child) {
   display: none;
 }
 

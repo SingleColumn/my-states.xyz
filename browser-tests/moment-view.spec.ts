@@ -77,6 +77,19 @@ test.describe('Moment view', () => {
     expect(padding).toEqual(['28px', '28px', '28px', '28px'])
   })
 
+  test('a first line that holds words and a line break is kept in the picture', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const shape = await shapeOf(page, notes.panelId)
+    // One paragraph with a soft line break in it, as a short poem is written.
+    await dispatch(page, { kind: 'note.setContent', panelId: notes.panelId, content: 'I kept the window open  \nso the evening could come in\n\nA second paragraph' })
+    await expect(shape.locator('.notes-editor-content > p').first().locator('br')).toHaveCount(1)
+    await prepareForScreenshot(page)
+    await expect(page.locator('.app-chrome')).toBeHidden()
+    await expect(shape.locator('.notes-editor-content > :first-child')).toBeVisible()
+    await expect(shape.locator('.notes-editor-content > :first-child')).toContainText('so the evening could come in')
+  })
+
   test('an empty first line, left to keep the note untitled, takes no room in the picture', async ({ page }) => {
     await openApp(page)
     const notes = await panelOfType(page, 'notes')
