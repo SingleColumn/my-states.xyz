@@ -35,17 +35,41 @@ test.describe('font, size and colour', () => {
 
     await bar(page).getByRole('combobox', { name: 'Font' }).selectOption('serif')
     await expect(bar(page)).toBeVisible()
-    await bar(page).getByRole('combobox', { name: 'Text size' }).selectOption('large')
     await bar(page).getByRole('combobox', { name: 'Text colour' }).selectOption('muted')
 
-    const styled = body.locator('span[data-font="serif"][data-size="large"][data-color="muted"]')
+    const styled = body.locator('span[data-font="serif"][data-color="muted"]')
     await expect(styled).toHaveText('word')
     await expect(bar(page).getByRole('combobox', { name: 'Font' })).toHaveValue('serif')
     expect(await styled.evaluate((node) => getComputedStyle(node).fontFamily)).toContain('Georgia')
 
     // Back to the default takes that one choice off and leaves the others.
     await bar(page).getByRole('combobox', { name: 'Font' }).selectOption('')
-    await expect(body.locator('span[data-size="large"][data-color="muted"]:not([data-font])')).toHaveText('word')
+    await expect(body.locator('span[data-color="muted"]:not([data-font])')).toHaveText('word')
+  })
+
+  test('the bar sets the note text size as the panel menu does, and is the only size control', async ({ page }) => {
+    const { notes, shape, body } = await openNote(page)
+    await typeAndSelectLastWord(page, body, 'A firm word', 'word')
+    await body.locator('p', { hasText: 'A firm word' }).dispatchEvent('contextmenu')
+    const size = () => body.evaluate((node) => getComputedStyle(node).fontSize)
+
+    // Six note sizes.
+    const noteSize = bar(page).getByRole('combobox', { name: 'Text size' })
+    await expect(noteSize.locator('option')).toHaveCount(6)
+    await expect(noteSize).toHaveValue('medium')
+    await noteSize.selectOption('social')
+    await expect(bar(page)).toBeVisible()
+    await expect.poll(size).toBe('40px')
+    expect(await page.evaluate(() => window.localStorage.getItem('mic:notes-editor-font-size'))).toBe('social')
+
+    // There is no second size control: selected words cannot be scaled apart from the note.
+    await expect(bar(page).getByRole('combobox', { name: 'Selection size' })).toHaveCount(0)
+
+    // The panel menu shows the same choice, and the note is unchanged by either route.
+    await page.keyboard.press('Escape')
+    await shape.getByRole('button', { name: 'Writing panel actions' }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'Social', exact: true })).toHaveAttribute('aria-checked', 'true')
+    expect((await describeCanvas(page)).panels.find((p) => p.panelId === notes.panelId)).toBeTruthy()
   })
 
   test('the menus can be read: what opens has its words and background in different colours', async ({ page }) => {

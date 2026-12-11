@@ -195,11 +195,14 @@
   border-radius: 0;
 }
 
-/* The room the body's padding and the editor's border took now goes inside the
-   text's own margins, so lines are as wide as in the panel and break in the same
-   places. */
+/* The writing sits a little way in from the card's edge on every side, so a
+   line of text is not set hard against the border in the picture. The same
+   room all round, which is what makes it read as a margin. It is more than
+   the panel gives the text, so lines break a little earlier here than there;
+   a picture is looked at, not typed into, and the text is what is read. */
 :root[data-moment-view] .notes-editor-content {
-  padding-inline: calc(var(--card-padding) * 0.5 + var(--space-panel-body-x) * 0.5 + var(--border-width-hairline));
+  --moment-writing-margin: 28px;
+  padding: var(--moment-writing-margin);
 }
 
 /* Its scroll bar and the prompt in an empty line are both for someone writing,
@@ -211,6 +214,16 @@
 
 :root[data-moment-view] .notes-editor-content .is-empty::before {
   content: none;
+}
+
+/* The first line is the note's name and is drawn as a title, so a writer who
+   wants no title leaves it empty. In the picture that blank line is only lost
+   room -- a title and its spacing, at the note's size -- so it takes none.
+   Only an empty first line goes, and only here; the note is not changed.
+   Empty is the editor's own marker for it, a lone trailing break: a line of
+   words with a line break in it also has one <br> child, and must stay. */
+:root[data-moment-view] .notes-editor-content > :is(p, h1, h2, h3):first-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
 }
 
 /* The song as a sleeve: the cover and its name, as large as the panel allows,

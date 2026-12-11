@@ -1275,6 +1275,8 @@ test.describe('links and text size', () => {
       ['Small', '17px', '25px'],
       ['Large', '21px', '34px'],
       ['Extra large', '24px', '40px'],
+      ['Social', '40px', '52px'],
+      ['Social large', '48px', '62px'],
       ['Medium', '19px', '30px'],
     ]
     // The sizes sit in one row that stays open, so they can be tried one
@@ -1288,6 +1290,77 @@ test.describe('links and text size', () => {
         return [style.fontSize, style.lineHeight]
       })).toEqual([fontSize, lineHeight])
     }
+  })
+
+  test('the two sizes for pictures are kept, survive a reload, and leave the board alone', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const shape = await shapeOf(page, notes.panelId)
+    const editorStyle = () => page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('.ProseMirror')!)
+      return [style.fontSize, style.lineHeight]
+    })
+    // Medium is what a fresh browser gets, and all six are offered.
+    expect(await editorStyle()).toEqual(['19px', '30px'])
+    await shape.getByRole('button', { name: 'Writing panel actions' }).click()
+    await expect(page.getByRole('group', { name: 'Text size' }).getByRole('menuitemradio')).toHaveCount(6)
+
+    const before = await describeCanvas(page)
+    await page.getByRole('menuitemradio', { name: 'Social large', exact: true }).click()
+    await expect.poll(editorStyle).toEqual(['48px', '62px'])
+    // Only the text changed: no panel moved or resized, and the stored note is the same.
+    const after = await describeCanvas(page)
+    expect(after.panels.map(({ panelId, x, y, w, h }) => ({ panelId, x, y, w, h })))
+      .toEqual(before.panels.map(({ panelId, x, y, w, h }) => ({ panelId, x, y, w, h })))
+    expect(await page.evaluate(() => window.localStorage.getItem('mic:notes-editor-font-size'))).toBe('social-large')
+
+    // A reload keeps it.
+    await page.reload()
+    await waitForCanvas(page)
+    await expect.poll(editorStyle).toEqual(['48px', '62px'])
+
+    // A value nothing can name, including one that is a property of every
+    // object, falls back to Medium.
+    for (const invalid of ['huge', 'constructor']) {
+      await page.evaluate((value) => window.localStorage.setItem('mic:notes-editor-font-size', value), invalid)
+      await page.reload()
+      await waitForCanvas(page)
+      await expect.poll(editorStyle).toEqual(['19px', '30px'])
+    }
+  })
+
+  test('the picture sizes hold in the screenshot view and when a layout is applied', async ({ page }) => {
+    await openApp(page)
+    const notes = await panelOfType(page, 'notes')
+    const shape = await shapeOf(page, notes.panelId)
+    await shape.getByRole('button', { name: 'Writing panel actions' }).click()
+    await page.getByRole('menuitemradio', { name: 'Social', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => page.evaluate(() => getComputedStyle(document.querySelector('.ProseMirror')!).fontSize)).toBe('40px')
+
+    // Applying a layout does not touch the size.
+    const layouts = page.getByRole('button', { name: 'Layouts', exact: true })
+    test.skip(await layouts.count() === 0, 'No layout is approved for this build')
+    await layouts.click()
+    const picker = page.getByRole('dialog', { name: 'Layouts' })
+    await picker.getByRole('radio', { name: '1:1' }).click()
+    await picker.getByRole('button', { name: /^Classic layout, Images, Writing and Music, 1:1/ }).click()
+    await expect(picker).toBeHidden()
+    const style = () => page.evaluate(() => {
+      const el = document.querySelector('.ProseMirror')!
+      const s = getComputedStyle(el)
+      return [s.fontSize, s.lineHeight]
+    })
+    expect(await style()).toEqual(['40px', '52px'])
+
+    // The screenshot view keeps the typography, and leaves the stored choice as it was.
+    const geometry = (await describeCanvas(page)).panels.map(({ panelId, w, h }) => ({ panelId, w, h }))
+    await page.getByRole('button', { name: 'Board and panel options' }).click()
+    await page.getByRole('menuitem', { name: 'Prepare board for screenshot' }).click()
+    await expect(page.locator('.app-chrome')).toBeHidden()
+    await expect.poll(style).toEqual(['40px', '52px'])
+    expect(await page.evaluate(() => window.localStorage.getItem('mic:notes-editor-font-size'))).toBe('social')
+    expect((await describeCanvas(page)).panels.map(({ panelId, w, h }) => ({ panelId, w, h }))).toEqual(geometry)
   })
 })
 

@@ -34,9 +34,9 @@ export const textStyleChoices = {
     { value: 'typewriter', label: 'Typewriter' },
   ],
   size: [
-    { value: 'small', label: 'Small' },
-    { value: 'large', label: 'Large' },
-    { value: 'x-large', label: 'Extra large' },
+    { value: 'small', label: 'Smaller' },
+    { value: 'large', label: 'Larger' },
+    { value: 'x-large', label: 'Much larger' },
   ],
   color: [
     { value: 'muted', label: 'Muted' },

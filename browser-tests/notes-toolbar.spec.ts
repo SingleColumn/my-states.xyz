@@ -48,7 +48,7 @@ test.describe('the writing tools', () => {
     await expect(groups.nth(2).getByRole('menuitem').last()).toHaveText('Delete panel')
 
     // Text size and paper are one line each, not one line per value.
-    await expect(groups.nth(1).getByRole('group', { name: 'Text size' }).getByRole('menuitemradio')).toHaveCount(4)
+    await expect(groups.nth(1).getByRole('group', { name: 'Text size' }).getByRole('menuitemradio')).toHaveCount(6)
     await expect(groups.nth(1).getByRole('group', { name: 'Paper' }).getByRole('menuitemradio')).toHaveCount(3)
     await groups.nth(1).getByRole('menuitemradio', { name: 'Paper: Wide' }).click()
     await expect(menu).toBeVisible()
