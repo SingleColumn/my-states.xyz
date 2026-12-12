@@ -644,6 +644,9 @@
   font-family: Anton, Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif;
   font-weight: 400;
   line-height: 1.1;
+  /* Set, not left to inherit: some themes track their body text, and the face's
+     own spacing is none. */
+  letter-spacing: 0;
 }
 
 /* Bold and headings keep their weight inside these faces: the 500 and 400 above
