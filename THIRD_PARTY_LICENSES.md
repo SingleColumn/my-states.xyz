@@ -39,6 +39,9 @@ published `package.json`:
 | [idb](https://github.com/jakearchibald/idb) | 8.0.3 | ISC |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.3 | MIT |
 | [@fontsource-variable/inter](https://fontsource.org/) | 5.3.0 | OFL-1.1 (font) |
+| [@fontsource-variable/cormorant-garamond](https://fontsource.org/fonts/cormorant-garamond) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/cormorant-garamond-OFL-1.1.txt`](public/licenses/cormorant-garamond-OFL-1.1.txt) |
+| [@fontsource/montserrat](https://fontsource.org/fonts/montserrat) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/montserrat-OFL-1.1.txt`](public/licenses/montserrat-OFL-1.1.txt) |
+| [@fontsource/anton](https://fontsource.org/fonts/anton) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/anton-OFL-1.1.txt`](public/licenses/anton-OFL-1.1.txt) |
 
 ## Build and development tooling
 

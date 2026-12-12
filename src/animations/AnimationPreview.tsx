@@ -123,7 +123,7 @@ function renderNode(node: Node | undefined, cursor: { index: number; count: numb
     return (node.marks ?? []).reduce<React.ReactNode>((result, mark, index) => {
       const tag = mark.type === 'strong' ? 'strong' : mark.type === 'emphasis' ? 'em' : mark.type === 'inlineCode' ? 'code' : mark.type === 'strike_through' ? 's' : mark.type === 'underline' ? 'u' : mark.type === 'highlight' ? 'mark' : 'span'
       const attrs = mark.type === 'textStyle' ? {
-        'data-font': safeChoice(mark.attrs?.font, ['sans', 'serif', 'typewriter']),
+        'data-font': safeChoice(mark.attrs?.font, ['sans', 'serif', 'typewriter', 'cormorant-garamond', 'anton', 'montserrat-extrabold']),
         'data-size': safeChoice(mark.attrs?.size, ['small', 'large', 'x-large']),
         'data-color': safeChoice(mark.attrs?.color, ['muted', 'amber', 'red', 'blue', 'green']),
       } : {}
@@ -162,6 +162,8 @@ const baseCss = `
 .animation-pre { white-space: pre-wrap; font-family: var(--font-family-code); }
 .mark-strong { font-weight: 700; }.mark-em { font-style: italic; }.mark-code { font-family: var(--font-family-code); }.mark-s { text-decoration: line-through; }.mark-u { text-decoration: underline; }.mark-mark { background: var(--color-note-highlight); }
 .mark-span[data-font="serif"] { font-family: Georgia, "Times New Roman", serif; }.mark-span[data-font="sans"] { font-family: Arial, sans-serif; }.mark-span[data-font="typewriter"] { font-family: "Courier New", monospace; }
+.mark-span[data-font="cormorant-garamond"] { font-family: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, Georgia, serif; font-weight: 500; letter-spacing: .01em; }.mark-span[data-font="anton"] { font-family: Anton, Impact, "Arial Narrow Bold", sans-serif; font-weight: 400; }.mark-span[data-font="montserrat-extrabold"] { font-family: Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 800; letter-spacing: .05em; }.mark-strong .mark-span[data-font="montserrat-extrabold"], .mark-span[data-font="montserrat-extrabold"] .mark-strong { font-weight: 900; }
+:is(.mark-strong, .animation-h1, .animation-h2, .animation-h3) .mark-span[data-font] { font-weight: inherit; }
 .mark-span[data-size="small"] { font-size: .8em; }.mark-span[data-size="large"] { font-size: 1.25em; }.mark-span[data-size="x-large"] { font-size: 1.6em; }
 .mark-span[data-color="muted"] { color: var(--color-text-muted); }.mark-span[data-color="amber"] { color: #d98a00; }.mark-span[data-color="red"] { color: #dc3f35; }.mark-span[data-color="blue"] { color: #2f85dc; }.mark-span[data-color="green"] { color: #2f9e55; }
 .animation-paper img { max-width: 100%; }.word { display: inline; }

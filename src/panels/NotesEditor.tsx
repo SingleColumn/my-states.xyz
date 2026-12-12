@@ -16,7 +16,7 @@ import { linkEditorTooltip, NotesLinkEditor, removeLinkCommand } from './NotesLi
 import { insertMenu, NotesInsertMenu } from './NotesInsertMenu'
 import { configureUnderlineStringify, toggleUnderlineCommand, underlineKeymap, underlineRemark, underlineSchema } from './notesUnderline'
 import { configureHighlightStringify, highlightInputRule, highlightKeymap, highlightRemark, highlightSchema, toggleHighlightCommand } from './notesHighlight'
-import { configureTextStyleStringify, textStyleRemark, textStyleSchema } from './notesTextStyle'
+import { configureTextStyleStringify, textStyleRemark, textStyleSchema, wholeFaceLeading } from './notesTextStyle'
 import { pastePlainText } from './notesClipboard'
 import { NotesWritingToolbar } from './NotesWritingToolbar'
 import { configureImageSize, imageSizeRemark, lonePictureCentring, NotesImageView } from './notesImage'
@@ -266,6 +266,7 @@ function NotesEditorInner({ markdown, document: noteDocument, placeholder, readO
       .use(highlightInputRule)
       .use(textStyleRemark)
       .use(textStyleSchema)
+      .use(wholeFaceLeading)
       .use(changeReporter((doc, stats, title) => onChangeRef.current({ schemaVersion: NOTE_DOCUMENT_SCHEMA_VERSION, doc: doc.toJSON() as Record<string, unknown> }, stats, title)))
       .use(titleFirstLine())
       .use(placeholderPlugin(placeholder))
