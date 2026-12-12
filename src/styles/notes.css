@@ -665,13 +665,16 @@
 .notes-editor-content span[data-font="montserrat-extrabold"] :is(strong, b) { font-weight: 900; }
 
 /* A line height on a span can only make a line taller, never tighter than the
-   paragraph around it, so a paragraph set wholly in Anton takes Anton's leading
-   itself. That is what a short stack of poster lines needs. Words set larger
-   by hand keep the larger leading their size already asks for. */
-.notes-editor-content p:has(> span[data-font="anton"]:only-child:not([data-size])) {
+   paragraph around it, so a paragraph set wholly in one of these faces takes the
+   face's leading itself. The editor marks such a paragraph (notesTextStyle.ts,
+   wholeFaceLeading): a stylesheet cannot tell "all in the face" from "one word
+   in it among plain ones", and squeezing the plain lines would be wrong. That is
+   what a short stack of poster lines needs. Words set larger by hand are left
+   out of the marking, as their size already asks for larger leading. */
+.notes-editor-content p[data-face-leading="anton"] {
   line-height: calc(var(--notes-editor-font-size, var(--font-size-notes-editor)) * 1.1);
 }
-.notes-editor-content p:has(> span[data-font="montserrat-extrabold"]:only-child:not([data-size])) {
+.notes-editor-content p[data-face-leading="montserrat-extrabold"] {
   line-height: calc(var(--notes-editor-font-size, var(--font-size-notes-editor)) * 1.15);
 }
 

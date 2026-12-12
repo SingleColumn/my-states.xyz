@@ -3,7 +3,9 @@ import type { Ctx } from '@milkdown/ctx'
 import type { Mark, MarkType, Node as ProseNode } from '@milkdown/prose/model'
 import type { EditorState } from '@milkdown/prose/state'
 import type { EditorView } from '@milkdown/prose/view'
-import { $markSchema, $remark } from '@milkdown/utils'
+import { $markSchema, $prose, $remark } from '@milkdown/utils'
+import { Plugin, PluginKey } from '@milkdown/prose/state'
+import { Decoration, DecorationSet } from '@milkdown/prose/view'
 
 /**
  * The font, size and colour of selected words.
@@ -256,3 +258,59 @@ type TextStyleHandler = (
   },
   info: unknown,
 ) => string
+
+/**
+ * The faces that set their own leading, and the multiple of the text size each
+ * asks for. A line height on a span can only make a line taller, never tighter
+ * than its paragraph, so these take effect on the paragraph itself, and only
+ * when every word of it is in the face.
+ */
+const faceLeading = new Set(['anton', 'montserrat-extrabold'])
+
+/** The face a paragraph is set wholly in, or null when any of it is not. */
+export function wholeFaceOf(paragraph: ProseNode): string | null {
+  let face: string | null | undefined
+  let words = false
+  paragraph.forEach((child) => {
+    if (face === null) return
+    if (child.isText && child.text?.trim()) words = true
+    // A line break between lines of the face does not break the run.
+    if (!child.isText && child.type.name === 'hardbreak') return
+    const mark = child.marks.find((candidate) => candidate.type.name === 'textStyle')
+    const attrs = mark?.attrs as TextStyle | undefined
+    const own = attrs?.font && faceLeading.has(attrs.font) && !attrs.size ? attrs.font : null
+    face = face === undefined || face === own ? own : null
+  })
+  return words && face ? face : null
+}
+
+function wholeFaceParagraphs(doc: ProseNode) {
+  const decorations: Decoration[] = []
+  doc.descendants((node, position) => {
+    if (node.type.name !== 'paragraph') return true
+    const face = wholeFaceOf(node)
+    if (face) decorations.push(Decoration.node(position, position + node.nodeSize, { 'data-face-leading': face }))
+    return false
+  })
+  return DecorationSet.create(doc, decorations)
+}
+
+/**
+ * Marks a paragraph that is wholly one of the faces above, for the stylesheet
+ * to give its leading. A class on the paragraph rather than a CSS `:only-child`
+ * rule, because that rule cannot see words around a styled one: text is not an
+ * element, so "plain words and one Anton word" looked like "all Anton" and the
+ * plain lines were squeezed too. The same reason as lonePictureCentring.
+ */
+export const wholeFaceLeading = $prose(() => new Plugin({
+  key: new PluginKey('notesWholeFaceLeading'),
+  state: {
+    init: (_, state) => wholeFaceParagraphs(state.doc),
+    apply: (tr, set) => tr.docChanged ? wholeFaceParagraphs(tr.doc) : set,
+  },
+  props: {
+    decorations(state) {
+      return this.getState(state)
+    },
+  },
+}))

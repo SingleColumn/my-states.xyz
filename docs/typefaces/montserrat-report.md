@@ -113,7 +113,7 @@ New and extended tests (`notes-typefaces.spec.ts`, `notesTextStyle.test.ts`):
 - **Capture.** The app has no capture mechanism, so there is nothing to wait for. The screenshots here are Playwright captures of the live panel. I did not test other device pixel ratios, other canvas zoom levels, or a cold load against late font loading (`font-display: swap` means a first paint may briefly use the fallback).
 - **Switching boards, Canvas and Editor modes, hiding and maximising the panel, layout presets and undo.** Not tested for Montserrat specifically. The choice is part of the note text, so I expect these to behave like the other fonts, but that is an assumption.
 - **Cursor and selection when choosing a typeface.** Not specifically retested; the Font menu code path is unchanged.
-- **Other browsers.** Chromium only. The Montserrat paragraph-leading rule uses `:has()`.
+- **Other browsers.** Chromium only. The paragraph leading comes from an editor plugin, not browser-specific CSS.
 - **Headings, blockquotes, lists, links, footnotes and embeds with Montserrat.** Not individually tested. A heading inside a span keeps the heading's weight by an existing rule.
 - The brief's 1:1 and 16:9 evaluation covered one composition at 16:9 and the others at 1:1.
 

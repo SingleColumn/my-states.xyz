@@ -115,7 +115,7 @@ None found. The screenshots come from the same live rendering, and there is no s
 - 1:1 and 16:9 panel shapes. I used the default portrait panel only. No resizing or presets were tested.
 - A shared board opened in a second browser. Export and import is verified, and the shared board carries the same Markdown. Fonts ship with the app, so nothing needs installing. I did not run a share round trip.
 - Capture at other device pixel ratios, canvas zoom levels or after a cold load. A cold load was not tested against fonts finishing late. `font-display: swap` means a first paint can briefly use the fallback.
-- Browsers other than Chromium. The Anton paragraph rule uses `:has()`; without it, Anton only loses its tighter leading.
+- Browsers other than Chromium. The paragraph leading is applied by an editor plugin (`wholeFaceLeading`), not by a `:has()` rule.
 - Appearance on a phone. Not tested.
 
 ## 10. Known limitations
@@ -126,7 +126,7 @@ None found. The screenshots come from the same live rendering, and there is no s
 
 ## 11. Decisions for you
 
-A. **Anton leading.** Because a span cannot tighten a paragraph, I added a rule: a paragraph that is wholly one Anton span gets 1.1 leading, unless it has a manual size. A paragraph that mixes Anton with other text keeps the normal leading, so lines never collide. Alternative: drop the rule, and Anton keeps the base leading (1.3 at the social sizes).
+A. **Anton leading.** Because a span cannot tighten a paragraph, I added a rule: a paragraph set wholly in Anton, with no manual size, is marked by an editor plugin and gets 1.1 leading. (An earlier `:only-child` CSS rule also matched a paragraph with one Anton word among plain text, because CSS ignores text nodes. A review caught it and the plugin replaced it.) A paragraph that mixes Anton with other text keeps the normal leading, so lines never collide. Alternative: drop the rule, and Anton keeps the base leading (1.3 at the social sizes).
 B. **Menu preview.** I showed all five Font options in their own face, not only the two new ones, so the list looks consistent. Say if you want the old three left plain.
 C. **Poster scale.** Is 48px enough for Anton, or do you want a larger size step? Separate piece of work.
 D. **Colours.** Composition A and B need custom colours the app does not offer. Do you want preset colours added later? Out of scope here.

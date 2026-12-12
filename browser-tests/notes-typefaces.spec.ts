@@ -266,6 +266,26 @@ for (const face of typefaces) {
   })
 }
 
+test.describe('paragraph leading of the tight faces', () => {
+  for (const [value, ratio] of [['anton', 1.1], ['montserrat-extrabold', 1.15]] as const) {
+    test(`${value}: tight only when the whole paragraph is in the face, never for one word among plain ones`, async ({ page }) => {
+      const { notes, body } = await openNote(page)
+      await dispatch(page, {
+        kind: 'note.setContent',
+        panelId: notes.panelId,
+        content: `Title\n\n<span data-font="${value}">ALL IN THE FACE</span>\n\nPlain words around <span data-font="${value}">one</span> styled word.\n`,
+      })
+      const leading = (text: string) => body.locator('p', { hasText: text }).evaluate((node) => ({ ratio: parseFloat(getComputedStyle(node).lineHeight) / parseFloat(getComputedStyle(node).fontSize), marked: node.getAttribute('data-face-leading') }))
+      const whole = await leading('ALL IN THE FACE')
+      expect(whole.marked).toBe(value)
+      expect(whole.ratio).toBeCloseTo(ratio, 2)
+      const mixed = await leading('Plain words around')
+      expect(mixed.marked).toBeNull()
+      expect(mixed.ratio).toBeGreaterThan(1.2)
+    })
+  }
+})
+
 test.describe('Montserrat ExtraBold', () => {
   test('keeps real faces: 900 for bold and a true 800 italic, with the case left as typed', async ({ page }) => {
     const { notes, body } = await openNote(page)
