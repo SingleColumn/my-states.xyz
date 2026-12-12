@@ -622,6 +622,66 @@
 .notes-editor-content span[data-font="sans"] { font-family: "Helvetica Neue", Helvetica, "Segoe UI", Arial, sans-serif; }
 .notes-editor-content span[data-font="serif"] { font-family: Georgia, "Times New Roman", serif; }
 .notes-editor-content span[data-font="typewriter"] { font-family: "Courier New", Courier, monospace; }
+
+/* The two lettering faces. Each carries its own weight, leading and spacing, as
+   a typeface does, so choosing one needs no further setting.
+
+   Cormorant Garamond is drawn thin, so it is set at Medium (500) to stay legible
+   on dark pages and small screens. Its bold and italic are real faces, which the
+   app's `font-synthesis: none` requires.
+
+   Anton is one heavy weight with no bold or italic: Bold and Italic on it change
+   nothing, rather than being faked. Its 400 is deliberate; raising it would only
+   make the browser invent a heavier face. Choosing it never changes the case of
+   the words. */
+.notes-editor-content span[data-font="cormorant-garamond"] {
+  font-family: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "EB Garamond", Georgia, serif;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+.notes-editor-content span[data-font="anton"] {
+  font-family: Anton, Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+/* Bold and headings keep their weight inside these faces: the 500 and 400 above
+   are a face's own default, not a reason to undo bold the writer asked for. */
+.notes-editor-content :is(strong, b, h1, h2, h3, h4, h5, h6) span[data-font] { font-weight: inherit; }
+.notes-editor-content span[data-font="anton"] :is(strong, b) { font-weight: 400; }
+
+/* Montserrat ExtraBold is a real 800, with real 800 italics. Bold inside it goes
+   to 900, a genuine heavier face, so bold still reads against a default that is
+   already extra bold. The open letter spacing is in em so it grows with the
+   size; the leading is the paragraph rule below. */
+.notes-editor-content span[data-font="montserrat-extrabold"] {
+  font-family: Montserrat, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
+}
+.notes-editor-content strong span[data-font="montserrat-extrabold"],
+.notes-editor-content span[data-font="montserrat-extrabold"] :is(strong, b) { font-weight: 900; }
+
+/* A line height on a span can only make a line taller, never tighter than the
+   paragraph around it, so a paragraph set wholly in Anton takes Anton's leading
+   itself. That is what a short stack of poster lines needs. Words set larger
+   by hand keep the larger leading their size already asks for. */
+.notes-editor-content p:has(> span[data-font="anton"]:only-child:not([data-size])) {
+  line-height: calc(var(--notes-editor-font-size, var(--font-size-notes-editor)) * 1.1);
+}
+.notes-editor-content p:has(> span[data-font="montserrat-extrabold"]:only-child:not([data-size])) {
+  line-height: calc(var(--notes-editor-font-size, var(--font-size-notes-editor)) * 1.15);
+}
+
+/* Each choice in the Font menu shown in its own face. */
+.notes-text-style-select option[value="sans"] { font-family: "Helvetica Neue", Helvetica, "Segoe UI", Arial, sans-serif; }
+.notes-text-style-select option[value="serif"] { font-family: Georgia, "Times New Roman", serif; }
+.notes-text-style-select option[value="typewriter"] { font-family: "Courier New", Courier, monospace; }
+.notes-text-style-select option[value="cormorant-garamond"] { font-family: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, Georgia, serif; font-weight: 500; }
+.notes-text-style-select option[value="anton"] { font-family: Anton, Impact, "Arial Narrow Bold", sans-serif; font-weight: 400; }
+.notes-text-style-select option[value="montserrat-extrabold"] { font-family: Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 800; }
 .notes-editor-content span[data-size="small"] { font-size: 0.8em; }
 .notes-editor-content span[data-size="large"] { font-size: 1.25em; line-height: 1.35; }
 .notes-editor-content span[data-size="x-large"] { font-size: 1.6em; line-height: 1.3; }

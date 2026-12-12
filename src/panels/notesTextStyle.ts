@@ -32,6 +32,11 @@ export const textStyleChoices = {
     { value: 'sans', label: 'Sans serif' },
     { value: 'serif', label: 'Serif' },
     { value: 'typewriter', label: 'Typewriter' },
+    // The two lettering faces. Values are stable names, and are what a note and
+    // a saved board hold; the typeface itself lives in notes.css.
+    { value: 'cormorant-garamond', label: 'Cormorant Garamond' },
+    { value: 'anton', label: 'Anton' },
+    { value: 'montserrat-extrabold', label: 'Montserrat ExtraBold' },
   ],
   size: [
     { value: 'small', label: 'Smaller' },
