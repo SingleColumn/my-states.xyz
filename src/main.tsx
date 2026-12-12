@@ -15,6 +15,26 @@ import 'tldraw/tldraw.css'
 // prose around it, which is to say not at all.
 import '@fontsource-variable/inter'
 import '@fontsource-variable/inter/wght-italic.css'
+// The Writing panel's two lettering faces. Declaring them costs nothing: the
+// browser fetches a file only when text in that face is on the page, and only
+// the subset (Latin, Latin Extended, ...) the text needs. Cormorant is variable
+// with a real italic and bold; Anton has one weight and no italic.
+import '@fontsource-variable/cormorant-garamond'
+import '@fontsource-variable/cormorant-garamond/wght-italic.css'
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/anton/latin-ext-400.css'
+// Montserrat, static files rather than the variable font: the ExtraBold the
+// face is chosen for is one 19 kB file, where the variable font is 38 kB for
+// every weight. 800 is its weight, 900 is what bold becomes inside it, each
+// with a real italic. Four files per subset, each fetched only when used.
+import '@fontsource/montserrat/latin-800.css'
+import '@fontsource/montserrat/latin-800-italic.css'
+import '@fontsource/montserrat/latin-900.css'
+import '@fontsource/montserrat/latin-900-italic.css'
+import '@fontsource/montserrat/latin-ext-800.css'
+import '@fontsource/montserrat/latin-ext-800-italic.css'
+import '@fontsource/montserrat/latin-ext-900.css'
+import '@fontsource/montserrat/latin-ext-900-italic.css'
 import './design-tokens.css'
 import './theme.css'
 import './styles.css'
