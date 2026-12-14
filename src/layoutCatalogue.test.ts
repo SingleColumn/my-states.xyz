@@ -2,25 +2,27 @@ import './test/setup'
 import { describe, expect, it } from 'vitest'
 import type { IndexKey, TLShapeId } from 'tldraw'
 import { planArrangement, validateArrangementDefinition } from './arrangement'
-import { aspectRatioDifference, getLayoutPreset, getLayoutPresets, getLayoutPresetsByFamily, LAYOUT_FAMILY_SLOT_TYPES, validateLayoutCatalogue, validateLayoutPreset, type LayoutPresetDefinition } from './layoutCatalogue'
+import { aspectRatioDifference, getLayoutPreset, getLayoutPresets, getLayoutPresetsByFamily, LAYOUT_FAMILY_SLOT_TYPES, supportedRatios, validateLayoutCatalogue, validateLayoutPreset, type LayoutPresetDefinition } from './layoutCatalogue'
 import { getPanelMinimumSize } from './panelLayout'
 import type { CommandPanel } from './presentationCommands'
 
 const catalogue = getLayoutPresets()
 
 describe('the layout catalogue', () => {
-  it('has exactly the eight agreed entries, with stable unique ids', () => {
+  it('has exactly the eight approved entries and the draft Writing-led square, with stable unique ids', () => {
     expect(catalogue.map((entry) => `${entry.family}/${entry.variant}/${entry.aspectRatio}`).sort()).toEqual([
       'images-music/balanced/16:9', 'images-music/balanced/1:1',
       'images-writing-music/classic/16:9', 'images-writing-music/classic/1:1',
       'images-writing-music/writing-led/16:9', 'images-writing-music/writing-led/1:1',
       'images-writing/balanced/16:9', 'images-writing/balanced/1:1',
+      'images-writing/writing-led/1:1',
     ])
     expect(catalogue.map((entry) => entry.id).sort()).toEqual([
       'images-music-balanced-1-1', 'images-music-balanced-16-9',
       'images-writing-balanced-1-1', 'images-writing-balanced-16-9',
       'images-writing-music-classic-1-1', 'images-writing-music-classic-16-9',
       'images-writing-music-writing-led-1-1', 'images-writing-music-writing-led-16-9',
+      'images-writing-writing-led-1-1',
     ])
     expect(validateLayoutCatalogue(catalogue)).toEqual([])
   })
@@ -59,7 +61,9 @@ describe('the layout catalogue', () => {
 
   it('each 1:1 variant is authored on its own, not a rescaled 16:9 one', () => {
     for (const square of catalogue.filter((entry) => entry.aspectRatio === '1:1')) {
-      const wide = catalogue.find((entry) => entry.family === square.family && entry.variant === square.variant && entry.aspectRatio === '16:9')!
+      const wide = catalogue.find((entry) => entry.family === square.family && entry.variant === square.variant && entry.aspectRatio === '16:9')
+      // A variant drawn only for squares has no widescreen twin to be a rescale of.
+      if (!wide) { expect(supportedRatios(square.family, square.variant), square.id).toEqual(['1:1']); continue }
       const proportions = (entry: LayoutPresetDefinition) => entry.slots.map((slot) => [slot.type, slot.w / entry.reference.w, slot.h / entry.reference.h])
       // No slot keeps both of its relative proportions: not a uniform or per-axis rescale.
       const same = proportions(square).filter(([type, w, h]) => proportions(wide).some(([t, w2, h2]) => t === type && Math.abs((w as number) - (w2 as number)) < 1e-9 && Math.abs((h as number) - (h2 as number)) < 1e-9))
@@ -82,12 +86,30 @@ describe('the layout catalogue', () => {
     expect(Object.isFrozen(catalogue)).toBe(true)
     for (const entry of catalogue) {
       expect(Object.isFrozen(entry) && Object.isFrozen(entry.reference) && Object.isFrozen(entry.slots) && entry.slots.every(Object.isFrozen), entry.id).toBe(true)
-      // Approved by the owner on 2026-12-10 (R2A), all eight as drawn.
-      expect(entry.status).toBe('approved')
+      // Approved by the owner on 2026-12-10 (R2A), the first eight as drawn; Writing-led square awaits review.
+      expect(entry.status).toBe(entry.id === 'images-writing-writing-led-1-1' ? 'draft' : 'approved')
     }
     expect(getLayoutPreset('images-writing-balanced-1-1')?.family).toBe('images-writing')
     expect(getLayoutPreset('nope')).toBeUndefined()
     expect(getLayoutPresetsByFamily('images-writing-music').map((e) => e.id).sort()).toEqual(['images-writing-music-classic-1-1', 'images-writing-music-classic-16-9', 'images-writing-music-writing-led-1-1', 'images-writing-music-writing-led-16-9'])
+  })
+
+  it('Images + Writing Writing-led is square only, about 35:65, with Writing the wider panel', () => {
+    const entry = getLayoutPreset('images-writing-writing-led-1-1')!
+    expect(entry).toMatchObject({ family: 'images-writing', variant: 'writing-led', aspectRatio: '1:1', status: 'draft', reference: { w: 900, h: 900 } })
+    expect(entry.slots).toEqual([
+      { type: 'slideshow', x: 0, y: 0, w: 320, h: 900 },
+      { type: 'notes', x: 335, y: 0, w: 565, h: 900 },
+    ])
+    // 320 is the Images panel's minimum width; the proposed 310 is not a valid panel.
+    expect(getPanelMinimumSize('slideshow', false).w).toBe(320)
+    expect(validateArrangementDefinition({ ...entry, slots: [{ ...entry.slots[0], w: 310 }, entry.slots[1]] })).not.toBeNull()
+    expect(supportedRatios('images-writing', 'writing-led')).toEqual(['1:1'])
+    expect(supportedRatios('images-writing', 'balanced')).toEqual(['16:9', '1:1'])
+    // Asking for the widescreen twin is not a hole the validator skips: it is refused.
+    expect(validateLayoutCatalogue([...catalogue, { ...entry, id: 'images-writing-writing-led-16-9', aspectRatio: '16:9', reference: { w: 1600, h: 900 } }]).some((p) => p.problem === 'unsupported-ratio')).toBe(true)
+    // ...and the square one is required: dropping it is reported, not tolerated.
+    expect(validateLayoutCatalogue(catalogue.filter((e) => e.id !== entry.id))).toEqual([{ id: 'images-writing-writing-led-1:1', problem: 'missing-entry' }])
   })
 
   it('catalogue validation reports what is wrong, and never repairs it', () => {

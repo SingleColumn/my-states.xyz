@@ -1,0 +1,8162 @@
+[
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 317,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 203,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 455,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 140,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 60,
+  "linesRendered": 18,
+  "linesVisible": 16,
+  "passageHeight": 823,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 60,
+  "linesRendered": 22,
+  "linesVisible": 16,
+  "passageHeight": 1007,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 375,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 174,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 501,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 186,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 60,
+  "linesRendered": 72,
+  "linesVisible": 16,
+  "passageHeight": 3343,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 433,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 15,
+  "linesVisible": 15,
+  "passageHeight": 727,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 173,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 40,
+  "linesRendered": 25,
+  "linesVisible": 15,
+  "passageHeight": 1217,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 40,
+  "linesRendered": 31,
+  "linesVisible": 15,
+  "passageHeight": 1511,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 14,
+  "linesVisible": 14,
+  "passageHeight": 690,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 37,
+  "linesRendered": 16,
+  "linesVisible": 15,
+  "passageHeight": 776,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 40,
+  "linesRendered": 106,
+  "linesVisible": 15,
+  "passageHeight": 5222,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 325,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 463,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 138,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 63,
+  "linesRendered": 17,
+  "linesVisible": 16,
+  "passageHeight": 785,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 63,
+  "linesRendered": 20,
+  "linesVisible": 16,
+  "passageHeight": 923,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 383,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 172,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 509,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 181,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 63,
+  "linesRendered": 69,
+  "linesVisible": 16,
+  "passageHeight": 3213,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 6,
+  "linesVisible": 6,
+  "passageHeight": 273,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 179,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 411,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 127,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 15,
+  "linesVisible": 15,
+  "passageHeight": 687,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 71,
+  "linesRendered": 18,
+  "linesVisible": 16,
+  "passageHeight": 825,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 377,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 149,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 457,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 167,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 71,
+  "linesRendered": 61,
+  "linesVisible": 16,
+  "passageHeight": 2839,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 6,
+  "linesVisible": 6,
+  "passageHeight": 282,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 189,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 423,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 132,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 15,
+  "linesVisible": 15,
+  "passageHeight": 705,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 69,
+  "linesRendered": 19,
+  "linesVisible": 16,
+  "passageHeight": 893,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 388,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 155,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 470,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 172,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 69,
+  "linesRendered": 62,
+  "linesVisible": 16,
+  "passageHeight": 2950,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 225,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 203,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 363,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 140,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 593,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 81,
+  "linesRendered": 16,
+  "linesVisible": 16,
+  "passageHeight": 731,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 375,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 174,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 363,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 186,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 81,
+  "linesRendered": 52,
+  "linesVisible": 16,
+  "passageHeight": 2423,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 278,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 384,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 531,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 173,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 54,
+  "linesRendered": 18,
+  "linesVisible": 15,
+  "passageHeight": 874,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 54,
+  "linesRendered": 22,
+  "linesVisible": 15,
+  "passageHeight": 1070,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 396,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 531,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 216,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 54,
+  "linesRendered": 74,
+  "linesVisible": 15,
+  "passageHeight": 3654,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 233,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 325,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 138,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 555,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 81,
+  "linesRendered": 15,
+  "linesVisible": 15,
+  "passageHeight": 693,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 383,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 172,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 371,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 181,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 85,
+  "linesRendered": 50,
+  "linesVisible": 16,
+  "passageHeight": 2339,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 274,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 4,
+  "linesVisible": 4,
+  "passageHeight": 181,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 179,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 319,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 127,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 503,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 81,
+  "linesRendered": 14,
+  "linesVisible": 14,
+  "passageHeight": 641,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 377,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 149,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 319,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 167,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 92,
+  "linesRendered": 47,
+  "linesVisible": 16,
+  "passageHeight": 2195,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 235,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 189,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 329,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 132,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 564,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 81,
+  "linesRendered": 14,
+  "linesVisible": 14,
+  "passageHeight": 658,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 388,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 155,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 329,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 172,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 92,
+  "linesRendered": 47,
+  "linesVisible": 16,
+  "passageHeight": 2245,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 257,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 33,
+  "linesVisible": 4,
+  "passageHeight": 1549,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 278,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 24,
+  "linesRendered": 46,
+  "linesVisible": 4,
+  "passageHeight": 2282,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 324,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 35,
+  "linesRendered": 32,
+  "linesVisible": 4,
+  "passageHeight": 1511,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 274,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 37,
+  "linesRendered": 30,
+  "linesVisible": 4,
+  "passageHeight": 1413,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 36,
+  "linesRendered": 31,
+  "linesVisible": 4,
+  "passageHeight": 1493,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 257,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 23,
+  "linesRendered": 84,
+  "linesVisible": 7,
+  "passageHeight": 3895,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 13,
+  "linesRendered": 121,
+  "linesVisible": 6,
+  "passageHeight": 6006,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 25,
+  "linesRendered": 80,
+  "linesVisible": 7,
+  "passageHeight": 3719,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 28,
+  "linesRendered": 72,
+  "linesVisible": 7,
+  "passageHeight": 3345,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 24,
+  "linesRendered": 73,
+  "linesVisible": 6,
+  "passageHeight": 3467,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 46,
+  "linesRendered": 84,
+  "linesVisible": 16,
+  "passageHeight": 3895,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 121,
+  "linesVisible": 15,
+  "passageHeight": 6006,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 52,
+  "linesRendered": 80,
+  "linesVisible": 16,
+  "passageHeight": 3719,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 206,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 60,
+  "linesRendered": 72,
+  "linesVisible": 16,
+  "passageHeight": 3345,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 182,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 36,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "36px",
+   "lineHeight": "46px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 60,
+  "linesRendered": 73,
+  "linesVisible": 16,
+  "passageHeight": 3467,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 410,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 226,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 618,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 156,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 44,
+  "linesRendered": 20,
+  "linesVisible": 14,
+  "passageHeight": 1034,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 44,
+  "linesRendered": 24,
+  "linesVisible": 14,
+  "passageHeight": 1242,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 422,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 193,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 670,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 207,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 44,
+  "linesRendered": 81,
+  "linesVisible": 14,
+  "passageHeight": 4242,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 549,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 31,
+  "linesRendered": 17,
+  "linesVisible": 13,
+  "passageHeight": 941,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 192,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 31,
+  "linesRendered": 28,
+  "linesVisible": 13,
+  "passageHeight": 1557,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 31,
+  "linesRendered": 34,
+  "linesVisible": 13,
+  "passageHeight": 1893,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 27,
+  "linesRendered": 14,
+  "linesVisible": 13,
+  "passageHeight": 785,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 28,
+  "linesRendered": 17,
+  "linesVisible": 13,
+  "passageHeight": 941,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 31,
+  "linesRendered": 111,
+  "linesVisible": 13,
+  "passageHeight": 6241,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 360,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 418,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 626,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 152,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 44,
+  "linesRendered": 20,
+  "linesVisible": 14,
+  "passageHeight": 1042,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 44,
+  "linesRendered": 24,
+  "linesVisible": 14,
+  "passageHeight": 1250,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 430,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 626,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 199,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 44,
+  "linesRendered": 78,
+  "linesVisible": 14,
+  "passageHeight": 4094,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 360,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 198,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 516,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 142,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 53,
+  "linesRendered": 18,
+  "linesVisible": 14,
+  "passageHeight": 932,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 53,
+  "linesRendered": 22,
+  "linesVisible": 14,
+  "passageHeight": 1140,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 424,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 166,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 568,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 186,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 53,
+  "linesRendered": 71,
+  "linesVisible": 14,
+  "passageHeight": 3724,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 370,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 582,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 146,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 52,
+  "linesRendered": 18,
+  "linesVisible": 14,
+  "passageHeight": 953,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 52,
+  "linesRendered": 22,
+  "linesVisible": 14,
+  "passageHeight": 1165,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 435,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 173,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 635,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 191,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 52,
+  "linesRendered": 72,
+  "linesVisible": 14,
+  "passageHeight": 3851,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 254,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 226,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 462,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 156,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 63,
+  "linesRendered": 15,
+  "linesVisible": 14,
+  "passageHeight": 774,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 63,
+  "linesRendered": 18,
+  "linesVisible": 14,
+  "passageHeight": 930,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 422,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 193,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 462,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 207,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 63,
+  "linesRendered": 59,
+  "linesVisible": 14,
+  "passageHeight": 3098,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 437,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 717,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 192,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 41,
+  "linesRendered": 21,
+  "linesVisible": 13,
+  "passageHeight": 1165,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 41,
+  "linesRendered": 25,
+  "linesVisible": 13,
+  "passageHeight": 1389,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 449,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 717,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 240,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 41,
+  "linesRendered": 82,
+  "linesVisible": 13,
+  "passageHeight": 4617,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 262,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 470,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 152,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 14,
+  "linesVisible": 14,
+  "passageHeight": 730,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 64,
+  "linesRendered": 18,
+  "linesVisible": 14,
+  "passageHeight": 938,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 430,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 190,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 470,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 199,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 64,
+  "linesRendered": 58,
+  "linesVisible": 14,
+  "passageHeight": 3054,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 256,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 198,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 412,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 142,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 672,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 75,
+  "linesRendered": 15,
+  "linesVisible": 14,
+  "passageHeight": 776,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 424,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 166,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 412,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 186,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 75,
+  "linesRendered": 51,
+  "linesVisible": 14,
+  "passageHeight": 2684,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 269,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 5,
+  "linesVisible": 5,
+  "passageHeight": 264,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 210,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 423,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 146,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 64,
+  "linesRendered": 13,
+  "linesVisible": 13,
+  "passageHeight": 688,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 71,
+  "linesRendered": 16,
+  "linesVisible": 14,
+  "passageHeight": 847,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 435,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 173,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 423,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 191,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 71,
+  "linesRendered": 53,
+  "linesVisible": 14,
+  "passageHeight": 2844,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 30,
+  "linesRendered": 37,
+  "linesVisible": 4,
+  "passageHeight": 1954,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 16,
+  "linesRendered": 53,
+  "linesVisible": 3,
+  "passageHeight": 2993,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 360,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 32,
+  "linesRendered": 36,
+  "linesVisible": 4,
+  "passageHeight": 1910,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 302,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 34,
+  "linesRendered": 34,
+  "linesVisible": 4,
+  "passageHeight": 1800,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 269,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 34,
+  "linesVisible": 4,
+  "passageHeight": 1837,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 286,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 17,
+  "linesRendered": 92,
+  "linesVisible": 6,
+  "passageHeight": 4814,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 11,
+  "linesRendered": 130,
+  "linesVisible": 5,
+  "passageHeight": 7305,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 19,
+  "linesRendered": 86,
+  "linesVisible": 6,
+  "passageHeight": 4510,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 20,
+  "linesRendered": 82,
+  "linesVisible": 6,
+  "passageHeight": 4296,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 19,
+  "linesRendered": 84,
+  "linesVisible": 6,
+  "passageHeight": 4487,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 40,
+  "linesRendered": 92,
+  "linesVisible": 14,
+  "passageHeight": 4814,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 233,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 28,
+  "linesRendered": 130,
+  "linesVisible": 13,
+  "passageHeight": 7305,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 264,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 41,
+  "linesRendered": 86,
+  "linesVisible": 14,
+  "passageHeight": 4510,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 227,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 44,
+  "linesRendered": 82,
+  "linesVisible": 14,
+  "passageHeight": 4296,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 202,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 40,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "40px",
+   "lineHeight": "52px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 41,
+  "linesRendered": 84,
+  "linesVisible": 14,
+  "passageHeight": 4487,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 211,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 551,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 271,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 33,
+  "linesRendered": 15,
+  "linesVisible": 12,
+  "passageHeight": 923,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 187,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 33,
+  "linesRendered": 26,
+  "linesVisible": 12,
+  "passageHeight": 1605,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 33,
+  "linesRendered": 31,
+  "linesVisible": 12,
+  "passageHeight": 1915,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 12,
+  "linesVisible": 12,
+  "passageHeight": 749,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 232,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 28,
+  "linesRendered": 16,
+  "linesVisible": 12,
+  "passageHeight": 985,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 248,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 101,
+  "linesVisible": 12,
+  "passageHeight": 6291,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 371,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 18,
+  "linesRendered": 13,
+  "linesVisible": 11,
+  "passageHeight": 834,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 23,
+  "linesRendered": 20,
+  "linesVisible": 11,
+  "passageHeight": 1289,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 230,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 23,
+  "linesRendered": 33,
+  "linesVisible": 11,
+  "passageHeight": 2134,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 23,
+  "linesRendered": 42,
+  "linesVisible": 11,
+  "passageHeight": 2719,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 18,
+  "linesRendered": 17,
+  "linesVisible": 11,
+  "passageHeight": 1106,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 16,
+  "linesRendered": 22,
+  "linesVisible": 11,
+  "passageHeight": 1419,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 23,
+  "linesRendered": 141,
+  "linesVisible": 11,
+  "passageHeight": 9190,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 570,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 263,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 35,
+  "linesRendered": 14,
+  "linesVisible": 12,
+  "passageHeight": 885,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 179,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 35,
+  "linesRendered": 23,
+  "linesVisible": 12,
+  "passageHeight": 1452,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 35,
+  "linesRendered": 28,
+  "linesVisible": 12,
+  "passageHeight": 1767,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 645,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 30,
+  "linesRendered": 15,
+  "linesVisible": 12,
+  "passageHeight": 948,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 235,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 35,
+  "linesRendered": 92,
+  "linesVisible": 12,
+  "passageHeight": 5835,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 562,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 38,
+  "linesRendered": 13,
+  "linesVisible": 12,
+  "passageHeight": 814,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 170,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 38,
+  "linesRendered": 22,
+  "linesVisible": 12,
+  "passageHeight": 1381,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 38,
+  "linesRendered": 26,
+  "linesVisible": 12,
+  "passageHeight": 1633,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 511,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 199,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 31,
+  "linesRendered": 14,
+  "linesVisible": 12,
+  "passageHeight": 877,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 38,
+  "linesRendered": 85,
+  "linesVisible": 12,
+  "passageHeight": 5386,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 574,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 33,
+  "linesRendered": 13,
+  "linesVisible": 11,
+  "passageHeight": 830,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 175,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 33,
+  "linesRendered": 22,
+  "linesVisible": 11,
+  "passageHeight": 1406,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 33,
+  "linesRendered": 27,
+  "linesVisible": 11,
+  "passageHeight": 1726,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 522,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 207,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 28,
+  "linesRendered": 15,
+  "linesVisible": 11,
+  "passageHeight": 958,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 230,
+  "scale": 1.005
+ },
+ {
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 441,
+   "h": 898
+  },
+  "textArea": {
+   "w": 385,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 87,
+  "linesVisible": 11,
+  "passageHeight": 5602,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 343,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 489,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 271,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 675,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 187,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 45,
+  "linesRendered": 18,
+  "linesVisible": 12,
+  "passageHeight": 1109,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 45,
+  "linesRendered": 22,
+  "linesVisible": 12,
+  "passageHeight": 1357,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 501,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 232,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 11,
+  "linesVisible": 11,
+  "passageHeight": 675,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 248,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 45,
+  "linesRendered": 72,
+  "linesVisible": 12,
+  "passageHeight": 4493,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 574,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 30,
+  "linesRendered": 15,
+  "linesVisible": 11,
+  "passageHeight": 964,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 230,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 30,
+  "linesRendered": 25,
+  "linesVisible": 11,
+  "passageHeight": 1614,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 30,
+  "linesRendered": 31,
+  "linesVisible": 11,
+  "passageHeight": 2004,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 21,
+  "linesRendered": 14,
+  "linesVisible": 11,
+  "passageHeight": 911,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 26,
+  "linesRendered": 16,
+  "linesVisible": 11,
+  "passageHeight": 1029,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 288,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 30,
+  "linesRendered": 106,
+  "linesVisible": 11,
+  "passageHeight": 6915,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 444,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 263,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 633,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 179,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 49,
+  "linesRendered": 17,
+  "linesVisible": 12,
+  "passageHeight": 1074,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 49,
+  "linesRendered": 20,
+  "linesVisible": 12,
+  "passageHeight": 1263,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 519,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 633,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 235,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 49,
+  "linesRendered": 68,
+  "linesVisible": 12,
+  "passageHeight": 4323,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 6,
+  "linesVisible": 6,
+  "passageHeight": 373,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 238,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 562,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 170,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 51,
+  "linesRendered": 15,
+  "linesVisible": 12,
+  "passageHeight": 940,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 51,
+  "linesRendered": 19,
+  "linesVisible": 12,
+  "passageHeight": 1192,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 511,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 199,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 625,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 223,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 51,
+  "linesRendered": 62,
+  "linesVisible": 12,
+  "passageHeight": 3937,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "reflection20",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 22,
+  "visibleWords": 22,
+  "linesRendered": 7,
+  "linesVisible": 7,
+  "passageHeight": 446,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph40",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 39,
+  "visibleWords": 39,
+  "linesRendered": 9,
+  "linesVisible": 9,
+  "passageHeight": 574,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 176,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph60",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 64,
+  "visibleWords": 46,
+  "linesRendered": 15,
+  "linesVisible": 11,
+  "passageHeight": 958,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "paragraph80",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 81,
+  "visibleWords": 46,
+  "linesRendered": 19,
+  "linesVisible": 11,
+  "passageHeight": 1214,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "poem",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 28,
+  "visibleWords": 28,
+  "linesRendered": 8,
+  "linesVisible": 8,
+  "passageHeight": 522,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 207,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "spanish",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 38,
+  "visibleWords": 38,
+  "linesRendered": 10,
+  "linesVisible": 10,
+  "passageHeight": 638,
+  "fits": true,
+  "horizontalOverflow": false,
+  "longestWord": 230,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 563,
+   "h": 898
+  },
+  "textArea": {
+   "w": 507,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 46,
+  "linesRendered": 64,
+  "linesVisible": 11,
+  "passageHeight": 4130,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 19,
+  "linesRendered": 46,
+  "linesVisible": 3,
+  "passageHeight": 2881,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 371,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 13,
+  "linesRendered": 63,
+  "linesVisible": 3,
+  "passageHeight": 4120,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 20,
+  "linesRendered": 44,
+  "linesVisible": 3,
+  "passageHeight": 2811,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 21,
+  "linesRendered": 40,
+  "linesVisible": 3,
+  "passageHeight": 2551,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "stacked-images-writing",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 823,
+   "h": 343
+  },
+  "textArea": {
+   "w": 767,
+   "h": 287
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 21,
+  "linesRendered": 40,
+  "linesVisible": 3,
+  "passageHeight": 2594,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 12,
+  "linesRendered": 117,
+  "linesVisible": 5,
+  "passageHeight": 7345,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 7,
+  "linesRendered": 177,
+  "linesVisible": 4,
+  "passageHeight": 11595,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 12,
+  "linesRendered": 108,
+  "linesVisible": 4,
+  "passageHeight": 6906,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 12,
+  "linesRendered": 101,
+  "linesVisible": 4,
+  "passageHeight": 6394,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "classic-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 448
+  },
+  "textArea": {
+   "w": 341,
+   "h": 392
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 12,
+  "linesRendered": 103,
+  "linesVisible": 4,
+  "passageHeight": 6690,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "serif",
+  "fontName": "Existing Serif (Georgia)",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "Georgia, \"Times New Roman\", serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 29,
+  "linesRendered": 117,
+  "linesVisible": 12,
+  "passageHeight": 7345,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 280,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "typewriter",
+  "fontName": "Existing Typewriter",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Courier New\", Courier, monospace",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 14,
+  "linesRendered": 177,
+  "linesVisible": 11,
+  "passageHeight": 11595,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 317,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-serif",
+  "fontName": "Source Serif 4",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 108,
+  "linesVisible": 12,
+  "passageHeight": 6906,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 268,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "compact-sans",
+  "fontName": "Roboto Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"Roboto Condensed Variable\", \"Roboto Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 33,
+  "linesRendered": 101,
+  "linesVisible": 12,
+  "passageHeight": 6394,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 242,
+  "scale": 1.005
+ },
+ {
+  "layout": "writing-led-3-panel-notes",
+  "font": "editorial-sans",
+  "fontName": "IBM Plex Sans Condensed",
+  "size": 48,
+  "passage": "capacity",
+  "panel": {
+   "w": 397,
+   "h": 898
+  },
+  "textArea": {
+   "w": 341,
+   "h": 842
+  },
+  "computed": {
+   "family": "\"IBM Plex Sans Condensed\", \"Arial Narrow\", Arial, sans-serif",
+   "size": "48px",
+   "lineHeight": "62px",
+   "weight": "400",
+   "letterSpacing": "normal"
+  },
+  "fontLoaded": true,
+  "totalWords": 259,
+  "visibleWords": 31,
+  "linesRendered": 103,
+  "linesVisible": 11,
+  "passageHeight": 6690,
+  "fits": false,
+  "horizontalOverflow": false,
+  "longestWord": 253,
+  "scale": 1.005
+ }
+]

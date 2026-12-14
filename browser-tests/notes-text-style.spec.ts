@@ -53,9 +53,9 @@ test.describe('font, size and colour', () => {
     await body.locator('p', { hasText: 'A firm word' }).dispatchEvent('contextmenu')
     const size = () => body.evaluate((node) => getComputedStyle(node).fontSize)
 
-    // Six note sizes.
+    // Seven note sizes.
     const noteSize = bar(page).getByRole('combobox', { name: 'Text size' })
-    await expect(noteSize.locator('option')).toHaveCount(6)
+    await expect(noteSize.locator('option')).toHaveCount(7)
     await expect(noteSize).toHaveValue('medium')
     await noteSize.selectOption('social')
     await expect(bar(page)).toBeVisible()

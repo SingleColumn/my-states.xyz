@@ -22,7 +22,7 @@ import { pastePlainText } from './notesClipboard'
 import { canEditLink, isOnLink } from './NotesLinkEditor'
 import { blockStyleOf, setBlockStyle } from './NotesWritingToolbar'
 import { editorFontSizes, useNotesBaseTextSize, type EditorFontSize } from './notesBaseTextSize'
-import { applyTextStyle, textStyleAt, textStyleChoices, type TextStyleKind } from './notesTextStyle'
+import { applyTextStyle, textStyleAt, textStyleChoices, textStyleTypefaces, type TextStyleKind } from './notesTextStyle'
 
 /**
  * The contextual writing menu is asked for by right-clicking. Alongside
@@ -240,7 +240,7 @@ export function NotesFormattingTooltip() {
         >
           <option value="">{defaultLabel}</option>
           {textStyleChoices[kind].map((choice) => (
-            <option key={choice.value} value={choice.value}>{choice.label}</option>
+            <option key={choice.value} value={choice.value} title={kind === 'font' ? textStyleTypefaces[choice.value] : undefined}>{choice.label}</option>
           ))}
         </select>
       ))}

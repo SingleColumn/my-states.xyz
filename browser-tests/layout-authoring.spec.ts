@@ -136,14 +136,14 @@ test('an extracted layout applied again gives back the same sizes and relative p
   expect((await state(page)).panels).toEqual(before.panels)
 })
 
-test('each of the eight catalogue drafts applies to the selected panels: exact sizes, others hidden, Music protected, camera unchanged, one undo', async ({ page }) => {
+test('each of the nine catalogue entries applies to the selected panels: exact sizes, others hidden, Music protected, camera unchanged, one undo', async ({ page }) => {
   const ids = await board(page)
   await dispatch(page, { kind: 'panel.update', panelId: ids.music, config: { track: { id: 't1', uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', name: 'Both Sides Now', artists: 'Joni Mitchell', album: 'Clouds', url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC', image: null, durationMs: 180000 } } })
   await dispatch(page, { kind: 'panel.add', type: 'video' })
   const video = (await describeCanvas(page)).panels.find((p) => p.type === 'video')!.panelId
   await settle(page, 1500)
   const catalogue = await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/layoutCatalogue.ts' as string)).getLayoutPresets())
-  expect(catalogue.length).toBe(8)
+  expect(catalogue.length).toBe(9)
   const byType: Record<string, string> = { slideshow: ids.images, notes: ids.notes, spotify: ids.music }
   await openTool(page)
   const start = await state(page)

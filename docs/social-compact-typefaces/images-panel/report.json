@@ -1,0 +1,293 @@
+[
+ {
+  "step": 0,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "kind": "portrait",
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ],
+  "image": [
+   292,
+   850
+  ],
+  "panel": [
+   320,
+   900
+  ],
+  "objectFit": "cover"
+ },
+ {
+  "step": 1,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 2,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 3,
+  "natural": [
+   1440,
+   1920,
+   "fill"
+  ]
+ },
+ {
+  "step": 4,
+  "natural": [
+   1440,
+   1920,
+   "fill"
+  ]
+ },
+ {
+  "step": 5,
+  "natural": [
+   1440,
+   1920,
+   "fill"
+  ]
+ },
+ {
+  "step": 6,
+  "natural": [
+   1440,
+   1920,
+   "fill"
+  ]
+ },
+ {
+  "step": 7,
+  "natural": [
+   1440,
+   1912,
+   "fill"
+  ]
+ },
+ {
+  "step": 8,
+  "natural": [
+   1440,
+   1912,
+   "fill"
+  ]
+ },
+ {
+  "step": 9,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 10,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 11,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 12,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 13,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 14,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 15,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 16,
+  "natural": [
+   1440,
+   1800,
+   "fill"
+  ]
+ },
+ {
+  "step": 17,
+  "natural": [
+   1440,
+   1741,
+   "fill"
+  ]
+ },
+ {
+  "step": 18,
+  "natural": [
+   1440,
+   1741,
+   "fill"
+  ]
+ },
+ {
+  "step": 19,
+  "natural": [
+   1440,
+   1741,
+   "fill"
+  ]
+ },
+ {
+  "step": 20,
+  "natural": [
+   1440,
+   1741,
+   "fill"
+  ]
+ },
+ {
+  "step": 21,
+  "natural": [
+   1440,
+   1741,
+   "fill"
+  ]
+ },
+ {
+  "step": 22,
+  "natural": [
+   1440,
+   1440,
+   "fill"
+  ]
+ },
+ {
+  "kind": "square",
+  "natural": [
+   1440,
+   1440,
+   "fill"
+  ],
+  "image": [
+   292,
+   850
+  ],
+  "panel": [
+   320,
+   900
+  ],
+  "objectFit": "cover"
+ },
+ {
+  "step": 23,
+  "natural": [
+   1440,
+   1440,
+   "fill"
+  ]
+ },
+ {
+  "step": 24,
+  "natural": [
+   1440,
+   1916,
+   "fill"
+  ]
+ },
+ {
+  "step": 25,
+  "natural": [
+   1440,
+   1916,
+   "fill"
+  ]
+ },
+ {
+  "step": 26,
+  "natural": [
+   1440,
+   1916,
+   "fill"
+  ]
+ },
+ {
+  "step": 27,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 28,
+  "natural": [
+   1440,
+   1919,
+   "fill"
+  ]
+ },
+ {
+  "step": 29,
+  "natural": [
+   1439,
+   803,
+   "fill"
+  ]
+ },
+ {
+  "kind": "landscape",
+  "natural": [
+   1439,
+   803,
+   "fill"
+  ],
+  "image": [
+   292,
+   850
+  ],
+  "panel": [
+   320,
+   900
+  ],
+  "objectFit": "cover"
+ }
+]

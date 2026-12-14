@@ -121,16 +121,17 @@ describe('matching panels to a layout', () => {
 
 describe('which layouts a person can choose', () => {
   const catalogue = getLayoutPresets()
-  it('development and production both offer every entry: the owner approved all eight (2026-12-10)', () => {
+  it('development and production both offer every entry: the first eight approved by the owner (2026-12-10), the Writing-led square a draft in development only', () => {
+    const drafts = catalogue.filter((entry) => entry.status === 'draft')
+    expect(drafts.map((entry) => entry.id)).toEqual(['images-writing-writing-led-1-1'])
     expect(getAvailableLayoutPresets({ includeDrafts: true })).toEqual(catalogue)
-    expect(getAvailableLayoutPresets({ includeDrafts: false })).toEqual(catalogue)
-    expect(catalogue.every((entry) => entry.status === 'approved')).toBe(true)
+    expect(getAvailableLayoutPresets({ includeDrafts: false })).toEqual(catalogue.filter((entry) => entry.status === 'approved'))
   })
 
   it('a mixed catalogue: production offers exactly the approved entries, any number per ratio', () => {
     const fixture: LayoutPresetDefinition[] = catalogue.map((entry, i) => ({ ...entry, status: i === 0 || i === 5 ? 'approved' : 'draft' }) as LayoutPresetDefinition)
     expect(getAvailableLayoutPresets({ includeDrafts: false }, fixture).map((e) => e.id)).toEqual([catalogue[0].id, catalogue[5].id])
-    expect(getAvailableLayoutPresets({ includeDrafts: true }, fixture)).toHaveLength(8)
+    expect(getAvailableLayoutPresets({ includeDrafts: true }, fixture)).toHaveLength(9)
     // Not by ratio count: one ratio can have none.
     const onlySquare = catalogue.map((entry) => ({ ...entry, status: entry.aspectRatio === '1:1' ? 'approved' : 'draft' }) as LayoutPresetDefinition)
     expect(getAvailableLayoutPresets({ includeDrafts: false }, onlySquare).every((e) => e.aspectRatio === '1:1')).toBe(true)

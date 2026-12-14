@@ -363,7 +363,7 @@ test('G: the ratio toggle shows one ratio at a time; a square layout applies its
   await picker(page).getByRole('radio', { name: '1:1' }).click()
   await expect(picker(page).getByRole('radio', { name: '1:1' })).toHaveAttribute('aria-checked', 'true')
   await expect(picker(page).getByRole('button', { name: /, 16:9/ })).toHaveCount(0)
-  await expect(picker(page).getByRole('button', { name: /, 1:1/ })).toHaveCount(4)
+  await expect(picker(page).getByRole('button', { name: /, 1:1/ })).toHaveCount(5)
   // Families in order; each family's square schematic drawn at its own ratio.
   await expect(picker(page).getByRole('heading')).toHaveText(['Images, Writing and Music', 'Images and Writing', 'Images and Music'])
   await expect(classic(page, '1:1').locator('svg.layout-thumb')).toHaveAttribute('viewBox', '0 0 900 900')
@@ -511,4 +511,48 @@ test('the Layouts control is not shown in screenshot mode', async ({ page }) => 
   await page.getByRole('button', { name: 'Board and panel options' }).click()
   await page.getByRole('menuitem', { name: 'Prepare board for screenshot' }).click()
   await expect(trigger(page)).toBeHidden()
+})
+
+// ------------------------------------------------- Images + Writing, Writing-led
+
+test('the Writing-led square for Images and Writing is a draft offered for squares only, drawn at its geometry, and arranges just those two panels', async ({ page }) => {
+  await board(page)
+  await openPicker(page)
+  await expect(picker(page).getByRole('button', { name: /Writing-led layout, Images and Writing/ })).toHaveCount(0)
+  await picker(page).getByRole('radio', { name: '1:1' }).click()
+  const card = picker(page).getByRole('button', { name: 'Writing-led layout, Images and Writing, 1:1, draft' })
+  await expect(card).toHaveCount(1)
+  await expect(card.getByText('Draft')).toHaveCount(1)
+  // The schematic reflects the geometry: Images 320 of 900 wide, Writing 565, both full height.
+  // Measured against the composition's own bounds, whatever the thumbnail's padding.
+  const slots = await card.locator('.layout-thumb-slot').evaluateAll((nodes) => {
+    const rects = nodes.map((node) => ({ cls: node.getAttribute('class') ?? '', r: node.getBoundingClientRect() }))
+    const left = Math.min(...rects.map((s) => s.r.left)), top = Math.min(...rects.map((s) => s.r.top))
+    const width = Math.max(...rects.map((s) => s.r.right)) - left, height = Math.max(...rects.map((s) => s.r.bottom)) - top
+    return rects.map((s) => ({ cls: s.cls, x: (s.r.left - left) / width, w: s.r.width / width, h: s.r.height / height }))
+  })
+  expect(slots).toHaveLength(2)
+  const images = slots.find((s) => s.cls.includes('is-slideshow'))!
+  const writing = slots.find((s) => s.cls.includes('is-notes'))!
+  expect(images.w).toBeCloseTo(320 / 900, 2)
+  expect(writing.w).toBeCloseTo(565 / 900, 2)
+  expect(writing.x).toBeCloseTo(335 / 900, 2)
+  expect(images.h).toBeCloseTo(1, 2)
+  expect(writing.h).toBeCloseTo(1, 2)
+
+  // Applying it is a one-time arrangement: panels take the slots' sizes and the
+  // Writing text size and the note's words are left as they were.
+  await page.evaluate(() => window.localStorage.setItem('mic:notes-editor-font-size', 'social-compact'))
+  await card.click()
+  await settle(page, 1000)
+  const snap = await snapshot(page)
+  const images2 = snap.panels.find((p) => p.type === 'slideshow')!
+  const notes2 = snap.panels.find((p) => p.type === 'notes')!
+  expect(images2.rect.slice(2, 4)).toEqual([320, 900])
+  expect(notes2.rect.slice(2, 4)).toEqual([565, 900])
+  expect(notes2.rect[0] - images2.rect[0]).toBe(335)
+  expect(notes2.rect[1]).toBe(images2.rect[1])
+  expect(await page.evaluate(() => window.localStorage.getItem('mic:notes-editor-font-size'))).toBe('social-compact')
+  await undo(page)
+  expect((await snapshot(page)).panels.find((p) => p.type === 'notes')!.rect.slice(2, 4)).not.toEqual([565, 900])
 })

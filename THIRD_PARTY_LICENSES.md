@@ -41,6 +41,9 @@ published `package.json`:
 | [@fontsource-variable/inter](https://fontsource.org/) | 5.3.0 | OFL-1.1 (font) |
 | [@fontsource-variable/cormorant-garamond](https://fontsource.org/fonts/cormorant-garamond) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/cormorant-garamond-OFL-1.1.txt`](public/licenses/cormorant-garamond-OFL-1.1.txt) |
 | [@fontsource/montserrat](https://fontsource.org/fonts/montserrat) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/montserrat-OFL-1.1.txt`](public/licenses/montserrat-OFL-1.1.txt) |
+| [@fontsource-variable/source-serif-4](https://fontsource.org/fonts/source-serif-4) | 5.3.2 | OFL-1.1 (font); text in [`public/licenses/source-serif-4-OFL-1.1.txt`](public/licenses/source-serif-4-OFL-1.1.txt) |
+| [@fontsource-variable/roboto-condensed](https://fontsource.org/fonts/roboto-condensed) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/roboto-condensed-OFL-1.1.txt`](public/licenses/roboto-condensed-OFL-1.1.txt) |
+| [@fontsource/ibm-plex-sans-condensed](https://fontsource.org/fonts/ibm-plex-sans-condensed) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/ibm-plex-sans-condensed-OFL-1.1.txt`](public/licenses/ibm-plex-sans-condensed-OFL-1.1.txt) |
 | [@fontsource/anton](https://fontsource.org/fonts/anton) | 5.3.1 | OFL-1.1 (font); text in [`public/licenses/anton-OFL-1.1.txt`](public/licenses/anton-OFL-1.1.txt) |
 
 ## Build and development tooling

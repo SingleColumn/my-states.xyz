@@ -39,6 +39,11 @@ export const textStyleChoices = {
     { value: 'cormorant-garamond', label: 'Cormorant Garamond' },
     { value: 'anton', label: 'Anton' },
     { value: 'montserrat-extrabold', label: 'Montserrat ExtraBold' },
+    // Three text faces for longer passages, named by character rather than by
+    // family; the family is in notes.css and in each menu entry's tooltip.
+    { value: 'editorial-serif', label: 'Editorial Serif' },
+    { value: 'compact-sans', label: 'Compact Sans' },
+    { value: 'editorial-sans', label: 'Editorial Sans' },
   ],
   size: [
     { value: 'small', label: 'Smaller' },
@@ -53,6 +58,13 @@ export const textStyleChoices = {
     { value: 'green', label: 'Green' },
   ],
 } as const
+
+/** The typeface behind a descriptive Font name, for a tooltip and assistive technology. */
+export const textStyleTypefaces: Readonly<Record<string, string>> = Object.freeze({
+  'editorial-serif': 'Source Serif 4',
+  'compact-sans': 'Roboto Condensed',
+  'editorial-sans': 'IBM Plex Sans Condensed',
+})
 
 export type TextStyleKind = keyof typeof textStyleChoices
 type TextStyle = Record<TextStyleKind, string | null>
