@@ -35,6 +35,26 @@ import '@fontsource/montserrat/latin-ext-800.css'
 import '@fontsource/montserrat/latin-ext-800-italic.css'
 import '@fontsource/montserrat/latin-ext-900.css'
 import '@fontsource/montserrat/latin-ext-900-italic.css'
+// Three text faces for longer passages. As above, a file is fetched only when
+// text in that face is on the page. Source Serif 4 (weight and optical size) and
+// Roboto Condensed (weight) are variable with a real italic; IBM Plex Sans Condensed is static, so
+// only the 400 and 700 the typography uses are imported, each with its italic.
+// Source Serif 4 is the optical-size build (opsz.css): the browser draws the
+// type at the size it is set, so 36-48px text gets the finer, slightly narrower
+// display cut the family is designed to have. The weight-only build is the text
+// cut at every size, about 10% wider at 40px (measured; see docs/social-compact-typefaces).
+import '@fontsource-variable/source-serif-4/opsz.css'
+import '@fontsource-variable/source-serif-4/opsz-italic.css'
+import '@fontsource-variable/roboto-condensed/wght.css'
+import '@fontsource-variable/roboto-condensed/wght-italic.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-400.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-400-italic.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-700.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-700-italic.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-ext-400.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-ext-400-italic.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-ext-700.css'
+import '@fontsource/ibm-plex-sans-condensed/latin-ext-700-italic.css'
 import './design-tokens.css'
 import './theme.css'
 import './styles.css'

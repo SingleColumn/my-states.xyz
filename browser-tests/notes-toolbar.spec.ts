@@ -48,7 +48,7 @@ test.describe('the writing tools', () => {
     await expect(groups.nth(2).getByRole('menuitem').last()).toHaveText('Delete panel')
 
     // Text size and paper are one line each, not one line per value.
-    await expect(groups.nth(1).getByRole('group', { name: 'Text size' }).getByRole('menuitemradio')).toHaveCount(6)
+    await expect(groups.nth(1).getByRole('group', { name: 'Text size' }).getByRole('menuitemradio')).toHaveCount(7)
     await expect(groups.nth(1).getByRole('group', { name: 'Paper' }).getByRole('menuitemradio')).toHaveCount(3)
     await groups.nth(1).getByRole('menuitemradio', { name: 'Paper: Wide' }).click()
     await expect(menu).toBeVisible()
@@ -338,6 +338,36 @@ test.describe('the writing tools on the page', () => {
     // the frame reads as a mistake.
     expect(small.rows).toBe(1)
     expect(large.rows).toBe(1)
+  })
+
+  test('the right-click bar stays on one row at 1280 wide, even with the widest choices showing', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+    await page.evaluate(() => window.localStorage.setItem('mic:notes-editor-font-size', 'social-compact'))
+    await page.reload()
+    await waitForCanvas(page)
+    const body = noteBodyOf(await shapeOf(page, (await panelOfType(page, 'notes')).panelId))
+    await body.click()
+    await page.keyboard.type('Some words here')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await body.locator('p', { hasText: 'Some words' }).dispatchEvent('contextmenu')
+    const bar = page.getByRole('toolbar', { name: 'Formatting' })
+    const rows = () => bar.evaluate((el) => new Set([...el.querySelectorAll('button, select')].map((e) => Math.round(e.getBoundingClientRect().y))).size)
+    expect(await rows()).toBe(1)
+    // The menus are the same size as the words beside them.
+    const sizes = await bar.evaluate((el) => ({
+      menus: [...el.querySelectorAll('select')].map((e) => getComputedStyle(e).fontSize),
+      worded: getComputedStyle(el.querySelector('.is-worded')!).fontSize,
+    }))
+    expect(new Set([...sizes.menus, sizes.worded]).size).toBe(1)
+    // The closed Font menu is as narrow as its choice; the open list is
+    // drawn wider (not measurable from the page, see the screenshots in the report).
+    const fontMenu = bar.getByRole('combobox', { name: 'Font' })
+    expect((await fontMenu.boundingBox())!.width).toBeLessThan(150)
+    // The longest Font name, and a colour, on top of the longest size name.
+    await bar.getByRole('combobox', { name: 'Font' }).selectOption('montserrat-extrabold')
+    await bar.getByRole('combobox', { name: 'Text colour' }).selectOption({ index: 1 })
+    expect(await rows()).toBe(1)
   })
 
   test('stay centred over the editor when there is no column to follow', async ({ page }) => {

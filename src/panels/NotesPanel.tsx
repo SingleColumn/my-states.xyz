@@ -274,8 +274,8 @@ export function NotesPanel({ panelId }: { panelId: string }) {
               id: `text-size-${size}`,
               label,
               content: <span style={{ fontSize: `${menuPreviewEm[size] ?? parseFloat(px) / parseFloat(editorFontSizes.medium.fontSize)}em`, lineHeight: 1 }}>A</span>,
-              // The two picture sizes sit apart from the four reading sizes.
-              setApart: size === 'social',
+              // The three picture sizes sit apart from the four reading sizes.
+              setApart: size === 'social-compact',
               checked: size === fontSize,
               onSelect: () => chooseFontSize(size as EditorFontSize),
             })),
@@ -463,7 +463,7 @@ export function NotesPanel({ panelId }: { panelId: string }) {
 // The previews in the menu stop growing here: a true-size A at 40px or 48px
 // would make the menu taller than the setting is worth. Only the menu is
 // capped; the document gets the real size.
-const menuPreviewEm: Record<string, number> = { social: 1.5, 'social-large': 1.8 }
+const menuPreviewEm: Record<string, number> = { 'social-compact': 1.4, social: 1.5, 'social-large': 1.8 }
 
 const newDocumentSelectValue = '__new_document__'
 const paperWidthStorageKey = 'mic:notes-paper-width'

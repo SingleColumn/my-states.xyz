@@ -3,5 +3,7 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./tsconfig.browser-tests.tsbuildinfo"
   },
-  "include": ["browser-tests", "src/global.d.ts"]
+  "include": ["browser-tests", "src/global.d.ts"],
+  // A development diagnostic that writes files; it is run directly by Playwright, which does not type-check.
+  "exclude": ["browser-tests/capacity-diagnostic.spec.ts"]
 }

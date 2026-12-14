@@ -51,7 +51,7 @@ test.describe('The lettering faces', () => {
     await body.locator('p', { hasText: 'A word' }).dispatchEvent('contextmenu')
 
     const options = bar(page).getByRole('combobox', { name: 'Font' }).locator('option')
-    await expect(options).toHaveText(['Default font', 'Sans serif', 'Serif', 'Typewriter', 'Cormorant Garamond', 'Anton', 'Montserrat ExtraBold'])
+    await expect(options).toHaveText(['Default font', 'Sans serif', 'Serif', 'Typewriter', 'Cormorant Garamond', 'Anton', 'Montserrat ExtraBold', 'Editorial Serif', 'Compact Sans', 'Editorial Sans'])
     const families = await options.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fontFamily))
     expect(families[4]).toContain('Cormorant Garamond')
     expect(families[5]).toContain('Anton')
@@ -63,7 +63,7 @@ test.describe('The lettering faces', () => {
     await body.click()
     await page.keyboard.type('Plain words, nothing styled')
     await page.waitForTimeout(500)
-    const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /cormorant|anton|montserrat/i.test(name) && /\.woff2?(\?|$)/.test(name)))
+    const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /cormorant|anton|montserrat|source-serif|roboto-condensed|plex/i.test(name) && /\.woff2?(\?|$)/.test(name)))
     expect(await fetched()).toEqual([])
   })
 
@@ -353,5 +353,69 @@ test.describe('Montserrat ExtraBold', () => {
     expect(measured.overflowX).toBeLessThanOrEqual(0)
     // 1.15 of 48px is 55px between lines.
     for (const gap of measured.gaps) expect(gap).toBeGreaterThanOrEqual(52)
+  })
+})
+
+test.describe('The text faces for longer passages', () => {
+  const faces = [
+    { value: 'editorial-serif', family: 'Source Serif 4 Variable', loaded: ['Source Serif 4 Variable', '400', '700'] },
+    { value: 'compact-sans', family: 'Roboto Condensed Variable', loaded: ['Roboto Condensed Variable', '400', '700'] },
+    { value: 'editorial-sans', family: 'IBM Plex Sans Condensed', loaded: ['IBM Plex Sans Condensed', '400', '700'] },
+  ]
+
+  for (const face of faces) {
+    test(`${face.value}: drawn in ${face.family} at its natural width, with a real bold and italic, text size and words untouched`, async ({ page }) => {
+      const { notes, body } = await openNote(page)
+      await page.evaluate(() => window.localStorage.setItem('mic:notes-editor-font-size', 'social-compact'))
+      await page.reload()
+      await waitForCanvas(page)
+      await dispatch(page, {
+        kind: 'note.setContent',
+        panelId: notes.panelId,
+        content: `Title\n\n<span data-font="${face.value}">plain **bold** *slanted* ***both***</span>\n`,
+      })
+      const drawn = (word: string) => body.evaluate((root, word) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.textContent?.includes(word)) {
+            const computed = getComputedStyle(node.parentElement!)
+            return { weight: computed.fontWeight, style: computed.fontStyle, family: computed.fontFamily, spacing: computed.letterSpacing, transform: computed.textTransform, size: computed.fontSize, lineHeight: computed.lineHeight, stretch: computed.fontStretch }
+          }
+        }
+        throw new Error(`no text "${word}"`)
+      }, word)
+
+      const plain = await drawn('plain')
+      expect(plain.family).toContain(face.family)
+      expect(Number(plain.weight)).toBe(400)
+      expect(plain.transform).toBe('none')
+      // Normal letter spacing (never tightened), and no change to the text size's own leading.
+      expect(['normal', '0px']).toContain(plain.spacing)
+      expect([plain.size, plain.lineHeight]).toEqual(['36px', '46px'])
+      expect(Number((await drawn('bold')).weight)).toBe(700)
+      expect((await drawn('slanted')).style).toBe('italic')
+      const both = await drawn('both')
+      expect([Number(both.weight), both.style]).toEqual([700, 'italic'])
+      expect(await faceIsLoaded(page, face.loaded[0], '400')).toBe(true)
+      expect(await faceIsLoaded(page, face.loaded[0], '700')).toBe(true)
+      expect(await faceIsLoaded(page, face.loaded[0], '400', 'italic')).toBe(true)
+      expect(await page.evaluate(() => window.localStorage.getItem('mic:notes-editor-font-size'))).toBe('social-compact')
+      await expect.poll(() => storedMarkdown(page)).toContain(`<span data-font="${face.value}">plain **bold** *slanted* ***both***</span>`)
+    })
+  }
+
+  test('Spanish letters and punctuation are drawn in the face, not a fallback', async ({ page }) => {
+    const { notes, body } = await openNote(page)
+    await dispatch(page, {
+      kind: 'note.setContent',
+      panelId: notes.panelId,
+      content: 'Title\n\n<span data-font="compact-sans">¿Cómo está el niño? ¡Qué lástima, señor! «Ñandú» — ü</span>\n',
+    })
+    const span = body.locator('span[data-font="compact-sans"]')
+    await expect(span).toContainText('¿Cómo está el niño?')
+    expect(await page.evaluate(async () => {
+      await document.fonts.load('400 20px "Roboto Condensed Variable"', '¿Cómo ñ ¡ — «')
+      return document.fonts.check('400 20px "Roboto Condensed Variable"', '¿Cómo ñ ¡ — «')
+    })).toBe(true)
   })
 })

@@ -605,11 +605,59 @@
 /* Colours and edges come from .app-dropdown, as every other menu in the app:
    a list that opens is drawn by the browser, on its own white unless told
    otherwise, which on a dark theme left light words on white. */
+/* The same size as the words on the bar's other controls ("Paste as text",
+   "Word graph"). .app-dropdown sets its own size with !important, which made
+   these three menus larger than everything beside them and the bar wider. The
+   menu is as wide as its longest choice, so none is cut off when it opens. */
+.app-dropdown.notes-text-style-select {
+  font-size: var(--type-xs) !important;
+}
+/* Each Font choice is drawn in its own face, and a native list is only as wide
+   as the closed menu. Where the browser lets the list be styled
+   (`appearance: base-select`) the closed menu is as narrow as the choice
+   showing and the open list is as wide as its longest name, so the bar stays
+   short and no name is cut. Elsewhere the closed menu has to be wide enough for
+   the widest name (Montserrat ExtraBold, about 154px in its own face). */
+.notes-text-style-select[aria-label="Font"] {
+  min-width: 224px;
+}
+@supports (appearance: base-select) {
+  .notes-text-style-select,
+  .notes-text-style-select::picker(select) {
+    appearance: base-select;
+  }
+  .notes-text-style-select[aria-label="Font"] { min-width: 0; }
+  /* A styleable select lays its text out as a flex box, which starts at the top
+     of the menu; centred, it sits level with the buttons beside it. */
+  .notes-text-style-select { field-sizing: content; align-items: center; }
+  .notes-text-style-select::picker(select) {
+    min-width: max-content;
+    margin-top: 0;
+    padding: var(--space-detail-1);
+    border: var(--border-width-hairline) solid var(--card-button-border);
+    border-radius: var(--button-radius);
+    background: var(--color-dropdown-bg);
+    color: var(--color-dropdown-text);
+    box-shadow: var(--shadow-app-badge);
+    font-size: var(--type-sm);
+    /* Opens upwards from a bar along the bottom of the window. */
+    position-try-fallbacks: flip-block;
+  }
+  .notes-text-style-select option {
+    padding: 5px var(--space-detail-2);
+    border-radius: calc(var(--button-radius) - 2px);
+    font-size: var(--type-sm);
+    white-space: nowrap;
+  }
+  .notes-text-style-select option:hover,
+  .notes-text-style-select option:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .notes-text-style-select option:checked { background: color-mix(in srgb, currentColor 22%, transparent); }
+  .notes-text-style-select option::checkmark { display: none; }
+}
 .notes-text-style-select {
   height: var(--size-menu-item-height);
   min-height: var(--size-menu-item-height);
   padding-inline: var(--space-detail-2);
-  font-size: var(--type-xs);
 }
 
 /* What the font, size and colour menus choose. The note holds only these words,
@@ -647,6 +695,24 @@
   /* Set, not left to inherit: some themes track their body text, and the face's
      own spacing is none. */
   letter-spacing: 0;
+}
+
+/* Three text faces for longer passages. Each is used at its own natural width:
+   letter-spacing is set to normal (some themes track their body text, and
+   these faces are chosen for how they fit, so it is not inherited), nothing is squeezed with a transform, and the
+   line height is the text size's own. Bold and italic are the families' real
+   faces, which the app's `font-synthesis: none` requires. */
+.notes-editor-content span[data-font="editorial-serif"] {
+  font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  letter-spacing: normal;
+}
+.notes-editor-content span[data-font="compact-sans"] {
+  font-family: "Roboto Condensed Variable", "Roboto Condensed", "Arial Narrow", Arial, sans-serif;
+  letter-spacing: normal;
+}
+.notes-editor-content span[data-font="editorial-sans"] {
+  font-family: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  letter-spacing: normal;
 }
 
 /* Bold and headings keep their weight inside these faces: the 500 and 400 above
@@ -688,6 +754,9 @@
 .notes-text-style-select option[value="cormorant-garamond"] { font-family: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, Georgia, serif; font-weight: 500; }
 .notes-text-style-select option[value="anton"] { font-family: Anton, Impact, "Arial Narrow Bold", sans-serif; font-weight: 400; }
 .notes-text-style-select option[value="montserrat-extrabold"] { font-family: Montserrat, "Helvetica Neue", Arial, sans-serif; font-weight: 800; }
+.notes-text-style-select option[value="editorial-serif"] { font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; }
+.notes-text-style-select option[value="compact-sans"] { font-family: "Roboto Condensed Variable", "Roboto Condensed", "Arial Narrow", Arial, sans-serif; }
+.notes-text-style-select option[value="editorial-sans"] { font-family: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif; }
 .notes-editor-content span[data-size="small"] { font-size: 0.8em; }
 .notes-editor-content span[data-size="large"] { font-size: 1.25em; line-height: 1.35; }
 .notes-editor-content span[data-size="x-large"] { font-size: 1.6em; line-height: 1.3; }

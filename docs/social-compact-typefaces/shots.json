@@ -1,0 +1,587 @@
+[
+ {
+  "name": "balanced-side-by-side__serif__40__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__40__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__40__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__40__poem",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__40__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-serif__40__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-serif__40__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-serif__40__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-serif__40__poem",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-serif__40__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-serif",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__compact-sans__40__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__compact-sans__40__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__compact-sans__40__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__compact-sans__40__poem",
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__compact-sans__40__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-sans__40__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-sans__40__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-sans__40__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-sans__40__poem",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__editorial-sans__40__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "editorial-sans",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__serif__40__reflection20",
+  "layout": "writing-led-new",
+  "font": "serif",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__serif__40__paragraph60",
+  "layout": "writing-led-new",
+  "font": "serif",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__serif__40__paragraph80",
+  "layout": "writing-led-new",
+  "font": "serif",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__serif__40__poem",
+  "layout": "writing-led-new",
+  "font": "serif",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__serif__40__spanish",
+  "layout": "writing-led-new",
+  "font": "serif",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__compact-sans__40__reflection20",
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__compact-sans__40__paragraph60",
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__compact-sans__40__paragraph80",
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__compact-sans__40__poem",
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__compact-sans__40__spanish",
+  "layout": "writing-led-new",
+  "font": "compact-sans",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__typewriter__40__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "size": 40,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__typewriter__40__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "size": 40,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__typewriter__40__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "size": 40,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__typewriter__40__poem",
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "size": 40,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__typewriter__40__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "typewriter",
+  "size": 40,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__36__reflection20",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 36,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__36__paragraph60",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 36,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__36__paragraph80",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 36,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__36__poem",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 36,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "balanced-side-by-side__serif__36__spanish",
+  "layout": "balanced-side-by-side",
+  "font": "serif",
+  "size": 36,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__editorial-sans__36__reflection20",
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "size": 36,
+  "passage": "reflection20",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__editorial-sans__36__paragraph60",
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "size": 36,
+  "passage": "paragraph60",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__editorial-sans__36__paragraph80",
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "size": 36,
+  "passage": "paragraph80",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__editorial-sans__36__poem",
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "size": 36,
+  "passage": "poem",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ },
+ {
+  "name": "writing-led-new__editorial-sans__36__spanish",
+  "layout": "writing-led-new",
+  "font": "editorial-sans",
+  "size": 36,
+  "passage": "spanish",
+  "clip": {
+   "x": 40.125,
+   "y": 40.125,
+   "width": 900,
+   "height": 900
+  }
+ }
+]

@@ -1,0 +1,66 @@
+{
+ "Georgia | 36px | 385px": {
+  "lines": 69,
+  "singleLineWidth": 22990
+ },
+ "Georgia | 36px | 507px": {
+  "lines": 50,
+  "singleLineWidth": 22990
+ },
+ "Georgia | 40px | 385px": {
+  "lines": 78,
+  "singleLineWidth": 25544
+ },
+ "Georgia | 40px | 507px": {
+  "lines": 56,
+  "singleLineWidth": 25544
+ },
+ "Source Serif 4, wght file (as shipped) | 36px | 385px": {
+  "lines": 74,
+  "singleLineWidth": 24749
+ },
+ "Source Serif 4, wght file (as shipped) | 36px | 507px": {
+  "lines": 54,
+  "singleLineWidth": 24749
+ },
+ "Source Serif 4, wght file (as shipped) | 40px | 385px": {
+  "lines": 85,
+  "singleLineWidth": 27499
+ },
+ "Source Serif 4, wght file (as shipped) | 40px | 507px": {
+  "lines": 60,
+  "singleLineWidth": 27499
+ },
+ "Source Serif 4, optical-size file, auto | 36px | 385px": {
+  "lines": 67,
+  "singleLineWidth": 22368
+ },
+ "Source Serif 4, optical-size file, auto | 36px | 507px": {
+  "lines": 49,
+  "singleLineWidth": 22368
+ },
+ "Source Serif 4, optical-size file, auto | 40px | 385px": {
+  "lines": 74,
+  "singleLineWidth": 24638
+ },
+ "Source Serif 4, optical-size file, auto | 40px | 507px": {
+  "lines": 54,
+  "singleLineWidth": 24638
+ },
+ "Source Serif 4, optical-size file, opsz 14 (text cut) | 36px | 385px": {
+  "lines": 74,
+  "singleLineWidth": 24748
+ },
+ "Source Serif 4, optical-size file, opsz 14 (text cut) | 36px | 507px": {
+  "lines": 54,
+  "singleLineWidth": 24748
+ },
+ "Source Serif 4, optical-size file, opsz 14 (text cut) | 40px | 385px": {
+  "lines": 85,
+  "singleLineWidth": 27497
+ },
+ "Source Serif 4, optical-size file, opsz 14 (text cut) | 40px | 507px": {
+  "lines": 60,
+  "singleLineWidth": 27497
+ }
+}
