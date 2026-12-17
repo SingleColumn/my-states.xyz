@@ -9,6 +9,9 @@ function redact<T>(value: T, activeShareId?: string): T {
     safe = safe.replace(possibleShareId, ':id')
     return safe as T
   }
+  // A Date has no entries of its own, so rebuilding it below would turn the
+  // event's timestamp into {} and PostHog rejects the whole event (400).
+  if (value instanceof Date) return value
   if (Array.isArray(value)) return value.map((item) => redact(item, activeShareId)) as T
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [redact(key, activeShareId), redact(item, activeShareId)])) as T
