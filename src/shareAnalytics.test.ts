@@ -18,3 +18,10 @@ describe('share analytics redaction', () => {
     expect(safe.properties.other).toBe('https://example.test/boards')
   })
 })
+
+describe('share analytics event shape', () => {
+  it('keeps the event timestamp a date, so PostHog accepts the event', () => {
+    const timestamp = new Date('2026-01-02T03:04:05Z')
+    expect(redactShareAnalytics({ event: '$pageview', timestamp }).timestamp).toBe(timestamp)
+  })
+})
